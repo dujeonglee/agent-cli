@@ -856,5 +856,12 @@ class TestStopRepliesStayDelivered:
         assert not reg.request(tm.key, "from main", author="main", item_id="r-71")
         assert reg.kill(tm.key) == ""
         assert until(lambda: gone(tm))
-        out = TestHarnessClosedRepliesOutcome()._outcomes(reg, p6, "r-70", "r-71")
-        assert out == (True, True, True)
+        mail = TestHarnessClosedRepliesOutcome._main_payload(reg, "r-71")
+        rec = build_reply_record(mail)
+        peer_rec = TestHarnessClosedRepliesOutcome._peer_record(reg, p6, "r-70")
+        # (메일 success·stopped, main 레코드 success·stopped, 에이전트 레코드 success·stopped)
+        assert (
+            (mail.get("success"), mail.get("stopped")),
+            (rec["success"], rec.get("stopped")),
+            (peer_rec["success"], peer_rec.get("stopped")),
+        ) == ((True, None), (True, None), (True, None))
