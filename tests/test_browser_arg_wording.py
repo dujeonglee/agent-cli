@@ -12,11 +12,12 @@ PROPS = BrowserTool.parameters["properties"]
 
 def test_text_says_what_type_and_find_do():
     assert PROPS["text"]["description"] == (
-        '"type": the text to enter; "find": substring to look for (case-insensitive)'
+        '"type": the text to enter — it replaces what the field holds; '
+        '"find": substring to look for (case-insensitive)'
     )
 
 
 def test_regex_says_what_find_does():
     assert PROPS["regex"]["description"] == (
-        '"find": regular expression instead of `text`'
+        '"find": regular expression instead of `text` (case-insensitive)'
     )
