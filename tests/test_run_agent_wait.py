@@ -445,7 +445,7 @@ class TestRunAgentHasAnAgentAddress:
             ),
         )
         # 가짜 엔진은 `reply` 없이 끝난다 — 회신은 하니스의 답 없음 문장(v10.177.8)
-        assert result.success and is_no_reply(result.output)
+        assert not result.success and is_no_reply(result.output)  # v10.177.21
         assert seen["owner"].startswith("agent:agt-") and seen["inbox"] is True
         assert jobs.running(seen["owner"]) == []
 

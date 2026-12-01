@@ -349,9 +349,8 @@ def build_reply_record(reply: dict, *, registry=None) -> dict:
             "source": "agent_message",
         }
 
+    # 실패한 런의 원인 한 줄은 보내는 쪽(`_send_no_reply`)이 본문 머리에 이미 달았다
     body = reply.get("output") or "(empty reply)"
-    if not reply.get("success"):
-        body = f"{run_error_line(str(reply.get('error') or ''))}\n{body}"
     # 런 끝의 "답하지 않았다" 회신 — 표지는 이 회신이 닫는 요청(``re``)이다. 그 런을 연 배달(``run``)이 아니다:
     # 체크인·하위 회신이 연 런이나 런 도중 흡수한 둘째 요청이면 둘이 다르고, main 은 ``run`` 을 본 적이 없다
     # (v10.145.1). 이 분기로 오는 메일은 `AgentRegistry._send_no_reply` 의 것뿐이고 언제나 ``re``·``mark`` 를 단다.

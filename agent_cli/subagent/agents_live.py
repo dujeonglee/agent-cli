@@ -1000,9 +1000,9 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         빚을 닫는다. 건수를 돌려준다. 요청의 답은 `reply` 하나다 — 런의 결과는 싣지 않는다.
 
         배관만 갈린다: main → peer 는 `_deliver_peer_reply`(받은편지함), 상주 → peer 도 같고, 상주 → main 은
-        mailbox `kind:"reply"`(``meta`` 가 run(그 런을 연 배달 id)/success 를, 실패면 error(엔진의 사유)를
-        싣는다). 실패한 런의 회신은 머리에 원인 한 줄(`agent_mail.run_error_line`) — main 은 관찰 레코드가,
-        에이전트 요청자는 여기서 단다. main 의 런 끝(``meta`` 없음)은 성공으로 본다.
+        mailbox `kind:"reply"`. ``meta`` 는 그 런의 ``success``·``error``(엔진의 사유) — 실패한 런의 회신은 머리에 원인
+        한 줄(`agent_mail.run_error_line`)을 여기서 단다(요청자가 main 이든 에이전트든). main 의 런 끝(``meta`` 없음)은
+        성공으로 본다. 회신의 성공 표시는 런과 무관하게 거짓이다 — `_send_no_reply`.
         """
         n = 0
         for d in self.reply_debts(debtor):  # 회신의 배달이 곧 갚음(``settles``)
@@ -1023,23 +1023,23 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         self, debtor: str, d: ReplyDebt, activity: list[str], meta: dict
     ) -> int:
         """빚 하나에 "답하지 않았다" 회신 — 배달했으면 1. 머리 표지는 `agent_stop.NO_REPLY_MARK`. main 은
-        상대에게(받은편지함), 상주는 main(메일함)·요청자에게."""
+        상대에게(받은편지함), 상주는 main(메일함)·요청자에게.
+
+        하니스가 요청을 닫으며 보내는 회신이라 성공 표시는 거짓이다(v10.177.21 — 런이 성공했어도). 실패한 런이면 본문
+        머리에 원인 한 줄 — 요청자가 누구든 여기서 단다(종전엔 main 의 메일만 관찰 레코드가 성공 표시로 달았다)."""
         text = self.no_reply_text(debtor, d, activity)
-        # 에이전트 요청자의 회신에도 실패 머리 한 줄 — main 의 메일은 관찰 레코드(`build_reply_record`)가 단다
-        peer_text = (
-            text
-            if meta.get("success", True)
-            else f"{run_error_line(str(meta.get('error') or ''))}\n{text}"
-        )
+        if not meta.get("success", True):
+            text = f"{run_error_line(str(meta.get('error') or ''))}\n{text}"
         mark = agent_stop.NO_REPLY_MARK
         if debtor == "main":
             err = self._deliver_peer_reply(
                 d.to.split(":", 1)[1],
                 "main",
-                peer_text,
+                text,
                 re=d.id,
                 mark=mark,
                 settles=d.id,
+                success=False,
             )
             return 0 if err else 1
         key = debtor.split(":", 1)[1]
@@ -1051,7 +1051,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                     "key": key,
                     "profile": tm.profile_name if tm else "",
                     "output": text,
-                    **meta,
+                    "success": False,
                     "re": d.id,  # 이 회신이 닫는 요청
                     "mark": mark,
                 },
@@ -1059,7 +1059,13 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
             )
         else:
             self._deliver_peer_reply(
-                d.to.split(":", 1)[1], key, peer_text, re=d.id, mark=mark, settles=d.id
+                d.to.split(":", 1)[1],
+                key,
+                text,
+                re=d.id,
+                mark=mark,
+                settles=d.id,
+                success=False,
             )
         return 1
 

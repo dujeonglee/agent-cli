@@ -718,7 +718,7 @@
     "content": "── reply [n-2] from agt-A re [r-1] · no reply ──\nagt-A ended its run without a `reply` to your request [r-1] (\"TASK-S1 do the work\").\nLast activity: `message` \"main\" ✓ · `wait` ✓\nDecide whether to continue another way or report back to the user.\n(agent status: idle — ready for new requests.)",
     "role": "user",
     "source": "agent_reply",
-    "success": true,
+    "success": false,
     "tool": "agent"
    },
    {
