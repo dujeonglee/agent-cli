@@ -860,3 +860,47 @@ class TestHarnessNoticeOutcome:
         assert fires == [(4, 1), (7, 2)]
         # 화면(웹 ✓/✗/■·터미널 줄)은 레코드와 같은 값
         assert drawn == [(mail["success"], mail.get("stopped", False))]
+
+
+class TestHarnessClosedReplyOutcome:
+    """하니스가 요청을 닫으며 보낸 회신(답 없음 등)의 성공 표시도 판정을 바꾸지 않는다 (v10.177.21) — 그 회신은
+    main 의 메일로 턴 경계에 흡수된다. 제자리 고리의 발화 턴·진전 없는 응답(런이 끝까지 간다)이 같다."""
+
+    @pytest.mark.parametrize(
+        "mail",
+        [
+            {"kind": "reply", "key": "agt-1", "re": "r-1", "mark": "no reply", "success": True,
+             "output": "agt-1 ended its run without a `reply` to your request [r-1] (\"x\")."},
+            {"kind": "reply", "key": "agt-1", "re": "r-1", "mark": "no reply", "success": False,
+             "output": "agt-1 ended its run without a `reply` to your request [r-1] (\"x\")."},
+        ],
+        ids=["shown-success", "shown-failure"],
+    )  # fmt: skip
+    def test_fires_on_the_same_turns_whatever_the_reply_says(
+        self, caps, tmp_path, mail
+    ):
+        from agent_cli.subagent.agent_mail import build_reply_record
+
+        sent = {"n": 0}
+
+        def inbox():
+            sent["n"] += 1
+            return [{"record": build_reply_record(mail)}] if sent["n"] == 2 else []
+
+        ctx = ContextManager(session_dir=tmp_path / "s")
+        provider = MagicMock()
+        provider.call.side_effect = [_shell(i) for i in range(1, 8)] + [_complete()]
+        result = run_loop(
+            ports=make_ports(inbox=inbox),
+            query="count",
+            provider=provider,
+            capabilities=caps,
+            model="m",
+            ctx=ctx,
+            max_turns=20,
+        )
+        assert result.success  # 진전 없는 응답의 상한으로 끝나지 않았다
+        (rec,) = [m for m in ctx.get_raw_messages() if m.get("tool") == "agent"]
+        assert rec["success"] is mail["success"]
+        fires = [(x["turn"], x["detail"]["fires"]) for x in _failures(ctx)]
+        assert fires == [(4, 1), (7, 2)]
