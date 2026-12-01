@@ -515,7 +515,7 @@ class TestRunBlock:
             item="u-1",
             fallback=True,
         )
-        fb = blk.locator(".run-body .card-fallback .row.fallback")
+        fb = blk.locator(".run-body .card-no-reply .row.no-reply")
         assert _wait(lambda: fb.count() == 1)
         assert fb.locator(".k").inner_text().strip() == "Fallback"
         # 하니스는 런의 결과를 보내지 않았다 — 요청자에게 답이 없었다는 사실을 알렸다(v10.177.8)

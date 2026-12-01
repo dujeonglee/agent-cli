@@ -52,10 +52,10 @@ def test_a_run_that_ends_owing_two_replies_shows_two_fallback_rows(
 
         def tails():
             rows = page.locator(
-                f'#messages > .card-run[data-task-id="{key}#r-901"] .run-body > .card-fallback'
+                f'#messages > .card-run[data-task-id="{key}#r-901"] .run-body > .card-no-reply'
             )
             assert _wait(lambda: rows.count() == 2)
-            assert page.locator("#messages .card-fallback").count() == 2
+            assert page.locator("#messages .card-no-reply").count() == 2
             return [rows.nth(i).locator(".peer").inner_text() for i in range(2)]
 
         live = tails()

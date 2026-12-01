@@ -47,14 +47,14 @@ import { sendOnce } from "./send.js";
 //     쌓인 3건이 블록 3개를 먼저 연다.
 //   · 보냄 → 그리지 않는다. `message`/`reply`/`answer` **도구 줄**이 그 발신
 //     이고(라이브·resume 재생 둘 다 history 에서 온다), 유일한 예외는 도구
-//     호출 없는 하네스의 답 없음 회신(`fallback`) — 그것만 ⚠ 줄로 몸통에.
+//     호출 없는 하네스의 답 없음 회신(`agent_msg.fallback` — 저장 키라 이름을 남김) — 그것만 ⚠ 줄로 몸통에.
 //   · 질문 → `→ ask` 도구 줄. 트레이 갱신만 남는다.
 // resume: `scopes.jsonl` 이 같은 scope_start/end 를 재생하고 에이전트
 // history 가 도구 줄을 재생하므로 재생 소스는 **새로 늘지 않는다**.
 export const runBlocks = {}; // task_id → {card, head, body, key, items, closed}
 const runByItem = {}; // key → {item id → task_id}
 const queuedIn = {}; // key → {item id → {d, card}}  블록이 아직 없는 수신 줄
-const pendingFallback = {}; // key → {item id → [d]}  블록이 아직 없는 폴백 줄
+const pendingNoReply = {}; // key → {item id → [d]}  블록이 아직 없는 답 없음 회신 줄
 
 function firstLineOf(text) {
   var t = String(text || "");
@@ -135,14 +135,14 @@ export function ensureRunBlock(d) {
   var byItem = runByItem[key] || (runByItem[key] = {});
   // 큐에서 먼저 도착한 수신 줄 → 머리 (배치는 받은 순서대로).
   var q = queuedIn[key] || {};
-  var pf = pendingFallback[key] || {};
+  var pf = pendingNoReply[key] || {};
   items.forEach(function (id) {
     byItem[id] = d.task_id;
     if (q[id]) {
       claimIn(blk, q[id]);
       delete q[id];
     }
-    (pf[id] || []).forEach(function (fd) { renderFallbackRow(blk, fd); });
+    (pf[id] || []).forEach(function (fd) { renderNoReplyRow(blk, fd); });
     delete pf[id];
   });
   // 루트에, 자기 채널로. 시각은 첫 수신 줄이 아니라 런 시작이다.
@@ -322,14 +322,14 @@ export function closeRunBlock(d) {
 
 /** 하네스의 "답하지 않았다" 회신 — `reply` 없이 끝난 런의 빚마다 하네스가 요청자에게 그 사실을
  * 알렸다(런의 결과는 보내지 않는다). 본문은 그 회신 글 그대로다. */
-function renderFallbackRow(blk, d) {
+function renderNoReplyRow(blk, d) {
   var text = String(d.text || "");
   var lines = text.split("\n");
   var rest = lines.slice(1).join("\n").trim();
   var body = rest ? elHtml("div", ["md"], escapeAndFormat(text)) : null;
   var tail = el("span", ["peer"], peerLabel(d.to));
-  var row = makeRow("⚠", "Fallback", "ended without a reply — the harness told the requester so", body, ["fallback"], tail);
-  var card = el("div", ["card", "card-fallback"]);
+  var row = makeRow("⚠", "Fallback", "ended without a reply — the harness told the requester so", body, ["no-reply"], tail);
+  var card = el("div", ["card", "card-no-reply"]);
   card.appendChild(row);
   stampCard(card, d.ts);
   blk.body.appendChild(card);
@@ -391,11 +391,12 @@ export function ovOnAgentMsg(d) {
     return;
   }
   if (d.direction === "out") {
+    // `fallback` 은 답 없음 회신을 뜻한다(conversation.jsonl 의 저장 키라 이름을 남김)
     if (!d.fallback) return; // 도구 줄이 이미 그 발신이다
     var t2 = runByItem[key] && runByItem[key][item];
-    if (t2 && runBlocks[t2]) renderFallbackRow(runBlocks[t2], d);
+    if (t2 && runBlocks[t2]) renderNoReplyRow(runBlocks[t2], d);
     else {
-      var pf = pendingFallback[key] || (pendingFallback[key] = {});
+      var pf = pendingNoReply[key] || (pendingNoReply[key] = {});
       (pf[item] || (pf[item] = [])).push(d);
     }
     return;
@@ -434,11 +435,11 @@ export function ovOnAgentCleared(key) {
       ':scope > .card-queued[data-ch="' + ch + '"], ' +
       ':scope > .card-restarted[data-ch="' + ch + '"], ' +
       ':scope > .card-run[data-ch="' + ch + '"] .run-head > .run-item, ' +
-      ':scope > .card-run[data-ch="' + ch + '"] .run-body > .card-fallback'
+      ':scope > .card-run[data-ch="' + ch + '"] .run-body > .card-no-reply'
     )
     .forEach(function (c) { c.remove(); });
   delete queuedIn[key];
-  delete pendingFallback[key];
+  delete pendingNoReply[key];
   ovRenderAskTray();
   ovSyncChannels();
 }
