@@ -14,6 +14,7 @@ from agent_cli import browser as B
 from agent_cli.tools.base import RunContext
 from agent_cli.tools.browser_tool import MODES, BrowserTool
 from agent_cli.tools.registry import _BUILTIN_ORDER, TOOLS
+from agent_cli.tools.result import ToolResult
 
 SHOP = """\
 - navigation:
@@ -1225,7 +1226,7 @@ class TestToolDispatch:
 
         def gate(paths, action, **kw):
             seen.append((paths, action, kw))
-            return "User denied browser — sensitive path: x"
+            return ToolResult(False, error="User denied browser — sensitive path: x")
 
         monkeypatch.setattr(_confine, "guard", gate)
         n = len(page.gotos)

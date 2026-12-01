@@ -410,8 +410,13 @@ class TestToolsAsk:
         c, t, out = self._ask_in_thread(reg, surface, stopped=stop.is_set)
         stop.set()
         t.join(5)
-        assert out == [
-            f"This run was stopped while this call was waiting for approval [{c.id}] — it did not run."
+        # 멈춘 것은 실패가 아니다 (v10.177.19) — 결과는 실패, 표지는 stopped
+        assert [(r.success, r.stopped, r.error) for r in out] == [
+            (
+                False,
+                True,
+                f"This run was stopped while this call was waiting for approval [{c.id}] — it did not run.",
+            )
         ]
         assert self.notes == []
 
@@ -419,7 +424,9 @@ class TestToolsAsk:
         c, t, out = self._ask_in_thread(reg, surface)
         reg.answer_confirm(c.id, confirm.DENY, "not that dir", by="user")
         t.join(5)
-        assert out == ["User denied command containing `rm`: rm -rf build"]
+        assert [(r.success, r.stopped, r.error) for r in out] == [
+            (False, False, "User denied command containing `rm`: rm -rf build")
+        ]
         assert self.notes == ["[User note when denying: not that dir]"]
 
     def test_allow_opens_the_keyword_for_the_session(self, reg, surface, monkeypatch):
@@ -446,7 +453,7 @@ class TestToolsAsk:
     def test_nowhere_to_answer_is_refused_as_before(self, monkeypatch, surface):
         session_slots.set_agent_registry(None)
         # 1-11: 모델이 할 수 없는 일(하니스 프로세스의 환경 변수)은 권하지 않는다.
-        assert shell.confirm_dangerous("rm -rf build") == (
+        assert shell.confirm_dangerous("rm -rf build").error == (
             "Refused: command contains `rm` and no one can be asked to confirm it "
             "right now (non-interactive shell, or no connected client). Only the user "
             "can allow it — if the task needs it, say so in your answer."
@@ -469,6 +476,50 @@ def test_every_tool_confirm_carries_its_runs_owner_and_stop(monkeypatch, tmp_pat
     ctx = SimpleNamespace(owner="agent:agt-1", stopped=lambda: False)
     _url, denied = BrowserTool._local_target(str(secret), ctx)
     assert [a.owner for a in asked] == ["agent:agt-1"]
-    assert denied == (
+    assert (denied.success, denied.stopped, denied.error) == (
+        False,
+        True,
+        "This run was stopped while this call was waiting for approval [c-1] — it did not run.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("shell", {"command": "rm -rf build"}),
+        ("write_file", {"path": "{secret}", "content": "x"}),
+        ("read_file", {"path": "{secret}"}),
+        ("view_image", {"path": "{secret}"}),
+        ("fetch", {"url": "http://example.test/", "download_to": "{secret}"}),
+    ],
+)
+def test_a_confirm_cut_off_by_the_stop_is_a_stopped_result(
+    tool, args, monkeypatch, tmp_path
+):
+    """확인을 기다리는 동안 런이 멈춘 호출의 결과는 ``stopped`` — 멈춘 것은 실패가 아니다 (v10.177.19). 문장은 그대로."""
+    from agent_cli.tools.base import RunContext
+    from agent_cli.tools.registry import TOOLS
+    from tests.confirm_support import answer_confirms
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    secret = tmp_path / ".ssh" / "id_rsa"
+    secret.parent.mkdir()
+    secret.write_text("k")
+    monkeypatch.chdir(ws)
+    monkeypatch.setenv("AGENT_CLI_WORKSPACE_CONFINE", "1")
+    monkeypatch.setenv("AGENT_CLI_DANGEROUS_SHELL_CONFIRM", "1")
+    monkeypatch.setattr(_confine, "temp_targets_only", lambda c, k: False)
+    monkeypatch.setattr(shell, "_session_allowlist", set())
+    answer_confirms(monkeypatch, "stopped")
+    args = {
+        k: v.format(outside=outside, secret=secret) if isinstance(v, str) else v
+        for k, v in args.items()
+    }
+    r = TOOLS[tool].run(args, ctx=RunContext(stopped=lambda: False))
+    assert (r.success, r.stopped) == (False, True)
+    assert r.error == (
         "This run was stopped while this call was waiting for approval [c-1] — it did not run."
     )

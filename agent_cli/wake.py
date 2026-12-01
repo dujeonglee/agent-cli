@@ -441,13 +441,17 @@ def harness_record(mail: dict) -> dict | None:
     tool = harness_mail_tool(str(mail.get("kind") or ""))
     if tool is None:
         return None
-    return {
+    rec = {
         "role": "user",
         "tool": tool,
         "success": bool(mail.get("success", True)),
         "content": str(mail.get("output") or mail.get("text") or ""),
         "source": "harness_mail",
     }
+    if mail.get("stopped"):
+        # 사람이 멈춘 작업 (v10.177.19) — 관찰 레코드와 같은 칸, 참일 때만
+        rec["stopped"] = True
+    return rec
 
 
 def mail_record(mail: dict) -> dict:

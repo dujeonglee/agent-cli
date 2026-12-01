@@ -69,6 +69,16 @@ class TestHandleRunSkillFailure:
         assert res.success is False
         assert res.error == "SKILL: plan\nboom"
 
+    def test_a_skill_run_cut_off_by_the_stop_is_a_stopped_call(self):
+        """스킬 런이 정지로 끝났다(`_on_interrupt` 의 결과) — `run_skill` 호출도 멈춤이다 (v10.177.19)."""
+        res = _invoke(ToolResult(False, error="Interrupted by user", stopped=True))
+        assert (res.success, res.stopped) == (False, True)
+        assert res.error == "SKILL: plan(x)\nInterrupted by user"
+
+    def test_a_failed_skill_run_is_not_stopped(self):
+        res = _invoke(ToolResult(False, error="Max turns (3) reached"))
+        assert res.stopped is False
+
     def test_success_path_unchanged(self):
         res = _invoke(ToolResult(True, output="the plan"))
         assert res.success is True

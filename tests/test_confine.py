@@ -16,6 +16,7 @@ import pytest
 
 from agent_cli.tools import _confine
 from agent_cli.tools.edit_file import tool_edit_file
+from agent_cli.tools.result import ToolResult
 from agent_cli.tools.shell import tool_shell
 from agent_cli.tools.write_file import tool_write_file
 from tests.confirm_support import answer_confirms
@@ -160,14 +161,14 @@ class TestGuardGating:
         # pytest has no TTY → can_prompt False → refuse (not hang).
         denial = _confine.guard([str(outside / "x")], "write_file")
         assert denial is not None
-        assert "outside the workspace" in denial
+        assert "outside the workspace" in denial.error
         # 1-11: 모델이 할 수 없는 일(하니스 프로세스의 환경 변수)은 권하지 않는다.
-        assert denial.endswith(
+        assert denial.error.endswith(
             "and no one can be asked to confirm it right now (non-interactive shell, "
             "or no connected client). Only the user can allow it — if the task needs "
             "it, say so in your answer."
         )
-        assert "AGENT_CLI_" not in denial
+        assert "AGENT_CLI_" not in denial.error
 
 
 class TestDevicePseudoFiles:
@@ -218,7 +219,7 @@ class TestDevicePseudoFiles:
         paths = _confine.extract_shell_paths(cmd)
         assert f"{outside}/err.log" in paths
         denial = _confine.guard(paths, "shell", command=cmd)
-        assert denial is not None and "outside the workspace" in denial
+        assert denial is not None and "outside the workspace" in denial.error
 
     def test_file_redirect_still_makes_the_segment_mutating(self, confined, tmp_path):
         out = tmp_path / "outside" / "out.txt"
@@ -228,7 +229,7 @@ class TestDevicePseudoFiles:
 
     def test_block_device_still_gated(self, confined):
         denial = _confine.guard(["/dev/disk0"], "shell", command="dd of=/dev/disk0")
-        assert denial is not None and "outside the workspace" in denial
+        assert denial is not None and "outside the workspace" in denial.error
 
     def test_write_file_to_dev_null_passes(self, confined):
         assert _confine.guard(["/dev/null"], "write_file") is None
@@ -262,14 +263,14 @@ class TestSystemTempDirs:
         link = tmp_path / "systmp" / "link"
         link.symlink_to(outside, target_is_directory=True)
         denial = _confine.guard([str(link / "x")], "write_file")
-        assert denial is not None and "outside the workspace" in denial
+        assert denial is not None and "outside the workspace" in denial.error
 
     def test_sensitive_name_in_temp_still_asks(self, confined, tmp_path):
         """민감 경로 사전은 임시 통과보다 먼저 본다."""
         denial = _confine.guard(
             [str(tmp_path / "systmp" / "id_rsa")], "read_file", check_workspace=False
         )
-        assert denial is not None and "sensitive" in denial
+        assert denial is not None and "sensitive" in denial.error
 
     def test_write_file_tool_into_temp_succeeds(self, confined, tmp_path):
         target = tmp_path / "systmp" / "a.txt"
@@ -313,9 +314,9 @@ class TestGuardPromptFlow:
         answer_confirms(monkeypatch, ("deny", "wrong place"))
         denial = _confine.guard([str(outside / "x")], "write_file")
         assert denial is not None
-        assert "User denied" in denial
+        assert "User denied" in denial.error
         # 말은 거절 문구가 아니라 보관함으로 — tool_bridge 가 결과 끝에 붙인다 (v10.120.2)
-        assert "wrong place" not in denial
+        assert "wrong place" not in denial.error
         assert human_note.take() == ["[User note when denying: wrong place]"]
 
     def test_outside_always_allowlists_subtree(self, confined, monkeypatch):
@@ -490,7 +491,7 @@ class TestConfineHighlight:
 
         def fake_guard(paths, action, *, command=None, owner="main", stopped=None):
             seen["command"] = command
-            return "denied for test"
+            return ToolResult(False, error="denied for test")
 
         monkeypatch.setattr(_confine, "guard", fake_guard)
         _, outside = confined
@@ -562,7 +563,7 @@ class TestDangerousInTempDirs:
         cmd = cmd.format(t=tmp_path / "systmp")
         assert not _confine.temp_targets_only(cmd, _DANGEROUS_KEYWORDS)
         denied = confirm_dangerous(cmd)
-        assert denied is not None and "confirm" in denied
+        assert denied is not None and "confirm" in denied.error
 
     def test_symlink_in_temp_pointing_outside_still_asks(self, confined, tmp_path):
         from agent_cli.tools.shell import _DANGEROUS_KEYWORDS

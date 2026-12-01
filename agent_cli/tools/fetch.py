@@ -41,6 +41,16 @@ from agent_cli.tools.shell import STOP_POLL_S
 FETCH_TIMEOUT = 15
 #: 런의 정지로 버린 요청의 결과 — 주체 없음: 도구는 누가 멈췄는지 모른다(전경 `shell`·MCP 호출의 문장과 같은 틀)
 RUN_STOPPED = "This run was stopped, so the request was given up after {ran}s."
+
+
+class _RunStopped(Exception):
+    """런의 정지로 요청을 버렸다 — `tool_fetch` 가 ``stopped`` 결과로 바꾼다 (v10.177.19). ``ran`` 은 버리기까지의 초."""
+
+    def __init__(self, ran: int):
+        super().__init__(ran)
+        self.ran = ran
+
+
 USER_AGENT = "agent-cli/2.0 (fetch tool)"
 #: 바이너리 응답의 자동 저장 자리 (v10.58.0) — 시스템 프롬프트가 내려받기 자리로
 #: 안내하는 ``.agent-cli/tmp/`` 아래.
@@ -627,7 +637,7 @@ def _get_or_stop(url: str, stopped: Callable[[], bool] | None):
 
 
 def _request(url: str, stopped: Callable[[], bool] | None):
-    """GET ``url`` — (response, None) 또는 (None, 실패 문구: 세 줄 틀, 런의 정지로 버렸으면 그 사실 한 줄)."""
+    """GET ``url`` — (response, None) 또는 (None, 실패 문구: 세 줄 틀). 런의 정지로 버렸으면 `_RunStopped`."""
     started = time.monotonic()
     try:
         resp = _get_or_stop(url, stopped)
@@ -635,7 +645,7 @@ def _request(url: str, stopped: Callable[[], bool] | None):
         cause, facts = classify_exception(e)
         return None, failure_text(cause, url, **facts)
     if resp is None:
-        return None, RUN_STOPPED.format(ran=int(time.monotonic() - started))
+        raise _RunStopped(int(time.monotonic() - started))
     status = classify_status(resp.status_code, resp.headers)
     if status:
         return None, failure_text(status[0], url, **status[1])
@@ -823,11 +833,16 @@ def tool_fetch(
         from agent_cli.tools import _confine
 
         denial = _confine.guard([download_to], "fetch", owner=owner, stopped=stopped)
-        if denial:
-            return ToolResult(False, error=denial)
-        content, error = _download(url, download_to, stopped)
-    else:
-        content, error = _fetch_single(url, stopped)
+        if denial is not None:
+            return denial
+    try:
+        if download_to is not None:
+            content, error = _download(url, download_to, stopped)
+        else:
+            content, error = _fetch_single(url, stopped)
+    except _RunStopped as e:
+        # 멈춘 것은 실패가 아니다 — 결과는 실패, 표지는 stopped (v10.177.19)
+        return ToolResult(False, error=RUN_STOPPED.format(ran=e.ran), stopped=True)
     if error:
         # 실패 문구는 `_request`·`_disguised_block` 이 이미 세 줄 틀로 완성한다
         # (v10.118.0 — 종전의 `HTTP (\d+): ` 재파싱·`_HTTP_FACTS` 덧붙이기 삭제).

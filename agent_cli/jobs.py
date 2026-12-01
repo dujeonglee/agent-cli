@@ -598,14 +598,18 @@ class JobRegistry:
             report = self._report(job)
             fn = self.deliver
             if fn is not None:
+                mail = {
+                    "kind": "job",
+                    # 사람이 멈춘 작업은 rc 와 무관하게 일을 끝내지 않았다(False) — 다만 실패가 아니라 멈춤이다
+                    # (``stopped``, 화면 ■ — v10.177.19)
+                    "success": job.rc == 0 and job.stopped_by is None,
+                    "output": report,
+                }
+                if job.stopped_by is not None:
+                    mail["stopped"] = True
                 fn(
                     job.owner,
-                    mail={
-                        "kind": "job",
-                        # 사람이 멈춘 작업은 rc 와 무관하게 실패 — 일을 끝내지 않았다
-                        "success": job.rc == 0 and job.stopped_by is None,
-                        "output": report,
-                    },
+                    mail=mail,
                     text=report,
                     author="main",
                 )

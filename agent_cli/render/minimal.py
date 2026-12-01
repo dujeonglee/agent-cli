@@ -432,15 +432,19 @@ class MinimalRenderer(Renderer):
         turn: int,
         tool_name: str | None = None,
         success: bool = True,
+        stopped: bool = False,
         images: list[dict] | None = None,
         item: str = "",
     ) -> None:
         # ``images`` 는 쓰지 않는다 — 콘솔은 content 의 자리표시 줄을 🖼 로 찍는다. ``item`` 도(웹의 카드 찾기용).
-        self._print_agent_step(tool_name, success)
+        self._print_agent_step(tool_name, success, stopped)
         tool_label = f" {tool_name}" if tool_name else ""
         if tool_name == "interrupt":
             # 정지·재시작의 사실 기록 — 도구 호출의 결과가 아니라 ✓/✗ 도 상태 낱말도 없다 (IMPL-mark-icons)
             self._p(f"  ■{tool_label}", highlight=False)
+        elif stopped:
+            # 런의 정지로 끊긴 결과 — 멈춘 것은 실패가 아니다 (v10.177.19)
+            self._p(f"  ■{tool_label}  stopped", highlight=False)
         else:
             status = "success" if success else "error"
             icon = "✓" if success else "✗"
@@ -994,7 +998,9 @@ class MinimalRenderer(Renderer):
             if line is not None:
                 line["step"] = (tool_name, _step_summary(tool_input))
 
-    def _print_agent_step(self, tool_name: str | None, success: bool) -> None:
+    def _print_agent_step(
+        self, tool_name: str | None, success: bool, stopped: bool
+    ) -> None:
         """에이전트 스레드의 도구 결과 → ``key │ 도구  요약  ✓`` 한 줄(캡처를 거치지 않는다)."""
         with self._agent_lock:
             line = self._agent_lines.get(threading.get_ident())
@@ -1006,7 +1012,7 @@ class MinimalRenderer(Renderer):
         if not name:
             return
         body = f"{name}  {summary}" if summary else name
-        mark = "■" if tool_name == "interrupt" else "✓" if success else "✗"
+        mark = "■" if tool_name == "interrupt" or stopped else "✓" if success else "✗"
         self._print_agent_line(key, f"{body}  {mark}")
 
     def _print_agent_line(self, key: str, text: str) -> None:

@@ -30,6 +30,7 @@ def test_timeout_stops_what_the_command_started(tmp_path):
         }
     )
     assert not r.success
+    assert r.stopped is False  # 시간 상한은 멈춤이 아니다 — 그 일의 실패
     child = int(pidfile.read_text())
     deadline = time.time() + 5
     while _alive(child) and time.time() < deadline:

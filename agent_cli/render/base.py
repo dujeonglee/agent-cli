@@ -500,6 +500,7 @@ class Renderer(ABC):
         turn: int,
         tool_name: str | None = None,
         success: bool = True,
+        stopped: bool = False,
         images: list[dict] | None = None,
         item: str = "",
     ) -> None:
@@ -507,7 +508,9 @@ class Renderer(ABC):
 
         `success` is the observation record's ``success`` and drives the ✓/✗ icon and `success`/`error`
         label — except ``tool_name == "interrupt"`` (the stop/restart fact record, not a tool call's
-        result), drawn neutral ■ with no label (IMPL-mark-icons).
+        result), drawn neutral ■ with no label (IMPL-mark-icons), and ``stopped`` (the record's
+        ``stopped`` — a result cut off by the run's stop, v10.177.19), drawn neutral ■ labelled
+        `stopped`: stopped is not failed.
 
         ``images`` (v10.60.0): the observation record's ``ImageRef`` dicts —
         web draws thumbnails from them; CLI reads the placeholder lines in

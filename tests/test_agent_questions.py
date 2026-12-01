@@ -2017,6 +2017,42 @@ class TestMidRunAbsorption:
         assert wait_run_done(reg, b)
         assert tm.handled == 3 and reg.taken_by(me) == ()
 
+    @pytest.mark.parametrize(
+        "mail",
+        [
+            {"kind": "job", "success": False, "output": "🧵 job #1 failed rc=1"},
+            {
+                "kind": "job",
+                "success": False,
+                "stopped": True,
+                "output": "🧵 job #1 stopped by user alice",
+            },
+            {"kind": "job", "success": True, "output": "🧵 job #1 finished rc=0"},
+        ],
+        ids=["failed", "stopped", "finished"],
+    )
+    def test_a_harness_notice_to_an_agent_records_what_was_sent(
+        self, mkreg, renderer, mail
+    ):
+        """에이전트에 간 작업 통지의 관찰 레코드 — main 에 간 것과 같은 계약(`harness_record`): 보낸 ``success``·
+        ``stopped`` 그대로 (108)."""
+        reg, _a, b, gate = self._busy(mkreg)
+        tm = reg.get(b)
+        assert (
+            reg.deliver(f"agent:{b}", mail=mail, text=mail["output"], author="main")
+            == ""
+        )
+        (item,) = reg.absorb_pending(tm)
+        rec = item["record"]
+        assert rec["tool"] == "job" and rec["content"] == mail["output"]
+        # 보낸 그대로 (v10.177.19) — 종전엔 셋 다 (True, 칸 없음)
+        assert (rec["success"], rec.get("stopped", False)) == (
+            mail["success"],
+            mail.get("stopped", False),
+        )
+        gate.set()
+        assert wait_run_done(reg, b)
+
     def test_absorption_is_announced_and_logged(self, mkreg, renderer):
         """v10.8.2: 흡수한 항목마다 ``agent_msg direction="absorbed"`` 를 내고
         (absorbed_into = 도는 런의 id) conversation.jsonl 에도 남긴다 — 웹의

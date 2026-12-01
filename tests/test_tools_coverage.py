@@ -380,6 +380,7 @@ class TestShellDangerousCommandConfirmation:
         assert result.error == (
             "This run was stopped while this call was waiting for approval [c-1] — it did not run."
         )
+        assert result.stopped is True
         assert (tmp_path / "keep").exists()
 
     def test_safe_command_never_prompts(self, monkeypatch):
@@ -498,7 +499,7 @@ class TestShellConfirmationComments:
 
         monkeypatch.setattr(_confine, "temp_targets_only", lambda c, k: False)
         asked = answer_confirms(monkeypatch, "deny")
-        assert shell_mod.confirm_dangerous("rm -rf foo").startswith("User denied")
+        assert shell_mod.confirm_dangerous("rm -rf foo").error.startswith("User denied")
         assert asked[0].command == "rm -rf foo"
         assert asked[0].danger_spans == [(0, 2)]
         assert "rm -rf foo" not in asked[0].title and "$ " not in asked[0].title
@@ -1508,7 +1509,7 @@ class TestShellTimeout:
         def _wait(proc, timeout, stopped):
             # 기다림은 정지를 보느라 짧게 나뉜다(v10.146.2) — 명령이 받는 상한은 `_wait_or_stop` 의 인자다
             captured["timeout"] = timeout
-            return "", b"", b""
+            return None, b"", b""  # 스스로 끝났다
 
         monkeypatch.setattr(sh.subprocess, "Popen", _P)
         monkeypatch.setattr(sh, "_wait_or_stop", _wait)

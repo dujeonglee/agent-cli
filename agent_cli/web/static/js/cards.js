@@ -369,10 +369,11 @@ export function renderAssistantTurn(d) {
 }
 
 /** 관찰 줄의 표시 — 그 줄의 레코드 ``success`` 로 ✓/✗, 단 `[interrupt]`(정지·재시작)는 도구 호출의 결과가 아니라
- *  사실 기록이라 중립 ■ (IMPL-mark-icons). 빨간 ✗ 는 도구 호출이 실패했을 때만이다. ``mark`` 는 글자, ``cls`` 는
- *  줄·배지의 색 클래스(중립은 없음), ``failed`` 는 실패로 칠할지. */
-function obsMark(tool, success) {
-  if (tool === "interrupt") return { mark: "■", cls: [], failed: false };
+ *  사실 기록이라 중립 ■ (IMPL-mark-icons), 레코드의 ``stopped``(런의 정지로 끊긴 결과, v10.177.19)도 중립 ■ — 멈춘
+ *  것은 실패가 아니다. 빨간 ✗ 는 도구 호출이 실패했을 때만이다. ``mark`` 는 글자, ``cls`` 는 줄·배지의 색
+ *  클래스(중립은 없음), ``failed`` 는 실패로 칠할지. */
+function obsMark(tool, success, stopped) {
+  if (tool === "interrupt" || stopped) return { mark: "■", cls: [], failed: false };
   return success
     ? { mark: "✓", cls: ["ok"], failed: false }
     : { mark: "✗", cls: ["bad"], failed: true };
@@ -388,7 +389,7 @@ function stepMarkdown(md) {
     parts.push("⚡ `" + (a.tool || "?") + "`" + (input ? "\n" + fence(input, "json") : ""));
   });
   md.obs.forEach(function (o) {
-    parts.push(obsMark(o.tool, o.success).mark + " `" + (o.tool || "result") + "`" + (o.content ? "\n" + fence(o.content) : ""));
+    parts.push(obsMark(o.tool, o.success, o.stopped).mark + " `" + (o.tool || "result") + "`" + (o.content ? "\n" + fence(o.content) : ""));
   });
   return parts.join("\n\n");
 }
@@ -543,7 +544,7 @@ export function renderObservation(d) {
   const card = el("div", ["card", "card-observation"]);
   const content = d.content || "";
   const tool = d.tool_name || "";
-  const shown = obsMark(tool, d.success);
+  const shown = obsMark(tool, d.success, d.stopped);
   if (shown.cls.length) card.classList.add(shown.failed ? "fail" : "ok");
   if (d.hidx != null) card.dataset.hidx = String(d.hidx);
   // An `agent` observation is a subagent's prose answer (run 결과의
@@ -584,7 +585,7 @@ export function renderObservation(d) {
   // 재사용될 수 있고, 블로킹 `ask` 는 관찰 없이 카드를 열어 둔 채 남는다.
   if (attach) {
     delete pendingStep[stepKey(d)];
-    step.md.obs.push({ tool: tool, content: content, success: !!d.success });
+    step.md.obs.push({ tool: tool, content: content, success: !!d.success, stopped: !!d.stopped });
     step.body.appendChild(row);
     if (cause) step.badges.appendChild(cause);
     step.badges.appendChild(el("span", ["badge"].concat(shown.cls), shown.mark));

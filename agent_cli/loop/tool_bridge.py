@@ -609,6 +609,7 @@ class ToolBridge:
                 "tool_name": tool_name,
                 "observation": observation,
                 "success": result.success,
+                "stopped": result.stopped,
                 "tokens": estimate_tokens(observation)
                 + _images.message_image_tokens({"images": images}),
                 "images": images,
@@ -617,7 +618,12 @@ class ToolBridge:
 
     @staticmethod
     def accumulate_raw(
-        accumulate: list, tool_name: str, observation: str, success: bool
+        accumulate: list,
+        tool_name: str,
+        observation: str,
+        success: bool,
+        *,
+        stopped: bool = False,
     ) -> None:
         """Accumulate an observation the loop produced WITHOUT a tool result
         (``ask``'s user answer, ``message``'s delivery receipt). They are small
@@ -629,6 +635,7 @@ class ToolBridge:
                 "tool_name": tool_name,
                 "observation": observation,
                 "success": success,
+                "stopped": stopped,
                 "tokens": estimate_tokens(observation),
             }
         )

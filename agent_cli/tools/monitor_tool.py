@@ -244,8 +244,8 @@ class MonitorTool(Tool):
             owner=getattr(ctx, "owner", None) or "main",
             stopped=getattr(ctx, "stopped", None),
         )
-        if gate:
-            return ToolResult(False, error=gate)
+        if gate is not None:
+            return gate
         # `command` 는 셸 권한이다 — `shell` 이 없는 루프(감사자처럼 읽기 전용
         # 프로파일)에선 파일 조건만 된다 (v10.42.0). 종전엔 monitor 를 가진
         # 프로파일이 전부 shell 도 가져 가정으로만 지켜졌다.
@@ -287,7 +287,7 @@ class MonitorTool(Tool):
         )
 
 
-def _gate_command(cond, *, owner: str = "main", stopped=None) -> str | None:
+def _gate_command(cond, *, owner: str = "main", stopped=None) -> ToolResult | None:
     """`command` 조건은 임의 명령을 돈다 — **등록 시점에** 게이트한다.
 
     발화 시점이 아닌 이유 둘:
@@ -313,16 +313,14 @@ def _gate_command(cond, *, owner: str = "main", stopped=None) -> str | None:
 
     cmd = cond.command
     denied = confirm_dangerous(cmd, owner=owner, stopped=stopped)
-    if denied:
+    if denied is not None:
         return denied
     if _confine.enabled():
-        err = _confine.guard(
+        return _confine.guard(
             _confine.extract_shell_paths(cmd),
             "monitor",
             command=cmd,
             owner=owner,
             stopped=stopped,
         )
-        if err:
-            return err
     return None

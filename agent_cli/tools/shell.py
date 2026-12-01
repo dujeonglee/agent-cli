@@ -92,8 +92,8 @@ def _danger_spans(cmd: str) -> list[tuple[int, int]]:
 
 def confirm_dangerous(
     cmd: str, *, owner: str = "main", stopped: Callable[[], bool] | None = None
-) -> str | None:
-    """위험 키워드 확인 — 거부 사유 | None. 답에 남긴 말은 ``human_note`` 에
+) -> ToolResult | None:
+    """위험 키워드 확인 — 거부한 결과 | None. 기다리는 동안 런이 멈췄으면 그 결과는 ``stopped``. 답에 남긴 말은 ``human_note`` 에
     기록된다(v10.120.2 — 승인·거절 모두, 결과에 붙이는 건 tool_bridge 한 곳).
 
     확인은 번호 항목 ``c-N`` 이고 그 호출은 그 자리에서 기다린다(6d — `agent_cli.confirm`). ``owner``·``stopped`` 는
@@ -126,11 +126,14 @@ def confirm_dangerous(
     # TTY). Gating on the renderer lets web prompt over SSE and stops the CLI
     # from trying when no prompt could be shown.
     if not confirm.answerable():
-        return (
-            f"Refused: command contains `{keyword}` and no one can be asked to "
-            "confirm it right now (non-interactive shell, or no connected client). "
-            "Only the user can allow it — if the task needs it, say so in your "
-            "answer."
+        return ToolResult(
+            False,
+            error=(
+                f"Refused: command contains `{keyword}` and no one can be asked to "
+                "confirm it right now (non-interactive shell, or no connected client). "
+                "Only the user can allow it — if the task needs it, say so in your "
+                "answer."
+            ),
         )
     # ⚡ 자동 승인 (v10.120.0 부터 확인 밖 — 정책은 안전 확인의 것): 묻지 않고 once.
     if get_renderer().auto_approved(cmd):
@@ -147,14 +150,16 @@ def confirm_dangerous(
         danger_spans=_danger_spans(cmd),
     )
     if decision.action == confirm.STOPPED:
-        return confirm.stopped_while_waiting(cid)
+        return ToolResult(False, error=confirm.stopped_while_waiting(cid), stopped=True)
     from agent_cli.tools import human_note
 
     human_note.record(
         "denying" if decision.action == confirm.DENY else "approving", decision.note
     )
     if decision.action == confirm.DENY:
-        return f"User denied command containing `{keyword}`: {cmd}"
+        return ToolResult(
+            False, error=f"User denied command containing `{keyword}`: {cmd}"
+        )
     if decision.action == confirm.ALLOW:
         _session_allowlist.add(keyword)
         # 세션 정책이 바뀌는 순간이라 **기록**한다 (v9.8.0). 이후 같은
@@ -169,24 +174,21 @@ def confirm_dangerous(
 
 def _guard(
     cmd: str, *, owner: str = "main", stopped: Callable[[], bool] | None = None
-) -> str | None:
+) -> ToolResult | None:
     """위험 키워드 확인 + 워크스페이스 봉쇄 — 포그라운드·백그라운드가 같은 문.
-    거부 사유 | None. 두 확인에서 남긴 말은 ``human_note`` 에 기록 순서대로 쌓이고
+    거부한 결과 | None. 두 확인에서 남긴 말은 ``human_note`` 에 기록 순서대로 쌓이고
     tool_bridge 가 결과 끝에 붙인다 (v10.120.2). 첫 확인에서 런이 멈추면 둘째는 묻지 않는다."""
     denied = confirm_dangerous(cmd, owner=owner, stopped=stopped)
     if denied:
         return denied
     from agent_cli.tools import _confine
 
-    return (
-        _confine.guard(
-            _confine.extract_shell_paths(cmd),
-            "shell command",
-            command=cmd,
-            owner=owner,
-            stopped=stopped,
-        )
-        or None
+    return _confine.guard(
+        _confine.extract_shell_paths(cmd),
+        "shell command",
+        command=cmd,
+        owner=owner,
+        stopped=stopped,
     )
 
 
@@ -256,8 +258,8 @@ def tool_shell_background(
     if not cmd:
         return ToolResult(False, error=f"{note}Nothing is left to run.")
     denied = _guard(cmd, owner=owner, stopped=stopped)
-    if denied:
-        return ToolResult(False, error=denied)
+    if denied is not None:
+        return denied
     reg = get_job_registry()
     if reg is None:
         return ToolResult(
@@ -324,8 +326,8 @@ def tool_shell(
         )
 
     denied = _guard(cmd, owner=owner, stopped=stopped)
-    if denied:
-        return ToolResult(False, error=denied)
+    if denied is not None:
+        return denied
 
     # (Workspace confinement rides in ``_guard`` — best-effort literal path
     # tokens, blind to $(...) / python -c / variables; documented in _confine.)
@@ -354,8 +356,8 @@ def tool_shell(
             # Terminated) — 자기 세션의 명령이 고아로 남지 않게 그룹을 끝내고 그대로 던진다 (v10.146.2).
             _stop_group(proc)
             raise
-        if ended:
-            return ToolResult(False, error=ended)
+        if ended is not None:
+            return ended
         out = raw_out.decode("utf-8", errors="replace").strip()
         err = raw_err.decode("utf-8", errors="replace").strip()
         parts = []
@@ -375,24 +377,28 @@ def tool_shell(
 
 def _wait_or_stop(
     proc: subprocess.Popen, timeout: int, stopped: Callable[[], bool]
-) -> tuple[str, bytes, bytes]:
-    """명령이 끝나기를 기다린다 → ``(끝낸 사유, stdout, stderr)``. 스스로 끝나면 사유는 빈 문자열.
-    시간 상한에 닿거나 런의 정지가 서면 프로세스 그룹을 끝내고(`_stop_group`) 결과 문장과 그때까지의
-    출력을 돌려준다. ``communicate`` 의 시간 초과는 출력을 버리지 않는다(다시 불러 잇는다)."""
+) -> tuple[ToolResult | None, bytes, bytes]:
+    """명령이 끝나기를 기다린다 → ``(끝낸 결과, stdout, stderr)``. 스스로 끝나면 결과는 None.
+    시간 상한에 닿거나 런의 정지가 서면 프로세스 그룹을 끝내고(`_stop_group`) 그 결과(실패 — 정지면
+    ``stopped``)와 그때까지의 출력을 돌려준다. ``communicate`` 의 시간 초과는 출력을 버리지 않는다(다시 불러 잇는다)."""
     started = time.monotonic()
     deadline = started + timeout
     while True:
         left = deadline - time.monotonic()
         if left <= 0:
             raw_out, raw_err = _stop_group(proc)
-            return _timeout_message(timeout, raw_out, raw_err), raw_out, raw_err
+            ended = ToolResult(False, error=_timeout_message(timeout, raw_out, raw_err))
+            return ended, raw_out, raw_err
         if stopped():
             raw_out, raw_err = _stop_group(proc)
             ran = int(time.monotonic() - started)
-            return _run_stopped_message(ran, raw_out, raw_err), raw_out, raw_err
+            ended = ToolResult(
+                False, error=_run_stopped_message(ran, raw_out, raw_err), stopped=True
+            )
+            return ended, raw_out, raw_err
         try:
             raw_out, raw_err = proc.communicate(timeout=min(STOP_POLL_S, left))
-            return "", raw_out, raw_err
+            return None, raw_out, raw_err
         except subprocess.TimeoutExpired:
             continue
 
