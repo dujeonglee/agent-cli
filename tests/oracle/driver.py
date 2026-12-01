@@ -2777,8 +2777,8 @@ def s27_restart_after_wait(root: Path) -> dict:
     s.say("MAIN go", nickname="dj")
     t = s.pump_in_thread()
     until(lambda: runs_ended(s) >= 1)
-    s.stop_pump()
-    t.join(10)
+    # `[v10.177.22 에서 바뀜]` 펌프는 정리까지 둔다 — 닫힌 세션에서는 에이전트의 런이 곧 멈추므로(런의 정지가 main 상자의
+    # 닫힘을 본다) 종전처럼 닫고(`stop_pump`) 차릴 수 없다. main 앞에 오는 것이 없어 기대값은 같다
     aa, bb = _agent_key(s, "aa"), _agent_key(s, "bb")
     box["bb"] = bb
     until(lambda: s.agent_state(aa) == "idle" and s.agent_state(bb) == "idle")
@@ -2802,6 +2802,7 @@ def s27_restart_after_wait(root: Path) -> dict:
         harness=s.owners.auditor,
         jobs=s.stores.jobs,
     )
+    t.join(10)
     first = s.collect()
 
     box2: dict = {}
