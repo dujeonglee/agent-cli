@@ -13,7 +13,7 @@ from agent_cli.post import envelope as E
 from agent_cli.post.request_book import RequestBook, RowError
 
 HOWS = (
-    "reply", "unsent", "fallback", "stopped", "dropped",
+    "reply", "unsent", "no_reply", "stopped", "dropped",
     "run_ended", "user_answered", "undeliverable",
 )  # fmt: skip
 OPS = ("pick",) + tuple(f"close:{h}" for h in HOWS)
@@ -30,7 +30,7 @@ EXPECT = {
         "picked",
         "close:unsent",
     ): "closed",  # 갚았는데 회신이 가지 못함 — 닫힌 채 남는다(2단계)
-    ("r", "picked", "close:fallback"): "closed",
+    ("r", "picked", "close:no_reply"): "closed",
     ("r", "picked", "close:stopped"): "closed",
     ("r", "picked", "close:dropped"): "gone",
     ("u", "picked", "close:run_ended"): "closed",
@@ -105,10 +105,10 @@ def test_table_size():
 
 @pytest.mark.parametrize(
     "how",
-    ["reply", "unsent", "fallback", "stopped", "run_ended"],
+    ["reply", "unsent", "no_reply", "stopped", "run_ended"],
 )
 def test_closing_inside_a_run_needs_the_run(how):
-    kind = "r" if how in ("reply", "unsent", "fallback", "stopped") else "u"
+    kind = "r" if how in ("reply", "unsent", "no_reply", "stopped") else "u"
     book = _book_with(kind, "picked")
     with pytest.raises(RowError):
         book.close("x-1", how)

@@ -5,7 +5,7 @@
 줄의 종류는 봉투 머리(``kind``·``closes_by``)에서만 정한다 — 주소·id 문자열을 해석하지 않는다.
 
 상태: ``queued``(봉투가 받는 쪽 상자에 줄 섰다) → ``picked``(빚으로 적혔다 — 런이 집었다) → 닫힘. 닫힌 줄은
-쌓지 않는다: 런 안에서 닫힌 것(:data:`IN_RUN` — 명시 회신·갚음·폴백·정지·런 끝)만 그 빚진 쪽의 런이 끝날 때까지 남고
+쌓지 않는다: 런 안에서 닫힌 것(:data:`IN_RUN` — 명시 회신·갚음·답 없음 회신·정지·런 끝)만 그 빚진 쪽의 런이 끝날 때까지 남고
 (:meth:`RequestBook.purge_closed` — "이미 갚았다" 거부 문구가 읽는 구간), 런 밖에서 닫힌 것(removed·dropped·질문의 답 등)은 바로 지운다. 런이
 어떻게 끝나든(`wait` 로 끝나도) 그 런에서 닫힌 줄은 버린다 — 열린 빚(잠든 빚)만 다음 런으로 간다. 락이 없다 —
 `PostOffice` 의 조건변수 아래서만 바꾼다.
@@ -23,7 +23,7 @@ State = Literal["queued", "picked", "closed"]
 How = Literal[
     "reply",
     "unsent",
-    "fallback",
+    "no_reply",
     "stopped",
     "dropped",
     "run_ended",
@@ -42,7 +42,7 @@ ROW_KIND: dict[tuple[str, str], RowKind] = {
 CLOSES: dict[tuple[RowKind, State], frozenset[str]] = {
     ("r", "queued"): frozenset({"dropped"}),
     ("u", "queued"): frozenset({"dropped"}),
-    ("r", "picked"): frozenset({"reply", "unsent", "fallback", "stopped", "dropped"}),
+    ("r", "picked"): frozenset({"reply", "unsent", "no_reply", "stopped", "dropped"}),
     ("u", "picked"): frozenset({"run_ended", "dropped"}),
     ("q", "picked"): frozenset({"user_answered", "user_closed", "undeliverable"}),
     # 확인(6d): 사람의 답, 또는 기다리던 호출이 떠났다(그 런이 멈췄다·세션이 끝났다)
@@ -51,7 +51,7 @@ CLOSES: dict[tuple[RowKind, State], frozenset[str]] = {
 
 #: 런 안에서 닫는 방법 — 닫힌 줄의 ``closed_in_run`` 이 비면 안 된다(불변식 I5)
 IN_RUN: frozenset[str] = frozenset(
-    {"reply", "unsent", "fallback", "stopped", "run_ended"}
+    {"reply", "unsent", "no_reply", "stopped", "run_ended"}
 )
 
 #: 닫힌 뒤에도 그 빚진 쪽의 런 끝까지 남기는 방법 — 런 안에서 닫는 것 전부. "이미 갚았다" 거부 사유가
@@ -159,7 +159,7 @@ class RequestBook:
         return self._rows.get(rid)
 
     def owed_by(self, debtor: str) -> tuple[Row, ...]:
-        """``debtor`` 가 `reply` 를 빚진 집힌 r 줄 — 연 순서(장부의 Owed Replies·런 끝 폴백 대상)."""
+        """``debtor`` 가 `reply` 를 빚진 집힌 r 줄 — 연 순서(장부의 Owed Replies·런 끝 답 없음 회신 대상)."""
         return tuple(
             r
             for r in self._rows.values()

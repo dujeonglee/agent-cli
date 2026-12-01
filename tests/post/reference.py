@@ -24,7 +24,7 @@ KIND = {
 IN_RUN = {
     "reply",
     "unsent",
-    "fallback",
+    "no_reply",
     "stopped",
     "run_ended",
 }
@@ -43,7 +43,7 @@ def _may_close(kind: str, state: str, how: str) -> bool:
         return how in {
             "reply",
             "unsent",
-            "fallback",
+            "no_reply",
             "stopped",
             "dropped",
         }
@@ -159,7 +159,7 @@ class Model:
         for e in replies.values():
             if self._anywhere(e["id"]):
                 raise Refused("dup reply")
-        how = "fallback" if outcome == "done" else "stopped"
+        how = "no_reply" if outcome == "done" else "stopped"
         for rid in self._owed(addr):
             if rid in replies:
                 self._close(rid, how, run_id)

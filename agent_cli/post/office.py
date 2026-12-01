@@ -154,7 +154,7 @@ class PostOffice:
         replies: Mapping[str, Envelope] | None = None,
     ) -> None:
         """``addr`` 의 런이 끝났다(``done``·``stopped``). 규칙 하나: 집힌 r 줄마다 ``replies`` 에 그 rid 가 있으면 그
-        회신을 배달하고 닫는다(``done`` → fallback, ``stopped`` → stopped), 없으면 dropped. 집힌 u 줄은 run_ended.
+        회신을 배달하고 닫는다(``done`` → no_reply, ``stopped`` → stopped), 없으면 dropped. 집힌 u 줄은 run_ended.
         들고 있던 봉투를 비우고, 남겨 둔 닫힌 줄(명시 회신)을 버린다.
 
         쓰이지 않을 회신은 받지 않는다: ``replies`` 의 rid 가 이번에 닫는 r 줄이 아니면 아무것도 바꾸지 않고
@@ -165,7 +165,7 @@ class PostOffice:
             self._ensure_used(replies, {r.rid for r in self._book.owed_by(addr)})
             self._ensure_new(replies.values())
             changed = False
-            how = "fallback" if outcome == "done" else "stopped"
+            how = "no_reply" if outcome == "done" else "stopped"
             for row in self._book.owed_by(addr):
                 changed = True
                 env = replies.get(row.rid)
