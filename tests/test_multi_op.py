@@ -1112,8 +1112,8 @@ class TestStoppedMidBatch:
 
 
 class TestFailureHoldsTheTerminalCall:
-    """한 응답의 호출을 차례로 실행하다 끝내는 호출(`Tool.terminal`)에 닿았을 때 — 앞서 실패한 호출이 있으면?
-    실패 = 결과의 ``success`` 거짓이고 ``stopped`` 가 아닌 것."""
+    """한 응답의 호출을 차례로 실행하다 끝내는 호출(`Tool.terminal`)에 닿았을 때, 앞서 실패한 호출이 있으면 끝내는 호출은
+    실행하지 않고 한 줄을 남긴 뒤 다음 턴으로 (v10.177.27). 실패 = 결과의 ``success`` 거짓이고 ``stopped`` 가 아닌 것."""
 
     @staticmethod
     def _spy(monkeypatch):
@@ -1156,9 +1156,27 @@ class TestFailureHoldsTheTerminalCall:
             ],
             tmp_path,
         )
-        msgs = [m.get("content", "") for m in ctx.get_raw_messages()]
-        assert (result.output, provider.call.call_count) == ("fin", 1)
-        assert not any("came after a call that failed" in c for c in msgs)
+        # 미뤘다 (v10.177.27) — 종전 ("fin", 1): 실패를 보지 못한 완료가 받아들여졌다
+        assert (result.output, provider.call.call_count) == ("later", 2)
+        held = (
+            "[3/3] batch — FAILED\n"
+            "Not executed — `complete` came after a call that failed in this turn "
+            "([1/3] read_file), so it did not run: [3/3] complete. Read the results "
+            "above, then send `complete` again if it still holds."
+        )
+        (obs,) = [
+            m["content"]
+            for m in ctx.get_raw_messages()
+            if m.get("role") == "user" and "[1/3]" in m.get("content", "")
+        ]
+        assert "[1/3] read_file — FAILED" in obs and "[2/3] read_file — OK" in obs
+        assert obs.endswith(held)
+        # 다음 모델 요청이 그 실패와 미룬 줄을 본다
+        assert any(
+            held in str(m.get("content", ""))
+            for m in provider.call.call_args_list[1].kwargs["messages"]
+        )
+        # 장부에 흔적 없음 — 정산·종결 레코드는 다음 턴의 `complete` 한 번뿐, 되돌림 예산은 쓰지 않았다
         assert calls == {"settle": 1, "spend": 0, "terminal_record": 1}
 
     def test_a_successful_batch_is_unchanged(self, tmp_path, monkeypatch):
@@ -1183,7 +1201,7 @@ class TestFailureHoldsTheTerminalCall:
 
     def test_a_complete_after_a_call_refused_before_it_ran(self, tmp_path):
         """실행 전 거절(A5 — 필수 인자 없음)도 실패다 — 모델은 그 호출이 돌았다고 여기고 완료를 썼다."""
-        result, _ctx, provider = _run(
+        result, ctx, provider = _run(
             [
                 _turn(
                     ops=[
@@ -1195,7 +1213,15 @@ class TestFailureHoldsTheTerminalCall:
             ],
             tmp_path,
         )
-        assert (result.output, provider.call.call_count) == ("fin", 1)
+        assert (result.output, provider.call.call_count) == (
+            "later",
+            2,
+        )  # 종전 ("fin", 1)
+        assert any(
+            "came after a call that failed in this turn ([1/2] read_file), so it did not "
+            "run: [2/2] complete." in m.get("content", "")
+            for m in ctx.get_raw_messages()
+        )
 
     def test_every_terminal_tool_follows_the_rule(self, tmp_path):
         """끝내는 호출은 `Tool.terminal` 하나로 정한다(`complete`·`wait`·`run_skill` — 목록을 따로 두지 않는다)."""
@@ -1230,7 +1256,7 @@ class TestFailureHoldsTheTerminalCall:
             )
         finally:
             del TOOLS["termtool"]
-        assert ran == ["ran"]
+        assert ran == []  # 미뤘다 — 다음 턴의 `complete` 로 끝났다 (종전 ["ran"])
 
     def test_a_stopped_call_is_not_a_failure(self, tmp_path):
         """정지로 끊긴 결과(``stopped``)는 실패가 아니다 — 뒤의 `complete` 는 실행된다(이미 쓴 답을 버리지 않는다)."""
@@ -1262,3 +1288,18 @@ class TestFailureHoldsTheTerminalCall:
         finally:
             del TOOLS["cuttool"]
         assert (result.output, provider.call.call_count) == ("fin", 1)
+
+    def test_held_calls_count_as_refused_for_no_progress(self, tmp_path):
+        """앞 호출이 모두 실행 전에 거절되고 끝내는 호출이 미뤄지면 응답 전체가 거절 — 진전 없는 응답이다. 같은 응답을
+        되풀이하면 지금의 상한(`NO_PROGRESS_LIMIT`)이 런을 끝낸다."""
+        from agent_cli.loop.dispatch import NO_PROGRESS_LIMIT
+
+        same = _turn(
+            ops=[{"action": "read_file"}, {"action": "complete", "result": "fin"}]
+        )
+        result, _ctx, provider = _run([same] * NO_PROGRESS_LIMIT, tmp_path, max_turns=0)
+        assert not result.success
+        assert result.error.startswith(
+            f"No progress: the last {NO_PROGRESS_LIMIT} responses produced nothing new"
+        )
+        assert provider.call.call_count == NO_PROGRESS_LIMIT
