@@ -1290,8 +1290,9 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
     ) -> str:
         """request 큐잉 — 에러 메시지 또는 빈 문자열.
 
-        ``success``·``stopped`` (v10.177.19): 하니스 통지(잡·모니터·체크인)의 결과 표시 — 보낸 메일의 칸 그대로.
-        항목에 실려(기본값이 아닐 때만) 흡수 때 관찰 레코드가 된다(`wake.harness_record` — main 에 간 통지와 한 계약).
+        ``success``·``stopped`` (v10.177.19): 하니스 통지(잡·모니터·체크인)의 결과 표시 — 보낸 메일의 칸 그대로. 하니스가
+        답 대신 요청을 닫은 회신(사망·ended)의 실패 표시도 이 칸이다(v10.177.21, `_send_stop_reply`). 항목에 실려(기본값이
+        아닐 때만) 흡수 때 관찰 레코드가 된다(`wake.harness_record`·`absorb_pending` 의 회신 레코드 — main 에 간 것과 한 계약).
 
         ``settles`` (v10.145.0): 이 배달이 닫는 줄 — 갚는 빚·답하는 질문의 id. 갚는 자리만 준다(`_post_deliver`).
         항목에 실리지 않는다. ``lines``: 이 배달의 다른 창 줄(보낸 쪽 out, `_outbound_line`) — in 과 함께 기록.
@@ -1560,7 +1561,8 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                 rec = harness_record(item) or {
                     "role": "user",
                     "tool": "agent",
-                    "success": True,
+                    # 받은 항목의 성공 표시 — 하니스 통지(`harness_record`)와 같은 칸(v10.177.19·v10.177.21)
+                    "success": bool(item.get("success", True)),
                     "content": self._model_text(item),
                     "source": "agent_mail",
                 }
@@ -1690,8 +1692,10 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         opens_run: bool = True,
         settles: str = "",
         lines=(),
+        success: bool = True,
     ) -> str:
-        """요청의 회신을 요청자 inbox 로 terminal 재주입 (v5.11) — 에러 또는 "". ``settles``·``lines``: `request` 대로.
+        """요청의 회신을 요청자 inbox 로 terminal 재주입 (v5.11) — 에러 또는 "". ``settles``·``lines``·``success``:
+        `request` 대로(``success`` — 하니스가 답 대신 닫은 회신의 실패 표시, v10.177.21).
 
         ``from_key`` 는 에이전트 키 또는 ``"main"``(main 이 `reply` 로 갚을 때).
         ``expects_reply=False`` 로 넣어 요청자가 소비만 하고 되받아치지 않게
@@ -1712,6 +1716,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
             **({} if opens_run else {"opens_run": False}),
             settles=settles,
             **({"lines": lines} if lines else {}),  # 보낸 쪽 out 은 `_pay_debt` 만
+            success=success,
         )
 
     def message_to_main(
@@ -2184,7 +2189,12 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         settles: bool = False,
     ) -> None:
         """정지 회신 한 통 — 요청자가 main 이면 메일함, 에이전트면 그 받은편지함(회신 — 빚 아님). ``settles`` 면 그
-        배달이 빚 ``rid`` 를 갚는다(정지 회신 — 한 락 구간). 시작 전 요청의 회신은 줄이 이미 닫혀 갚지 않는다."""
+        배달이 빚 ``rid`` 를 갚는다(정지 회신 — 한 락 구간). 시작 전 요청의 회신은 줄이 이미 닫혀 갚지 않는다.
+
+        성공 표시는 표지가 정한다 (v10.177.21): 하니스가 답 대신 요청을 닫는 사실 문장은 성공이 아니다 — 사망(``died``)·
+        ``ended`` 는 거짓(일을 하지 않았다). 정지(■ ``stopped by …``·✕ ``removed by …``)는 참 그대로 — 받는 쪽이 표지로
+        멈춤을 판정한다(v10.177.20)."""
+        success = agent_stop.is_stop_mark(mark)
         if to == "main":
             self._push_reply(
                 {
@@ -2192,8 +2202,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                     "key": tm.key,
                     "profile": tm.profile_name,
                     "name": tm.instance_name,
-                    # 배달된 회신이다(실패가 아니다) — 멈춤은 머리 표지가 말한다
-                    "success": True,
+                    "success": success,
                     "output": text,
                     "expects_reply": False,
                     "re": rid,
@@ -2214,6 +2223,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                 mark=mark,
                 opens_run=tm.stop_replies_wake,
                 settles=rid if settles else "",
+                success=success,
             )
         tm.stop_notified.append((to.removeprefix("agent:"), rid))
 

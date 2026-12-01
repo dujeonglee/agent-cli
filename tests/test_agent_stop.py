@@ -805,7 +805,8 @@ def test_free_slots_counts_the_living(reg):
 
 class TestHarnessClosedRepliesOutcome:
     """하니스가 답 대신 요청을 닫으며 보내는 회신(사망 ``died``·``ended``)의 성공 표시 — 보내는 메일과 그것이 관찰
-    레코드가 될 때(main: `build_reply_record`, 에이전트: `absorb_pending`)."""
+    레코드가 될 때(main: `build_reply_record`, 에이전트: `absorb_pending`). 정지(■·✕)의 회신은 참 그대로 —
+    `TestStopRepliesStayDelivered`."""
 
     @staticmethod
     def _main_payload(reg, rid):
@@ -832,7 +833,8 @@ class TestHarnessClosedRepliesOutcome:
         p6 = TestGoneAgentQueue()._queue_behind(reg, stage, tm, tag)
         stage.absorb[tag].set()
         assert until(lambda: gone(tm))
-        assert self._outcomes(reg, p6, "r-41", "r-42") == (True, True, True)
+        # 하니스가 대신 닫은 회신은 성공이 아니다 (v10.177.21) — 종전 (True, True, True)
+        assert self._outcomes(reg, p6, "r-41", "r-42") == (False, False, False)
 
     def test_picked_requests_closed_by_died(self, reg, stage):
         p6 = peer(reg)
@@ -841,4 +843,18 @@ class TestHarnessClosedRepliesOutcome:
         assert not reg.request(tm.key, "from main", author="main", item_id="r-61")
         stage.absorb["DIE8"].set()
         assert until(lambda: gone(tm))
-        assert self._outcomes(reg, p6, "r-60", "r-61") == (True, True, True)
+        assert self._outcomes(reg, p6, "r-60", "r-61") == (False, False, False)
+
+
+class TestStopRepliesStayDelivered:
+    """정지(■·✕)의 회신은 하니스가 닫는 회신이지만 판정은 멈춤이다(v10.177.20, 표지로) — 성공 표시는 참 그대로."""
+
+    def test_a_stop_reply_keeps_success(self, reg, stage):
+        p6 = peer(reg)
+        tm = spawn(reg)
+        busy_with(reg, stage, tm, "HOLD9", "r-70", author=f"agent:{p6.key}")
+        assert not reg.request(tm.key, "from main", author="main", item_id="r-71")
+        assert reg.kill(tm.key) == ""
+        assert until(lambda: gone(tm))
+        out = TestHarnessClosedRepliesOutcome()._outcomes(reg, p6, "r-70", "r-71")
+        assert out == (True, True, True)

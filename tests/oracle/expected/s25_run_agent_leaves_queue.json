@@ -451,7 +451,7 @@
     "content": "── reply [n-2] from agt-A re [r-2] · ended ──\nagt-A finished its task and is gone before it started your request [r-2] (\"TASK-Q2 also this\"). Nothing was done for it.\nDecide whether to continue another way or report back to the user.",
     "role": "user",
     "source": "agent_message",
-    "success": true,
+    "success": false,
     "tool": "agent"
    },
    {

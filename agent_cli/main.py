@@ -771,10 +771,11 @@ class _ConsoleDispatchOutput(DispatchOutput):
         # trailing "headline" green print so the final answer is
         # also immediately visible above the next prompt.
         if result is not None:
-            # 정지로 끝난 명령은 중립 ■ 줄 — 멈춘 것은 실패가 아니다 (v10.177.20)
+            # 정지로 끝난 명령은 중립 ■ 줄 — 멈춘 것은 실패가 아니다 (v10.177.20). 실패(답 없음·사망·ended 회신)는
+            # 오류 색 — `/skill` 의 실패와 같다(v10.177.21; 종전엔 실패도 답 색이었다)
             console.print(
                 f"\n■ {result}" if stopped else f"\n{result}",
-                style=C["muted"] if stopped else C["final"],
+                style=C["muted"] if stopped else C["final"] if ok else C["error"],
                 markup=False,
                 highlight=False,
             )

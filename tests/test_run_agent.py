@@ -399,8 +399,9 @@ class TestAtAgent:
             stop_event=threading.Event(),
         )
         (tm,) = reg._agents.values()
-        assert (r.success, r.stopped) == (True, False)
-        assert r.output.startswith(
+        # 사망 회신은 성공이 아니다 (v10.177.21) — 종전 성공(답 = 사망 문장, run 0·결과 파일)
+        assert (r.success, r.stopped) == (False, False)
+        assert r.error.startswith(
             f'{tm.key} died while it was working on your request [r-1] ("look around").'
         )
 

@@ -343,7 +343,8 @@ def build_reply_record(reply: dict, *, registry=None) -> dict:
         return {
             "role": "user",
             "tool": "agent",
-            "success": True,
+            # 메일의 성공 표시 — 하니스가 답 대신 닫은 회신(사망·ended)은 거짓(v10.177.21), 그 밖은 참
+            "success": bool(reply.get("success", True)),
             "content": content,
             "source": "agent_message",
         }
