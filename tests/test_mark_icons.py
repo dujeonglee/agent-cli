@@ -145,14 +145,17 @@ def test_each_mail_kind_records_its_outcome(mail, recorded):
 
 
 def test_a_job_the_user_stopped_records_its_outcome():
-    """사람이 🧵 ■ 로 멈춘 작업의 통지 — 레코드는 실패, 멈춤의 표지는 없다."""
+    """사람이 🧵 ■ 로 멈춘 작업의 통지 — 레코드는 일을 끝내지 않았다(False), 멈춤(``stopped``)이다 (v10.177.19)."""
     mail = {
         "kind": "job",
         "success": False,
+        "stopped": True,
         "output": "🧵 job #1 stopped by user alice",
     }
     rec = build_reply_record(mail)
-    assert (rec["success"], "stopped" in rec) == (False, False)
+    assert (rec["success"], rec["stopped"]) == (False, True)
+    failed = build_reply_record({"kind": "job", "success": False, "output": "🧵 x"})
+    assert "stopped" not in failed
 
 
 def _console():
