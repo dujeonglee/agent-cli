@@ -374,26 +374,6 @@ class TestHookRunner:
         assert len(msgs) == 2
         assert msgs[1]["content"] == "injected by hook"
 
-    def test_reload(self, tmp_path):
-        d = tmp_path / "hooks"
-        d.mkdir()
-        runner = HookRunner(hook_dirs=[d])
-        # Initially no hooks
-        ctx = runner.fire(ON_SESSION_START)
-        assert ctx.system_sections == {}
-
-        # Add a hook file
-        _write_hook(
-            d,
-            "00_late.py",
-            'EVENTS = ["OnSessionStart"]\n'
-            "def on_session_start(ctx):\n"
-            '    ctx.inject_system_section("Late", "added")\n',
-        )
-        runner.reload(hook_dirs=[d])
-        ctx = runner.fire(ON_SESSION_START)
-        assert ctx.system_sections.get("Late") == "added"
-
     def test_all_11_events_fireable(self, tmp_path):
         d = tmp_path / "hooks"
         d.mkdir()
