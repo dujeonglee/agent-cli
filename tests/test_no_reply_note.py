@@ -178,3 +178,32 @@ def test_a_one_shot_agent_owes_main(two_agents):
         == "Decide whether to continue another way or report back to the user."
     )
     assert "agent status:" not in content
+
+
+@pytest.mark.parametrize(
+    ("run_ok", "requester", "shown"),
+    [
+        (True, "main", True),
+        (False, "main", False),
+        (True, "agent", True),
+        (False, "agent", True),
+    ],
+)
+def test_the_no_reply_outcome(two_agents, run_ok, requester, shown):
+    """답 없음 회신의 성공 표시 — 요청자의 관찰 레코드(main: `build_reply_record`, 에이전트: 받은 항목)."""
+    reg, a, b = two_agents
+    to = "main" if requester == "main" else f"agent:{b}"
+    reg.note_owes(f"agent:{a}", to, "review the parser next")
+    meta = (
+        {"success": True}
+        if run_ok
+        else {"success": False, "error": "Max turns (3) reached"}
+    )
+    assert reg.end_run(f"agent:{a}", [], **meta) == 1
+    if requester == "main":
+        (mail,) = absorbed_mail(reg)
+        got = build_reply_record(mail, registry=reg)["success"]
+    else:
+        (item,) = _inbox(reg, b)
+        got = bool(item.get("success", True))
+    assert got is shown
