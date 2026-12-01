@@ -1507,12 +1507,12 @@ class TestShellTimeout:
                 pass
 
         def _wait(proc, timeout, stopped):
-            # 기다림은 정지를 보느라 짧게 나뉜다(v10.146.2) — 명령이 받는 상한은 `_wait_or_stop` 의 인자다
+            # 기다림은 정지를 보느라 짧게 나뉜다(v10.146.2) — 명령이 받는 상한은 `wait_or_stop` 의 인자다
             captured["timeout"] = timeout
-            return None, b"", b""  # 스스로 끝났다
+            return "", 0, b"", b""  # 스스로 끝났다
 
         monkeypatch.setattr(sh.subprocess, "Popen", _P)
-        monkeypatch.setattr(sh, "_wait_or_stop", _wait)
+        monkeypatch.setattr(sh, "wait_or_stop", _wait)
         sh.tool_shell(args)
         return captured.get("timeout")
 

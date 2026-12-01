@@ -902,8 +902,7 @@ class TurnDispatcher:
         실행하지 않으므로 막지 않는다(이미 쓴 답을 버리지 않는다). 읽기만 한다."""
         if op.action == "complete":
             return False
-        stop = self.state.stop_event
-        return bool(stop is not None and stop.is_set())
+        return self.tools.run_stopped()
 
     def _note_not_run_after_terminal(
         self, name: str, skipped: list, total: int, at: int, results: list[dict]

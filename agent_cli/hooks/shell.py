@@ -15,8 +15,11 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+from agent_cli.tools.shell import STOPPED, TIMED_OUT, stop_group, wait_or_stop
 
 
 @dataclass
@@ -199,8 +202,13 @@ def run_hooks(
     tool_input: dict,
     hooks_config: dict[str, list[HookMatcher]] | None = None,
     tool_result: str | None = None,
+    stopped: Callable[[], bool] | None = None,
 ) -> HookResult:
-    """Run all matching hooks for an event. Returns aggregated result."""
+    """Run all matching hooks for an event. Returns aggregated result.
+
+    ``stopped`` — 이 호출을 낸 런의 정지(`ToolBridge.run_stopped`). 훅은 자기 프로세스 그룹으로 돌고, 시한이나 정지에
+    그룹째 끝난다(전경 `shell` 과 같은 장치 — `tools.shell.wait_or_stop`, 묶음 E H2). 정지로 끊긴 훅은 판정을 내지
+    않는다(막지도 입력을 바꾸지도 않음) — PreToolUse 면 부르는 쪽이 실행 직전의 정지 판정으로 그 호출을 멈춘다(H1)."""
     if hooks_config is None:
         hooks_config = load_hooks()
 
@@ -224,7 +232,7 @@ def run_hooks(
                 ensure_ascii=False,
             )
 
-            result = _execute_hook_command(hook_entry, stdin_data)
+            result = _execute_hook_command(hook_entry, stdin_data, stopped)
 
             if not result.allowed:
                 return result
@@ -235,30 +243,51 @@ def run_hooks(
     return HookResult(allowed=True)
 
 
-def _execute_hook_command(hook: HookEntry, stdin_data: str) -> HookResult:
-    """Execute a single hook command and interpret result."""
+def _execute_hook_command(
+    hook: HookEntry, stdin_data: str, stopped: Callable[[], bool] | None = None
+) -> HookResult:
+    """Execute a single hook command and interpret result.
+
+    자기 프로세스 그룹으로 띄워(`start_new_session`) 시한(``hook.timeout``)이나 런의 정지에 그룹째 끝낸다 — 훅이 뒤로
+    보낸 자식도 함께 끝나 남지 않고, 그 자식이 출력 파이프를 쥐어도 시한·정지를 넘겨 기다리지 않는다. 시한의 결과는
+    종전 그대로("Hook timed out", 막지 않음). 정지로 끊기면 판정 없이(막지 않음) 돌아온다."""
     try:
-        proc = subprocess.run(
+        proc = subprocess.Popen(
             hook.command,
             shell=True,
-            input=stdin_data,
-            capture_output=True,
-            text=True,
-            timeout=hook.timeout,
-            check=False,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
         )
-    except subprocess.TimeoutExpired:
-        return HookResult(allowed=True, stderr="Hook timed out")
     except Exception as e:
         return HookResult(allowed=True, stderr=str(e))
+    try:
+        why, _ran, raw_out, raw_err = wait_or_stop(
+            proc,
+            hook.timeout,
+            stopped or (lambda: False),
+            input=stdin_data.encode("utf-8"),
+        )
+    except BaseException:
+        stop_group(
+            proc
+        )  # 기다리는 도중 끊겼다(Ctrl+C·안전망) — 훅의 그룹이 고아로 남지 않게
+        raise
+    if why == TIMED_OUT:
+        return HookResult(allowed=True, stderr="Hook timed out")
+    if why == STOPPED:
+        return HookResult(allowed=True)
+    stdout = raw_out.decode("utf-8", errors="replace")
+    stderr = raw_err.decode("utf-8", errors="replace")
 
     if proc.returncode == 2:
-        return HookResult(allowed=False, stderr=proc.stderr.strip())
+        return HookResult(allowed=False, stderr=stderr.strip())
 
     # Parse stdout for JSON response (updatedInput, etc.)
-    if proc.stdout.strip():
+    if stdout.strip():
         try:
-            output = json.loads(proc.stdout.strip())
+            output = json.loads(stdout.strip())
             updated = output.get("updatedInput")
             if isinstance(updated, dict):
                 return HookResult(allowed=True, updated_input=updated)

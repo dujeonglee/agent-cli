@@ -92,13 +92,13 @@ class BrowserTool(Tool):
             "text": {
                 "type": "string",
                 "description": (
-                    '"type": the text to enter; "find": substring to look for '
-                    "(case-insensitive)"
+                    '"type": the text to enter — it replaces what the field holds; '
+                    '"find": substring to look for (case-insensitive)'
                 ),
             },
             "regex": {
                 "type": "string",
-                "description": '"find": regular expression instead of `text`',
+                "description": '"find": regular expression instead of `text` (case-insensitive)',
             },
             "submit": {
                 "type": "boolean",

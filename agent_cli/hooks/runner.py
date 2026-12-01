@@ -27,10 +27,6 @@ class HookRunner:
     ):
         self._python_hooks: dict[str, list[Callable]] = load_python_hooks(hook_dirs)
 
-    def reload(self, hook_dirs: list[Path] | None = None) -> None:
-        """Re-scan hook directories and reload all Python hooks."""
-        self._python_hooks = load_python_hooks(hook_dirs)
-
     def fire(
         self,
         event: str,

@@ -27,6 +27,13 @@ from agent_cli.verbose import debug_log as _debug_log
 # still bounding a turn at ~30% of the context window.
 TURN_OBS_BUDGET_MULT = 3
 
+#: PreToolUse 훅이 도는 동안 런이 멈췄다 — 그 호출은 실행하지 않는다(멈춘 뒤엔 도구를 실행하지 않는다 —
+#: `run_stopped`, 훅 앞의 같은 판정은 `TurnDispatcher._stopped_before`). 확인 대기의 정지 문장과 같은 틀.
+PRE_HOOK_STOPPED = (
+    "This run was stopped while a PreToolUse hook for this call was running "
+    "— it did not run."
+)
+
 
 def _normalize_input(tool_input) -> str:
     """Normalize tool input to a comparable string."""
@@ -306,7 +313,9 @@ class ToolBridge:
               ``modify_input``/``updated_input``; ``input_dict`` mirrors
               that change when the new input is itself a dict.
         """
+        hooks_ran = False
         if self.cfg.kind.ports.hook_runner:
+            hooks_ran = True
             pre_ctx = self.cfg.kind.ports.hook_runner.fire(
                 "PreToolUse",
                 tool_name=tool_name,
@@ -330,11 +339,13 @@ class ToolBridge:
         if self.cfg.kind.hooks_config:
             from agent_cli.hooks import run_hooks
 
+            hooks_ran = True
             pre_result = run_hooks(
                 "PreToolUse",
                 tool_name,
                 input_dict,
                 hooks_config=self.cfg.kind.hooks_config,
+                stopped=self.run_stopped,
             )
             if not pre_result.allowed:
                 return (
@@ -348,6 +359,13 @@ class ToolBridge:
             if pre_result.updated_input is not None:
                 tool_input = pre_result.updated_input
 
+        # 훅이 도는 동안 선 정지 — 훅 앞의 판정(`_stopped_before`)과 같은 판정을 실행 직전에 한 번 더 (묶음 E — H1)
+        if hooks_ran and self.run_stopped():
+            return (
+                ToolResult(False, error=PRE_HOOK_STOPPED, stopped=True),
+                tool_input,
+                input_dict,
+            )
         return None, tool_input, input_dict
 
     # ── 2. Agent dispatch (5.0.0 통합) ──────────────────────────────
@@ -413,7 +431,7 @@ class ToolBridge:
                 turn_now=lambda: self.state.turn,
                 tool_guide=self._tool_guide,
                 tool_names=tuple(effective_tool_names(sorted(available))),
-                stopped=self._run_stopped,
+                stopped=self.run_stopped,
                 agent_slots=self._agent_slots,
             )
             self._run_ctx_cache = cached
@@ -425,7 +443,7 @@ class ToolBridge:
         registry = self.cfg.kind.ports.agent_registry
         return registry.free_slots() if registry is not None else None
 
-    def _run_stopped(self) -> bool:
+    def run_stopped(self) -> bool:
         """이 런의 정지가 섰는가 — ``RunContext.stopped``. 런마다 바뀌는 ``state.stop_event`` 를
         부를 때 읽는다. 읽기만 한다."""
         stop = self.state.stop_event
@@ -472,6 +490,7 @@ class ToolBridge:
                 input_dict,
                 hooks_config=self.cfg.kind.hooks_config,
                 tool_result=_obs,
+                stopped=self.run_stopped,
             )
 
     # ── result → observation seam (per-tool render + oversized cap) ──
