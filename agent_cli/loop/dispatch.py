@@ -822,10 +822,15 @@ class TurnDispatcher:
             # the work done so far (chronological order for the model).
             # ``Tool.terminal`` 속성 파생 (T3 선언화 — 종전 도구명 튜플).
             if tool is not None and tool.terminal:
+                held = self._hold_terminal_after_failure(
+                    op.action, i, len(ops), results
+                )
                 self._note_not_run_after_terminal(
                     op.action, ops[i + 1 :], len(ops), i, results
                 )
                 self._flush_op_results(turn.record, results)
+                if held:
+                    return _CONTINUE
                 return self._dispatch_op(llm_text, turn, op, outcome)
             # Ops run sequentially, in order — the correctness guarantee for
             # side-effecting tools (write→edit same file, mkdir→touch). (The
@@ -918,6 +923,31 @@ class TurnDispatcher:
             f"run: {names}. Send them in a later turn if you still need them.",
             False,
         )
+
+    def _hold_terminal_after_failure(
+        self, name: str, at: int, total: int, results: list[dict]
+    ) -> bool:
+        """앞서 실패한 호출이 있는 응답의 끝내는 호출은 실행하지 않는다 (v10.177.27) — 모델은 그 실패를 보기 전에 끝내는
+        호출을 썼다. 실패 = 결과의 ``success`` 거짓이고 ``stopped`` 가 아닌 것(도구 실패·실행 전 거절·B1·훅 차단; 정지로 끊긴
+        것은 실패가 아니다). 미뤘으면 결과에 한 줄을 남기고(다른 "Not executed" 줄과 같은 ``batch`` 칸) 실행 전 거절로 센다
+        — 미룬 호출은 장부에 닿지 않는다. 미뤘는가를 돌려준다."""
+        failed = [
+            f"[{k + 1}/{total}] {r['tool_name']}"
+            for k, r in enumerate(results)
+            if not r["success"] and not r.get("stopped")
+        ]
+        if not failed:
+            return False
+        self._refuse(f"`{name}` held after a failed call")
+        self.tools.accumulate_raw(
+            results,
+            "batch",
+            f"Not executed — `{name}` came after a call that failed in this turn "
+            f"({', '.join(failed)}), so it did not run: [{at + 1}/{total}] {name}. "
+            f"Read the results above, then send `{name}` again if it still holds.",
+            False,
+        )
+        return True
 
     def _note_not_run_after_stop(
         self, skipped: list, total: int, first: int, results: list[dict]
