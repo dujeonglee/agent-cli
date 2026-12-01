@@ -28,6 +28,7 @@ from agent_cli.subagent.agents_live import (
     AgentRegistry,
     clamp_max_agents,
 )
+from agent_cli.tools.result import ToolResult
 from tests.binding_support import make_binding
 from tests.loop_kinds import make_caller
 from tests.loop_ports import TEST_PORTS, make_ports
@@ -763,6 +764,20 @@ class TestWaitAndScope:
             begin["key"] == key and begin["item"] == "r-1" and begin["message"] == "job"
         )
         assert end["key"] == key and end["success"] is True
+        reg.shutdown_all()
+
+    def test_failed_run_names_its_cause_on_the_block_foot(self, tmp_path, renderer):
+        """실패한 런의 끝 표지(`end_agent_work`)의 사유 — 웹 런 블록 꼬리가 그린다."""
+
+        def runner(kind, start, ctx):
+            return ToolResult(False, error="Max turns (3) reached"), 0.01
+
+        reg = make_registry(tmp_path, runner=runner)
+        key, _ = reg.spawn()
+        reg.request(key, "job")
+        assert wait_until(lambda: bool(renderer.named("end_agent_work")))
+        end = renderer.named("end_agent_work")[0][1]
+        assert (end["success"], end["stopped"], end["error"]) == (False, False, "")
         reg.shutdown_all()
 
     def test_format_status(self, tmp_path, renderer):

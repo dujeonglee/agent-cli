@@ -533,6 +533,48 @@ class TestRunBlock:
         assert foot.count() == 1
         assert "killed" in foot.locator(".s").inner_text()
 
+    def test_stopped_run_foot(self, stack, page):
+        """정지로 끝난 런(■·✕·세션 종료 — scope_end 의 `stopped`)의 꼬리."""
+        self._open(stack, page)
+        self._begin(stack, item="u-1")
+        stack.renderer.end_agent_work(
+            key=AGT, item="u-1", success=False, duration_s=3.2, stopped=True
+        )
+        blk = page.locator(f'.card-run[data-task-id="{AGT}#u-1"]')
+        foot = blk.locator(".row.run-foot")
+        assert _wait(lambda: foot.count() == 1)
+        assert "run-fail" in blk.get_attribute("class")
+        assert "bad" in foot.get_attribute("class")
+        assert foot.inner_text().split() == [
+            "✗",
+            "Failed",
+            "stopped",
+            "before",
+            "the",
+            "run",
+            "ended",
+            "(3.2s)",
+        ]
+
+    def test_failed_run_without_a_cause_foot(self, stack, page):
+        self._open(stack, page)
+        self._begin(stack, item="u-1")
+        stack.renderer.end_agent_work(
+            key=AGT, item="u-1", success=False, duration_s=3.2
+        )
+        foot = page.locator(f'.card-run[data-task-id="{AGT}#u-1"] .row.run-foot')
+        assert _wait(lambda: foot.count() == 1)
+        assert foot.inner_text().split() == [
+            "✗",
+            "Failed",
+            "stopped",
+            "before",
+            "the",
+            "run",
+            "ended",
+            "(3.2s)",
+        ]
+
     def test_send_tool_row_has_arrow_peer_and_no_jump(self, stack, page):
         """`message` 도구 줄이 발신이다: 아이콘 →, 본문이 요약, 꼬리에 상대.
         상대는 글자다 — 눌리지 않는다."""
