@@ -329,7 +329,7 @@ def allows_extra_keys(params_schema: dict) -> bool:
     return not props or (extra is not False and extra is not None)
 
 
-def effective_tool_names(tool_names: list[str] | None, dialect=None) -> list[str]:
+def effective_tool_names(tool_names: list[str] | None) -> list[str]:
     """The tool set a loop actually exposes, in prompt order — the always-
     present tools added (``complete`` among them: every format finishes by
     calling it, v10.11.1). Shared by the prompt and the decoding grammar so
@@ -443,23 +443,18 @@ def render_tool_block(
 def get_tool_descriptions(
     tool_names: list[str] | None = None,
     inline_guides: dict[str, str] | None = None,
-    dialect=None,
 ) -> str:
     """Generate tool description text for system prompt.
 
     Args:
         tool_names: Filter to specific tools. None = all tools.
         inline_guides: Map of tool name → extra guide text to append.
-        dialect: the active ``DialectBase`` (passed on to
-            ``effective_tool_names``). Each tool's own wire-key prefix is
-            stripped from its description and param keys (flat
-            ``{action, params}`` convention).
 
     Tools are ordered by ``effective_tool_names`` (related tools together).
     """
     # Always-present tools added / `complete` dropped when unexposed, static
     # first — one function, shared with the decoding grammar.
-    ordered = effective_tool_names(tool_names, dialect)
+    ordered = effective_tool_names(tool_names)
 
     # Two-tier layout: the full tool ROSTER (one-line intro + Input JSON for
     # every tool) first, then the detailed GUIDES (prose + examples). This puts

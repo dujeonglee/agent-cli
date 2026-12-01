@@ -1798,9 +1798,7 @@ class TurnDispatcher:
         if detect_unknown_tool(tool_name, self.cfg.tools_list):
             # 프롬프트·함수 스키마와 같은 함수에서 (v10.14.0) — `tools_list` 만
             # 쓰면 항상 실리는 `complete` 이 빠지고 순서도 프롬프트와 달랐다.
-            avail = ", ".join(
-                effective_tool_names(self.cfg.tools_list, self.cfg.dialect)
-            )
+            avail = ", ".join(effective_tool_names(self.cfg.tools_list))
             err_msg = f"Unknown tool `{tool_name}`. Available: {avail}"
             # 거부된 호출의 한 줄 요약 (v10.37.0): 저장되지 않는 호출을 모델이
             # 볼 수 있는 유일한 자리. native_fc 는 산문 인용이 비어 이것만 남는다.

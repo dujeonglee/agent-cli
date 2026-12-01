@@ -68,7 +68,7 @@ def _tools(wf, surface: dict | None = None):
         for n, p in frozen.items():
             out.append((n, flat_param_schemas(n, p), allows_extra_keys(p)))
         return out
-    for n in effective_tool_names(None, wf):
+    for n in effective_tool_names(None):
         p = AskTool.RESIDENT_PARAMETERS if n == "ask" else TOOLS[n].parameters
         out.append((n, flat_param_schemas(n, p), allows_extra_keys(p)))
     return out

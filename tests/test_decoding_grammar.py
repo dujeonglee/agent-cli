@@ -48,7 +48,7 @@ from tests.loopkit import run_loop
 
 
 def _tools(names, fmt="json_fc"):
-    ordered = effective_tool_names(names, get(fmt))
+    ordered = effective_tool_names(names)
     return [(n, flat_param_schemas(n, TOOLS[n].parameters), False) for n in ordered]
 
 
