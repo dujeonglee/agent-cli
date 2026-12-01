@@ -2369,7 +2369,8 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         - 살아 있던 상주: 자기 history 를 resume 한 ctx 로 워커 재기동(이전 문답 전부 기억), idle 로 선다. 첫 ctx 에
           재시작 기록 한 줄(`restarted`). 아무것도 스스로 이어 하지 않는다 — 다음 요청이 런을 연다.
         - kill 된 것과 과제 도중이던 run 에이전트(``ends_after_task`` — 살아 있는 run 은 늘 과제 도중이다)는 dead
-          툼스톤(status 가시성).
+          툼스톤(status 가시성). 일회용(run) 툼스톤은 창도 다시 채운다(`conversation.jsonl` 재생, v10.177.17) — 런
+          블록 머리의 과제 줄은 그 런이 받은 항목에서만 오므로, 재생하지 않으면 다시 연 세션의 일회용 블록 머리가 빈다.
         - 받은편지함·하던 일·main 앞 메일·빚·열린 질문은 버린다 — 저장하지 않는다(옛 파일의 그 칸은 읽지 않는다).
         - 파일 부재/파손/버전 불일치는 조용히 no-op (fresh 세션과 동일).
         """
@@ -2396,6 +2397,10 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                 tm.state = "dead"
                 tm.error = e.get("error", "")
                 tm.revivable = False
+                if tm.ends_after_task:
+                    self._replay_conversation(
+                        tm
+                    )  # 일회용은 kill 이 아니라 제 일을 마친 것 — 창을 다시 채운다
                 continue
             tm.revive = True
             tm.restarted = True
@@ -2409,7 +2414,8 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
             tm.worker.start()
             # 5.13: 세션 resume(b) 근본 경로 — 새 프로세스라 replay 버퍼가 비어 🤝 대화창이 텅 비던 증상.
             # conversation.jsonl 을 재생해 복원한다(restore 는 SSE 접속 전이라 buffer 에 쌓였다가 첫 접속 snapshot
-            # 으로 배달). dead(kill) 툼스톤은 재생 안 함 — kill=정리 일관(필요하면 mode:"resume" 이 그때 복원).
+            # 으로 배달). kill 된 상주 툼스톤은 재생 안 함 — kill=정리 일관(필요하면 mode:"resume" 이 그때 복원).
+            # 끝난 일회용 툼스톤은 위에서 재생한다.
             self._replay_conversation(tm)
             revived += 1
         self._save_state()

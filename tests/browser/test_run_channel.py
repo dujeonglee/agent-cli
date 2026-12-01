@@ -221,12 +221,13 @@ class TestRunChannelResume:
         assert _call_run(live, {"tasks": [{"task": "find every caller"}]}).success
         (key,) = [t.key for t in before._agents.values() if t.ends_after_task]
 
-        # 2) resume: 새 렌더러(스택)가 사이드카로 재생, 레지스트리는 회색 개체로 복원
-        restored = AgentRegistry(sdir)
-        assert restored.restore() == 0
+        # 2) resume: 새 렌더러(스택)가 사이드카로 재생, 레지스트리는 회색 개체로 복원 — 실 부트처럼 렌더러를 먼저
+        #    세운다: 끝난 일회용 툼스톤도 창(`conversation.jsonl`)을 그 렌더러에 다시 채운다(v10.177.17)
         monkeypatch.setattr(render_mod, "_renderer", stack.renderer)
         monkeypatch.setattr(render_mod, "get_renderer", lambda: stack.renderer)
         stack.renderer._scope_log_path = sdir / "scopes.jsonl"
+        restored = AgentRegistry(sdir)
+        assert restored.restore() == 0
         stack.emit_ready()
         stack.renderer.agent_roster(restored.roster_snapshot())
 
