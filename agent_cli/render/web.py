@@ -49,6 +49,7 @@ from agent_cli.fsio import atomic_write_json
 from agent_cli.instance_file import write_status_file
 from agent_cli.render.base import Renderer
 from agent_cli.render.web_hub import EventHub, _JsonReady
+from agent_cli.session.records import is_final_record
 from agent_cli.token_estimator import estimate_tokens
 
 # 모델 시점(v10.6.0): history 레코드 하나를 그리는 이벤트 — ``note_record`` 의
@@ -1041,8 +1042,13 @@ class WebRenderer(Renderer):
                 # assistant side (thought / action / final) is dropped on
                 # resume — only the singular legacy shape was handled.
                 self.thought(thought, turn=rturn)
+                # 최종 답은 종결 레코드(ops 가 `complete` 하나)에서만 — 여러 호출을 담은 응답의 `complete` 은
+                # 라이브가 그리지 않았거나(앞 호출 실패로 미룸) 바로 뒤 종결 레코드가 그린다 (v10.177.28)
+                final_here = is_final_record(msg)
                 for op in ops:
                     if isinstance(op, dict):
+                        if op.get("action") == "complete" and not final_here:
+                            continue
                         if hidx is not None:
                             self.note_record(hidx)
                         self._replay_assistant_op(

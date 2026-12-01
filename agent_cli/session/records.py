@@ -89,6 +89,16 @@ def iter_record_ops(record: dict) -> list[tuple[str, object]]:
     return []
 
 
+def is_final_record(record: dict) -> bool:
+    """최종 답의 기록인가 — ops 가 `complete` 하나인 assistant 레코드(종결 레코드) (v10.177.28).
+
+    실행된 `complete` 은 받아들여지든 되돌려지든 언제나 이 모양의 레코드 하나를 따로 남긴다(`_terminal_record` —
+    방언마다 `serialize_terminal_for_history`). 여러 호출을 담은 응답 레코드 안의 `complete` 은 그 응답의 원문이다:
+    실행됐으면 바로 뒤에 종결 레코드가 있고, 앞 호출이 실패해 미뤄졌으면 실행되지 않았다. 그래서 최종 답은 이
+    레코드에서만 — history 의 ``kind`` 분류와 웹 resume 재생이 같이 읽는다."""
+    return [action for action, _ in iter_record_ops(record)] == ["complete"]
+
+
 def _classify_record(message: dict) -> tuple[str, list[str], str]:
     """Derive ``(kind, tools, text)`` retrieval fields from a record's shape.
 
@@ -128,7 +138,7 @@ def _classify_record(message: dict) -> tuple[str, list[str], str]:
             actions = [
                 o.get("action") for o in ops if isinstance(o, dict) and o.get("action")
             ]
-            is_final = "complete" in actions
+            is_final = is_final_record(message)
             thought = str(message.get("thought") or "")
             parts: list[str] = [thought] if thought else []
             for o in ops:
