@@ -562,7 +562,7 @@ class TestWebMain:
             e[1] for e in ends if "Stopped by the user after 6 turns" in e[1]["content"]
         ]
         assert [(d["content"], d.get("failed", True)) for d in stop_lines] == [
-            ("Stopped by the user after 6 turns without new results.", True)
+            ("Stopped by the user after 6 turns without new results.", False)
         ]
 
     def test_a_stop_while_paused_ends_the_run_like_stop(

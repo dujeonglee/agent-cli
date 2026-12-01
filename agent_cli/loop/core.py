@@ -579,8 +579,9 @@ class AgentLoop:
         if note:
             # 사람이 StaleGuard 의 확인에서 Stop 을 골랐다 (v10.120.0) — 사실 한 줄을 결과와
             # 화면(런 종료 사유)에. 기록(INTERRUPT_NOTICE)은 보통 Stop 과 같다: 모델 입력 불변.
+            # 멈춘 것은 실패가 아니다 — 중립 줄 (v10.177.18)
             if self._config.kind.renders():
-                render_run_ended(note, self.turn)
+                render_run_ended(note, self.turn, failed=False)
             return ToolResult(False, error=f"Interrupted by user. {note}")
         return ToolResult(False, error="Interrupted by user")
 
