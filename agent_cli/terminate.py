@@ -24,8 +24,9 @@ import signal
 import threading
 import time
 
-#: SIGTERM 경로의 정리 대기 총예산(초) — 보드는 SIGTERM 8초 뒤 SIGKILL 한다. 나머지
-#: 2초는 서버 종료·MCP 해제·세션 저장 몫이다. 정상 종료·Ctrl-C 경로는 이 값을 쓰지 않는다.
+#: SIGTERM 을 받은 때부터의 기다림 기한(초) — main 이 멈추기를 기다리는 것(`CLOSE_WAIT_S`)과 정리 단계의 기다림(에이전트
+#: 워커·하니스 작업의 join)이 모두 이 기한 안의 남은 시간만 쓴다(`wait_left`). 보드는 SIGTERM 8초 뒤 SIGKILL 하므로
+#: 기다림이 아닌 정리(서버 종료·MCP 해제·세션 저장)는 그 뒤에 남는 시간 안이어야 한다. 정상 종료·Ctrl-C 경로는 쓰지 않는다.
 TEARDOWN_BUDGET_S = 6.0
 
 #: 세션을 닫을 때 main 이 멈추기를 기다리는 상한(초) — SIGTERM 으로 들어왔으면 그 시한(`TEARDOWN_BUDGET_S`) 안에서다.

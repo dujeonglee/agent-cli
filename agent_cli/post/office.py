@@ -154,7 +154,7 @@ class PostOffice:
         replies: Mapping[str, Envelope] | None = None,
     ) -> None:
         """``addr`` 의 런이 끝났다(``done``·``stopped``). 규칙 하나: 집힌 r 줄마다 ``replies`` 에 그 rid 가 있으면 그
-        회신을 배달하고 닫는다(``done`` → fallback, ``stopped`` → stopped), 없으면 dropped. 집힌 u 줄은 run_ended.
+        회신을 배달하고 닫는다(``done`` → no_reply, ``stopped`` → stopped), 없으면 dropped. 집힌 u 줄은 run_ended.
         들고 있던 봉투를 비우고, 남겨 둔 닫힌 줄(명시 회신)을 버린다.
 
         쓰이지 않을 회신은 받지 않는다: ``replies`` 의 rid 가 이번에 닫는 r 줄이 아니면 아무것도 바꾸지 않고
@@ -165,7 +165,7 @@ class PostOffice:
             self._ensure_used(replies, {r.rid for r in self._book.owed_by(addr)})
             self._ensure_new(replies.values())
             changed = False
-            how = "fallback" if outcome == "done" else "stopped"
+            how = "no_reply" if outcome == "done" else "stopped"
             for row in self._book.owed_by(addr):
                 changed = True
                 env = replies.get(row.rid)
@@ -308,7 +308,7 @@ class PostOffice:
     def ask(
         self, qid: str, asker: str, target: str, text: str, *, meta: Any = None
     ) -> Row:
-        """사람에게 묻는다 — q 줄을 연다. 질문은 저장된다(시안 §7). ``meta`` 는 부르는
+        """사람에게 묻는다 — q 줄을 연다. 장부는 메모리 안이다 — 질문은 저장되지 않는다(v10.159.0). ``meta`` 는 부르는
         쪽의 것(물은 때·런)이다 — 해석하지 않고 `open_questions` 의 줄에 그대로 돌려준다."""
         with self.cv:
             row = self._book.open_question(qid, asker, target, text, meta=meta)

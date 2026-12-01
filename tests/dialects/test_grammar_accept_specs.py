@@ -41,14 +41,13 @@ def _accepts(compiled, text: str) -> bool:
 
 
 def _tools(fmt):
-    wf = get(fmt)
     return [
         (
             n,
             flat_param_schemas(n, TOOLS[n].parameters),
             allows_extra_keys(TOOLS[n].parameters),
         )
-        for n in effective_tool_names(None, wf)
+        for n in effective_tool_names(None)
     ]
 
 

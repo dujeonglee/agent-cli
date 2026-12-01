@@ -193,7 +193,7 @@ class LLMCaller:
             )
 
             tools = []
-            for name in effective_tool_names(self.cfg.tools_list, self.cfg.dialect):
+            for name in effective_tool_names(self.cfg.tools_list):
                 schema = TOOLS.get(name)
                 if schema is None:
                     continue

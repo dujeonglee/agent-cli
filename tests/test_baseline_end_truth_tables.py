@@ -3,7 +3,7 @@
 (가) 런이 끝나는가 — `complete` 를 받아들이는가, 되돌리는가(되묻기 예산 `NAG_BUDGET`). 진짜 `MainLoop` 에 대본
 provider. 되돌림 문장은 **원문 비교**다 — 4c·5 가 문구를 건드리면 여기서 걸린다. 예산은 런 하나가 쓴다
 `[단계 5 에서 바뀜 — 구간 단위]`. 기다리는 회신이 남은 칸(되돌림·⏳ 통지)은 오라클 s22_dies_requested, main 이 빚진
-회신을 갚지 않는 칸은 s03_agent_to_main_fallback 이 글 전체를 고정했다.
+회신을 갚지 않는 칸은 s03_agent_to_main_no_reply 가 글 전체를 고정했다.
 
 (나) 세션이 끝나는가 — run 은 `QuietPolicy.should_stop`, web 은 `web_instance_is_active`(idle 리퍼). 등록부는
 생성자 인자로 받는 덕 타입이라 대역을 넣는다 — 대역이 가진 이름은 실물 클래스에도 있다고 먼저 단언한다(어긋나

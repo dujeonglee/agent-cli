@@ -26,7 +26,7 @@ def grammar(name: str, thinking_open: bool) -> str:
             flat_param_schemas(n, TOOLS[n].parameters),
             allows_extra_keys(TOOLS[n].parameters),
         )
-        for n in effective_tool_names(list(TOOLS), d)
+        for n in effective_tool_names(list(TOOLS))
     ]
     return d.grammar(tools, thinking_open=thinking_open)
 

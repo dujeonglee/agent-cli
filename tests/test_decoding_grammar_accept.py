@@ -95,9 +95,8 @@ def _sample(prop: dict, rich: bool):
 def _tools(fmt: str):
     # 상주 에이전트의 ask 전용 스키마(`to`)는 v10.77.0 에서 없어졌다 — 루프마다
     # 같은 스키마다.
-    wf = get(fmt)
     out = []
-    for n in effective_tool_names(None, wf):
+    for n in effective_tool_names(None):
         params = TOOLS[n].parameters
         out.append((n, flat_param_schemas(n, params), allows_extra_keys(params)))
     return out

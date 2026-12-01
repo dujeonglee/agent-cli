@@ -315,6 +315,7 @@ class ResidentLoop(LoopKind):
         activity = agent_stop.run_activity(records)
         for d in () if stopped else reg.reply_debts(me):
             text = reg.no_reply_text(me, d, activity)
+            # "fallback" = 답 없음 회신(conversation.jsonl 의 저장 키라 이름을 남김 — resume 재생이 읽는다)
             reg._record(
                 tm, {**line, "text": text, "item": d.id, "to": d.to, "fallback": True}
             )

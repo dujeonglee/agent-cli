@@ -252,7 +252,7 @@ def function_schemas_for(
 
     guides = _build_tool_inline_guides(active_tools, dialect, ask_guide=ask_guide)
     out: list[dict] = []
-    for name in effective_tool_names(active_tools, dialect):
+    for name in effective_tool_names(active_tools):
         if TOOLS.get(name) is None:
             continue
         # 프롬프트 절과 같은 판정 (v10.109.0) — 지연 도구는 한 줄 요약·뼈대·안내 없음.
@@ -315,7 +315,6 @@ def _build_tools_section(
         inline_guides=_build_tool_inline_guides(
             active_tools, dialect, ask_guide=ask_guide
         ),
-        dialect=dialect,
     )
     return f"## Available Tools\n{tool_block}"
 

@@ -103,7 +103,7 @@ def _scenario(dialect, sc: Scenario) -> dict:
     ]
     out: dict = {
         "title": sc.title,
-        "tools": effective_tool_names(tools, dialect),
+        "tools": effective_tool_names(tools),
         "system_tokens": sum(s["tokens"] for s in sections),
         "sections": sections,
     }

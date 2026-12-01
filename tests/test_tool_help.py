@@ -170,7 +170,7 @@ class TestDeferredView:
         from agent_cli.prompts.system_prompt import _build_tool_inline_guides
 
         guides = _build_tool_inline_guides(ALL, dialect)
-        names = R.effective_tool_names(ALL, dialect)
+        names = R.effective_tool_names(ALL)
         blocks = {n: R.render_tool_block(n, inline_guides=guides) for n in names}
         section = _build_tools_section(ALL, dialect)
         assert section == "## Available Tools\n" + "\n".join(

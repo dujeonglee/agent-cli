@@ -113,7 +113,7 @@ class TestEndRun:
         office.absorb(A)
 
     @pytest.mark.parametrize(
-        ("outcome", "how"), [("done", "fallback"), ("stopped", "stopped")]
+        ("outcome", "how"), [("done", "no_reply"), ("stopped", "stopped")]
     )
     def test_one_rule_replies_where_given_and_drops_the_rest(
         self, office, outcome, how
@@ -127,7 +127,7 @@ class TestEndRun:
         )
         assert (
             office.rows() == ()
-        )  # fallback/stopped·run_ended 는 그 런 끝에 버려지고, r-2 는 dropped
+        )  # no_reply/stopped·run_ended 는 그 런 끝에 버려지고, r-2 는 dropped
         assert [e.re for e in office.queued("main")] == ["r-1"]
         assert office.queued("agent:b") == () and office.taken(A) == ()
 

@@ -188,7 +188,7 @@ class WebRenderer(Renderer):
         # emit a single ``assistant_turn`` event per LLM emission.
         # P0-5: **스레드 키 딕셔너리** — 병렬 delegate 워커 N개가 같은 렌더러를
         # 공유하므로 단일 슬롯이면 서로의 thought 를 덮어써 다른 워커의 카드에
-        # 오귀속됐다(CLI 는 스레드 캡처라 무사했던 비대칭). emit 하는 스레드가
+        # 오귀속됐다(CLI 는 스레드 출력을 숨겨 무사했던 비대칭). emit 하는 스레드가
         # 자기 tid 슬롯만 읽고 지운다; delegate 종료 시 pop 으로 누수 방지.
         self._pending_thoughts: dict[int, str] = {}
         # Optional workspace path piggybacks on the ``ready`` event so
@@ -610,7 +610,6 @@ class WebRenderer(Renderer):
         profile: str,
         message: str,
         req_ts: float | str | None = None,
-        items: list[str] | None = None,
         caller_task: str | None = None,
     ) -> None:
         tid = threading.get_ident()
@@ -643,10 +642,10 @@ class WebRenderer(Renderer):
             # request's turns into its own card. (Sessions from v10.140.0 have run
             # agents in ``run_…`` directories; their sidecar keeps that name.)
             "ctx_dir": f"agents/{key}",
-            # 이 런이 처리하는 inbox 항목들 (v9.23.0). 프론트의 런 블록이 큐에서
-            # 먼저 도착한 수신 줄을 이걸로 머리로 끌어온다. scopes.jsonl 에
-            # 박혀 resume 재생에서도 같은 블록이 선다.
-            "items": [str(i) for i in (items or [item])],
+            # 이 런을 연 항목 (v9.23.0). 프론트의 런 블록이 큐에서 먼저 도착한 수신 줄을 이걸로 머리로
+            # 끌어온다. 목록인 까닭: v10.171.1 까지의 묶음 런 기록(scopes.jsonl)은 여러 항목을 싣고 resume
+            # 재생이 그 줄을 그대로 다시 낸다 — runs.js 가 그 배열을 읽는다. 지금 런은 늘 하나다.
+            "items": [str(item)],
         }
         # nav_ts = the originating request's timestamp. Baked into the payload
         # (hence into ``scopes.jsonl``); no screen reads it now.
@@ -773,7 +772,9 @@ class WebRenderer(Renderer):
         }
         if ts is not None:
             data["ts"] = ts
-        if fallback:
+        if (
+            fallback
+        ):  # 답 없음 회신 — 저장 키 이름을 그대로 SSE 칸으로(runs.js 가 읽는다)
             data["fallback"] = True
         if absorbed_into is not None:
             data["absorbed_into"] = absorbed_into

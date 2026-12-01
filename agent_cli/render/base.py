@@ -35,7 +35,7 @@ class Renderer(ABC):
 
     Built-in support for:
     - Nested rendering via push_depth/pop_depth for skills/delegates
-    - Thread-local output capture for parallel delegate buffering
+    - Per-thread output hiding for parallel delegates and agent threads
     """
 
     #: `agent_message` 가 막히지 않는가 — 디스크 I/O·콜백·외부 출력 없이 끝나는가(v10.146.5). 규칙 한 문장: **막히지 않는
@@ -45,8 +45,8 @@ class Renderer(ABC):
 
     def __init__(self) -> None:
         self._depth: int = 0
-        self._captures: set[int] = set()  # 출력을 숨기는 스레드 (캡처 중)
-        self._capture_lock = threading.Lock()
+        self._hidden_threads: set[int] = set()  # 출력을 숨기는 스레드
+        self._hidden_lock = threading.Lock()
         # Per-thread prompt provenance, so an interactive confirm/ask can
         # show WHO is asking and WHY. The loop calls thought()/action() on
         # the same thread right before a tool triggers confirm/ask, and
@@ -96,27 +96,27 @@ class Renderer(ABC):
 
     def in_nested_render(self) -> bool:
         """이 호출이 세션 최상위가 아닌 루프(스킬·delegate·one-shot 워커 등)
-        에서 왔는가. 기본 규칙은 깊이 > 0 또는 이 스레드가 캡처 중 — 병렬
-        delegate 는 캡처로 돈다. 렌더러마다 중첩을 다르게 추적하면 오버라이드한다
+        에서 왔는가. 기본 규칙은 깊이 > 0 또는 이 스레드의 출력을 숨기는 중 — 병렬
+        delegate 는 출력을 숨긴 채 돈다. 렌더러마다 중첩을 다르게 추적하면 오버라이드한다
         (web 은 스레드 스코프 기준)."""
-        return self._depth > 0 or self.is_capturing
+        return self._depth > 0 or self.thread_output_hidden
 
-    # ── Capture (이 스레드의 출력 숨김) ─────────────────
+    # ── 이 스레드의 출력 숨김 ─────────────────
 
-    def start_capture(self) -> None:
+    def hide_thread_output(self) -> None:
         """이 스레드의 출력을 숨긴다 — 에이전트·하니스 작업의 전문은 그 세션 디렉터리에 남는다."""
-        with self._capture_lock:
-            self._captures.add(threading.get_ident())
+        with self._hidden_lock:
+            self._hidden_threads.add(threading.get_ident())
 
-    def stop_capture(self) -> None:
+    def show_thread_output(self) -> None:
         """이 스레드의 출력 숨김을 끝낸다."""
-        with self._capture_lock:
-            self._captures.discard(threading.get_ident())
+        with self._hidden_lock:
+            self._hidden_threads.discard(threading.get_ident())
 
     @property
-    def is_capturing(self) -> bool:
-        """True if the current thread's output is hidden (capture mode)."""
-        return threading.get_ident() in self._captures
+    def thread_output_hidden(self) -> bool:
+        """True if the current thread's output is hidden."""
+        return threading.get_ident() in self._hidden_threads
 
     def set_thread_status(self, status: str) -> None:
         """The live status line of the current thread — the web renderer shows it on the scope's card; others ignore it."""
@@ -303,19 +303,15 @@ class Renderer(ABC):
         profile: str,
         message: str,
         req_ts: float | str | None = None,
-        items: list[str] | None = None,
         caller_task: str | None = None,
     ) -> None:
         """teammate worker 가 request 1건 처리를 시작 (teammate P1).
 
         ``item`` (v10.77.0) — 이 런을 연 배달의 id(``u-3``·``r-7``…), 곧 런의
-        이름. ``items`` — 이 런이 처리하는 inbox 항목들의 id. 보통 ``[item]``
-        이고 사람-직접 배치는 N개. 웹의 런 블록이 이걸로 큐에서 먼저 도착한
-        수신 줄(``agent_message(in)``)을 자기 머리로 끌어온다 — 수신 줄은
-        넣기와 한 구간에서 나가는 렌더러(``agent_message_never_blocks`` — 웹)에선
-        언제나 런보다 앞서고, 터미널처럼 구간 뒤에 내는 렌더러에선 보장이 아니다
-        (v10.146.5 — 웹은 늦게 온 in 도 블록 머리로 끌어온다).
-        이 목록 없이는 어느 항목이 이 런의 것인지 알 수 없다(배치가 특히 그렇다).
+        이름. 웹의 런 블록이 이것으로 큐에서 먼저 도착한 수신 줄(``agent_message(in)``)을
+        자기 머리로 끌어온다 — 수신 줄은 넣기와 한 구간에서 나가는 렌더러
+        (``agent_message_never_blocks`` — 웹)에선 언제나 런보다 앞서고, 터미널처럼 구간 뒤에 내는
+        렌더러에선 보장이 아니다(v10.146.5 — 웹은 늦게 온 in 도 블록 머리로 끌어온다).
 
         ``caller_task`` — run 에이전트의 과제 런만: 부른 자리(`current_task_id`, main 이면
         ``""``). 웹은 그 자리에 한 줄 카드를 놓는다. 그 밖은 ``None``. 대화가 사는 곳은
@@ -378,8 +374,8 @@ class Renderer(ABC):
         """teammate 대화 창의 메시지 1건 (P4). direction: "in"(요청/답변
         수신) | "out"(회신) | "question"(ask). ``to`` = 수신자("main" 또는
         "user:닉네임" 등 — @agt 명령/창 개입 문답의 라우팅 표시). ``ts``
-        (5.13) = resume 재생 시 원래 발생 시각. ``fallback`` (v9.23.0) =
-        `reply` 없이 끝난 런의 빚마다 하네스가 보낸 "답하지 않았다" 회신(v10.177.8 — 전엔
+        (5.13) = resume 재생 시 원래 발생 시각. ``fallback`` (v9.23.0 — conversation.jsonl 의 저장 키 이름이라
+        남긴다) = `reply` 없이 끝난 런의 빚마다 하네스가 보낸 "답하지 않았다" 회신(v10.177.8 — 전엔
         런 요약) — 도구 호출이 없는 유일한 발신이라 웹이 이것만 따로 그린다. ``item`` (v10.77.0) = 그 배달의
         id(수신 줄), 그 발신을 낸 런의 id(사람에게 가는 결과 줄), 그 ⚠ 줄은 그 회신이 닫는
         빚의 id(v10.165.0 — 빚마다 한 줄). ``direction="absorbed"`` +

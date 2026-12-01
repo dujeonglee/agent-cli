@@ -83,7 +83,7 @@ def awaited_of(facts: WakeFacts, addr: str) -> list[dict]:
 
 def _debtors_owing(facts: WakeFacts, addr: str) -> list[str]:
     """``addr`` 에게 갚지 않은 회신을 빚진 쪽들(``addr`` 자신·죽은 에이전트 빼고) — 빚진 쪽의 첫 열린 줄 순서. 죽은
-    채무자는 회신을 보낼 수 없어 깨울 것이 아니다(5b 항목 8 — 그 빚은 세션 종료의 정리 단계에서만 남는다, 재현 r2)."""
+    채무자는 회신을 보낼 수 없어 깨울 것이 아니다(5b 항목 8)."""
     dead = {a.addr for a in facts.agents if a.dead}
     order: list[str] = []
     for debtor, _ in facts.owing:

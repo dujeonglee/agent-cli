@@ -134,7 +134,7 @@ def test_a_head_row_that_arrives_after_its_card_still_gets_the_arrow(stack, page
     stack.emit_ready()
     _roster(stack, agt)
     r = stack.renderer
-    r.begin_agent_work(key=agt, item="r-1", profile="", message="TASK-A", items=["r-1"])
+    r.begin_agent_work(key=agt, item="r-1", profile="", message="TASK-A")
     r.observation("── request [r-2] from main ──\nTASK-B", 1, "agent", item="r-2")
     r.end_agent_work(key=agt, item="r-1", success=True, duration_s=0.1)
     for item, text in (("r-1", "TASK-A"), ("r-2", "TASK-B")):

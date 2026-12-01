@@ -25,7 +25,7 @@ LABELS = """() => {
   return {
     head_who: t("#messages .card-run .run-head .run-item .who"),
     queued_peer: t("#messages > .card-queued .peer"),
-    fallback_peer: t("#messages .card-fallback .peer"),
+    fallback_peer: t("#messages .card-no-reply .peer"),
     tool_peer: t("#messages .card-assistant .peer:not(.can-jump)"),
     jump_chip: t("#messages .peer.can-jump"),
   };
@@ -66,7 +66,7 @@ def _scene(tmp_path):
 def _read(page, key, peer):
     """두 채널의 이름표 — helper 채널(머리 줄·폴백·도구 줄·점프 칩)과 peer 채널(머리 줄·⏳ 줄)."""
     _chip(page, key).click()
-    assert _wait(lambda: page.locator("#messages .card-fallback").count() == 2)
+    assert _wait(lambda: page.locator("#messages .card-no-reply").count() == 2)
     assert _wait(lambda: page.locator("#messages .peer.can-jump").count() == 1)
     helper = page.evaluate(LABELS)
     _chip(page, peer).click()

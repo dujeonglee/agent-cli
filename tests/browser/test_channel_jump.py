@@ -344,9 +344,9 @@ class TestRunBlock:
         assert _wait(lambda: _chip(page, AGT).count() > 0)
         _chip(page, AGT).click()
 
-    def _begin(self, stack, item="u-1", items=None, key=AGT):
+    def _begin(self, stack, item="u-1", key=AGT):
         stack.renderer.begin_agent_work(
-            key=key, item=item, profile="reviewer", message="일감", items=items
+            key=key, item=item, profile="reviewer", message="일감"
         )
 
     def test_incoming_row_waits_then_becomes_the_block_head(self, stack, page):
@@ -451,7 +451,8 @@ class TestRunBlock:
         assert row.locator(".k").inner_text().strip() == "Absorbed"
 
     def test_batch_claims_all_its_items(self, stack, page):
-        """사람 창 배치: N건이 런 1개 — `scope_start.items` 가 머리를 N줄로."""
+        """옛 묶음 런 기록(v10.171.1 까지 — N건이 런 1개): 재생된 `scope_start.items` 가 머리를 N줄로. 지금 런은
+        항목 하나라 이 모양은 저장된 기록의 재생으로만 온다."""
         self._open(stack, page)
         stack.renderer.agent_message(
             key=AGT,
@@ -470,16 +471,31 @@ class TestRunBlock:
             item="u-3",
         )
         assert _wait(lambda: page.locator("#messages > .card-queued").count() == 2)
-        self._begin(stack, item="u-2", items=["u-2", "u-3"])
+        stack.renderer._emit(
+            "scope_start",
+            {
+                "task_id": f"{AGT}#u-2",
+                "kind": "run",
+                "label": "일감",
+                "item": "u-2",
+                "agent": "reviewer",
+                "parent": "",
+                "channel": AGT,
+                "ctx_dir": f"agents/{AGT}",
+                "items": ["u-2", "u-3"],
+                "replay": True,
+            },
+            persistent=True,
+        )
         items = page.locator(f'.card-run[data-task-id="{AGT}#u-2"] .run-head .run-item')
         assert _wait(lambda: items.count() == 2)
         assert page.locator("#messages > .card-queued").count() == 0
         assert items.nth(0).locator(".who").inner_text().strip() == "dj (human)"
         assert items.nth(1).locator(".who").inner_text().strip() == "ann (human)"
 
-    def test_plain_out_row_draws_nothing_and_fallback_draws_a_row(self, stack, page):
-        """`→ 보냄` 은 없다 — 도구 줄이 그 발신이다. 도구 호출 없는 하네스
-        폴백만 ⚠ 줄로 블록 몸통에 남는다."""
+    def test_plain_out_row_draws_nothing_and_no_reply_draws_a_row(self, stack, page):
+        """`→ 보냄` 은 없다 — 도구 줄이 그 발신이다. 도구 호출 없는 하네스의
+        답 없음 회신만 ⚠ 줄로 블록 몸통에 남는다."""
         self._open(stack, page)
         self._begin(stack, item="u-1")
         blk = page.locator(f'.card-run[data-task-id="{AGT}#u-1"]')
@@ -499,9 +515,10 @@ class TestRunBlock:
             item="u-1",
             fallback=True,
         )
-        fb = blk.locator(".run-body .card-fallback .row.fallback")
+        fb = blk.locator(".run-body .card-no-reply .row.no-reply")
         assert _wait(lambda: fb.count() == 1)
-        assert fb.locator(".k").inner_text().strip() == "Fallback"
+        # 머리표는 같은 줄의 설명과 같은 말(v10.177.26 — 종전 "Fallback")
+        assert fb.locator(".k").inner_text().strip() == "No reply"
         # 하니스는 런의 결과를 보내지 않았다 — 요청자에게 답이 없었다는 사실을 알렸다(v10.177.8)
         assert "the harness told the requester so" in fb.inner_text()
         assert "main" in fb.locator(".peer").inner_text()
