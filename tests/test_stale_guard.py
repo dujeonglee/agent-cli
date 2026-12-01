@@ -558,10 +558,12 @@ class TestWebMain:
         assert provider.call.call_count == 7  # 멈춘 뒤 모델을 다시 부르지 않았다
         assert r.hub.sticky_payload("stuck") is None  # 런 끝에 띠가 내려간다
         ends = [e for e in r.hub.events if e[0] == "turn_error"]  # 런 종료 사유 줄
-        assert any(
-            "Stopped by the user after 6 turns" in str(e[1].get("content", ""))
-            for e in ends
-        )
+        stop_lines = [
+            e[1] for e in ends if "Stopped by the user after 6 turns" in e[1]["content"]
+        ]
+        assert [(d["content"], d.get("failed", True)) for d in stop_lines] == [
+            ("Stopped by the user after 6 turns without new results.", False)
+        ]
 
     def test_a_stop_while_paused_ends_the_run_like_stop(
         self, web, caps, tmp_path, monkeypatch

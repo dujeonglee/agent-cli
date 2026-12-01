@@ -422,12 +422,18 @@ class TestToolsAsk:
         assert out == ["User denied command containing `rm`: rm -rf build"]
         assert self.notes == ["[User note when denying: not that dir]"]
 
-    def test_allow_opens_the_keyword_for_the_session(self, reg, surface):
+    def test_allow_opens_the_keyword_for_the_session(self, reg, surface, monkeypatch):
+        badges: list = []
+        monkeypatch.setattr(render_mod.get_renderer(), "note_next", badges.append)
         c, t, out = self._ask_in_thread(reg, surface)
         reg.answer_confirm(c.id, confirm.ALLOW, "", by="user")
         t.join(5)
         assert out == [None] and "rm" in shell._session_allowlist
         assert c.asker == "main"
+        # 웹 배지 — 세션 정책이 바뀐 순간의 기록(모델은 읽지 않는다)
+        assert badges == [
+            "🔓 User approved commands containing `rm` — allowed for the rest of this session"
+        ]
 
     def test_an_agents_confirm_is_labelled_by_its_owner(self, reg, surface):
         c, t, out = self._ask_in_thread(reg, surface, owner="agent:agt-1")

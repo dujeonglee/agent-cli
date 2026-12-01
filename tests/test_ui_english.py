@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 
@@ -125,3 +126,96 @@ def test_cli_help_has_no_korean(path, tmp_path, monkeypatch):
     # 프런트엔드가 없던 때의 문단("Phase A scope … Phase B")이 web --help 에 남아 있었다.
     flat = " ".join(plain.split())
     assert "Phase A" not in flat and "Phase B" not in flat, flat
+
+
+# ── 서버 파이썬 문자열 (v10.177.18) ────────────────────────────────────
+# 서버가 SSE 로 화면에 보내는 글(`note_next` 배지 등)은 정적 파일도 CLI 도움말도 아니라 위 두 검사 밖이었다 —
+# `shell` 의 🔓 배지가 한글로 샜다. 독스트링·맨 문자열 문장(주석 대용)을 뺀 문자열 상수 전부를 본다.
+# 사람 표면이 아닌 한글은 아래 허용 목록 넷만 — (파일, 그 문자열을 품은 이름) 으로 좁힌다.
+
+PACKAGE = Path(__file__).resolve().parents[1] / "agent_cli"
+
+#: (agent_cli 아래 파일, 품은 이름들) → 사람 표면이 아닌 까닭
+PY_HANGUL_ALLOWED = {
+    (
+        "browser.py",
+        ("CHALLENGE_MARKERS",),
+    ): "bot-check patterns matched against page text",
+    ("monitor/registry.py", ("_log_delivery_failure",)): "debug log line",
+    (
+        "render/web.py",
+        ("REPLAY_CONTRACT", "REPLAY_LIVE_ONLY"),
+    ): "replay contract table notes",
+    ("code_index/builder.py", ("SQLITE_SCHEMA",)): "SQL comments in the index schema",
+}
+
+
+def _py_hangul_strings(path: Path) -> list[tuple[str, int]]:
+    """(품은 이름, 줄) — 독스트링·맨 문자열 문장 밖의 한글 문자열 상수. 품은 이름은 가장 안쪽의
+    함수·클래스·대입 대상(맨 위면 "")."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    out: list[tuple[str, int]] = []
+
+    def visit(node: ast.AST, owner: str) -> None:
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+            return  # 독스트링·맨 문자열 문장
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            owner = node.name
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names = [t.id for t in targets if isinstance(t, ast.Name)]
+            owner = names[0] if names else owner
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and HANGUL.search(node.value)
+        ):
+            out.append((owner, node.lineno))
+        for child in ast.iter_child_nodes(node):
+            visit(child, owner)
+
+    visit(tree, "")
+    return out
+
+
+def _py_hangul_hits() -> list[str]:
+    hits = []
+    for path in sorted(PACKAGE.rglob("*.py")):
+        rel = path.relative_to(PACKAGE).as_posix()
+        allowed = {
+            name for (f, names) in PY_HANGUL_ALLOWED if f == rel for name in names
+        }
+        hits += [
+            f"{rel}:{line} ({owner or 'module'})"
+            for owner, line in _py_hangul_strings(path)
+            if owner not in allowed
+        ]
+    return hits
+
+
+def test_python_strings_have_no_korean_outside_the_allowed():
+    hits = _py_hangul_hits()
+    assert not hits, (
+        "Korean in Python strings that may reach the screen — " + "; ".join(hits[:5])
+    )
+
+
+def test_python_allowed_entries_still_hold_korean():
+    """허용 목록이 낡으면 지운다 — 각 항목의 이름이 아직 한글을 품는다."""
+    for rel, names in PY_HANGUL_ALLOWED:
+        owners = {owner for owner, _ in _py_hangul_strings(PACKAGE / rel)}
+        assert set(names) <= owners, (rel, names, owners)
+
+
+def test_python_scan_skips_docstrings_and_comment_strings(tmp_path):
+    src = tmp_path / "m.py"
+    src.write_text(
+        '"""모듈 설명"""\n'
+        "def f():\n"
+        '    """함수 설명"""\n'
+        '    "맨 문장"\n'
+        '    return "본문"\n'
+        'X = ("a", "값")\n',
+        encoding="utf-8",
+    )
+    assert _py_hangul_strings(src) == [("f", 5), ("X", 6)]

@@ -285,14 +285,16 @@ export function closeRunLink(d) {
 }
 
 /** 꼬리 — 최종답이 있으면 **그 카드가 꼬리**(같은 말을 두 번 하지 않는다),
- * 없으면(중단·오류·complete 없이 끝남) 상태 한 줄. */
+ * 없으면 상태 한 줄 — 끝남(✓)·멈춤(■ 중립: 런의 정지로 끊김, scope_end 의 `stopped`)·실패(✗ + 런의 사유).
+ * 멈춘 것은 실패가 아니다 (v10.177.18). */
 export function closeRunBlock(d) {
   var blk = runBlocks[d.task_id];
   if (!blk || blk.closed) return;
   blk.closed = true;
   runEnd[blk.key] = { ts: d.ts, stopped: !!d.stopped }; // 끝난 run 목록의 시각·정지 — 그 채널의 마지막 런
   var ok = !!d.success;
-  blk.card.classList.add(ok ? "run-ok" : "run-fail");
+  var stopped = !ok && !!d.stopped;
+  blk.card.classList.add(ok ? "run-ok" : stopped ? "run-stopped" : "run-fail");
   var dur = d.duration_s != null ? " (" + Number(d.duration_s).toFixed(1) + "s)" : "";
   var finalCard = null;
   var fins = blk.body.querySelectorAll(":scope > .card-assistant > .final");
@@ -305,13 +307,15 @@ export function closeRunBlock(d) {
     scheduleScroll();
     return;
   }
-  var foot = makeRow(
-    ok ? "✓" : "✗",
-    ok ? "Done" : "Failed",
-    ok ? "ended without a result" + dur : (d.error || "stopped before the run ended") + dur,
-    null,
-    ["run-foot", ok ? "ok" : "bad"]
-  );
+  var foot = stopped
+    ? makeRow("■", "Stopped", "the run was stopped" + dur, null, ["run-foot"])
+    : makeRow(
+        ok ? "✓" : "✗",
+        ok ? "Done" : "Failed",
+        (ok ? "ended without a result" : d.error || "the run failed") + dur,
+        null,
+        ["run-foot", ok ? "ok" : "bad"]
+      );
   blk.body.appendChild(foot);
   scheduleScroll();
 }
