@@ -303,19 +303,15 @@ class Renderer(ABC):
         profile: str,
         message: str,
         req_ts: float | str | None = None,
-        items: list[str] | None = None,
         caller_task: str | None = None,
     ) -> None:
         """teammate worker 가 request 1건 처리를 시작 (teammate P1).
 
         ``item`` (v10.77.0) — 이 런을 연 배달의 id(``u-3``·``r-7``…), 곧 런의
-        이름. ``items`` — 이 런이 처리하는 inbox 항목들의 id. 보통 ``[item]``
-        이고 사람-직접 배치는 N개. 웹의 런 블록이 이걸로 큐에서 먼저 도착한
-        수신 줄(``agent_message(in)``)을 자기 머리로 끌어온다 — 수신 줄은
-        넣기와 한 구간에서 나가는 렌더러(``agent_message_never_blocks`` — 웹)에선
-        언제나 런보다 앞서고, 터미널처럼 구간 뒤에 내는 렌더러에선 보장이 아니다
-        (v10.146.5 — 웹은 늦게 온 in 도 블록 머리로 끌어온다).
-        이 목록 없이는 어느 항목이 이 런의 것인지 알 수 없다(배치가 특히 그렇다).
+        이름. 웹의 런 블록이 이것으로 큐에서 먼저 도착한 수신 줄(``agent_message(in)``)을
+        자기 머리로 끌어온다 — 수신 줄은 넣기와 한 구간에서 나가는 렌더러
+        (``agent_message_never_blocks`` — 웹)에선 언제나 런보다 앞서고, 터미널처럼 구간 뒤에 내는
+        렌더러에선 보장이 아니다(v10.146.5 — 웹은 늦게 온 in 도 블록 머리로 끌어온다).
 
         ``caller_task`` — run 에이전트의 과제 런만: 부른 자리(`current_task_id`, main 이면
         ``""``). 웹은 그 자리에 한 줄 카드를 놓는다. 그 밖은 ``None``. 대화가 사는 곳은

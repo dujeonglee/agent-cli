@@ -3451,19 +3451,28 @@ class TestRunBlockFields:
         assert d["task_id"] == "agt-a#u-3" and d["items"] == ["u-3"]
         r.end_agent_work(key="agt-a", item="u-3", success=True, duration_s=0.1)
 
-    def test_scope_start_carries_the_batch_items(self):
-        r = WebRenderer()
-        conn = WebConnection(id="c1")
-        r.hub.register(conn)
-        r.begin_agent_work(
-            key="agt-a",
-            item="u-7",
-            profile="p",
-            message="셋",
-            items=["u-7", "u-8", "u-9"],
+    def test_an_old_batch_record_replays_its_items(self, tmp_path):
+        """v10.171.1 까지의 묶음 런 기록 — 저장된 ``scope_start.items`` 의 여러 항목이 resume 재생에서 그대로 나간다
+        (재생은 `begin_agent_work` 를 거치지 않는다). 지금 런의 칸은 늘 ``[item]``."""
+        scopes = tmp_path / "scopes.jsonl"
+        scopes.write_text(
+            json.dumps(
+                {
+                    "event": "scope_start",
+                    "task_id": "agt-a#u-7",
+                    "kind": "run",
+                    "item": "u-7",
+                    "channel": "agt-a",
+                    "items": ["u-7", "u-8", "u-9"],
+                    "ts": 1.0,
+                }
+            )
+            + "\n"
         )
-        assert self._next(conn, "scope_start")["items"] == ["u-7", "u-8", "u-9"]
-        r.end_agent_work(key="agt-a", item="u-7", success=True, duration_s=0.1)
+        r = WebRenderer()
+        r._scope_log_path = scopes
+        (start,) = [d for _t, e, d in r._scope_replay_events() if e == "scope_start"]
+        assert start["items"] == ["u-7", "u-8", "u-9"] and start["replay"] is True
 
     def test_agent_msg_marks_a_fallback_send_only_when_told(self):
         r = WebRenderer()

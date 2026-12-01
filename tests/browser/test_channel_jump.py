@@ -344,9 +344,9 @@ class TestRunBlock:
         assert _wait(lambda: _chip(page, AGT).count() > 0)
         _chip(page, AGT).click()
 
-    def _begin(self, stack, item="u-1", items=None, key=AGT):
+    def _begin(self, stack, item="u-1", key=AGT):
         stack.renderer.begin_agent_work(
-            key=key, item=item, profile="reviewer", message="일감", items=items
+            key=key, item=item, profile="reviewer", message="일감"
         )
 
     def test_incoming_row_waits_then_becomes_the_block_head(self, stack, page):
@@ -451,7 +451,8 @@ class TestRunBlock:
         assert row.locator(".k").inner_text().strip() == "Absorbed"
 
     def test_batch_claims_all_its_items(self, stack, page):
-        """사람 창 배치: N건이 런 1개 — `scope_start.items` 가 머리를 N줄로."""
+        """옛 묶음 런 기록(v10.171.1 까지 — N건이 런 1개): 재생된 `scope_start.items` 가 머리를 N줄로. 지금 런은
+        항목 하나라 이 모양은 저장된 기록의 재생으로만 온다."""
         self._open(stack, page)
         stack.renderer.agent_message(
             key=AGT,
@@ -470,7 +471,22 @@ class TestRunBlock:
             item="u-3",
         )
         assert _wait(lambda: page.locator("#messages > .card-queued").count() == 2)
-        self._begin(stack, item="u-2", items=["u-2", "u-3"])
+        stack.renderer._emit(
+            "scope_start",
+            {
+                "task_id": f"{AGT}#u-2",
+                "kind": "run",
+                "label": "일감",
+                "item": "u-2",
+                "agent": "reviewer",
+                "parent": "",
+                "channel": AGT,
+                "ctx_dir": f"agents/{AGT}",
+                "items": ["u-2", "u-3"],
+                "replay": True,
+            },
+            persistent=True,
+        )
         items = page.locator(f'.card-run[data-task-id="{AGT}#u-2"] .run-head .run-item')
         assert _wait(lambda: items.count() == 2)
         assert page.locator("#messages > .card-queued").count() == 0

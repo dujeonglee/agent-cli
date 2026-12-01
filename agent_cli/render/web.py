@@ -610,7 +610,6 @@ class WebRenderer(Renderer):
         profile: str,
         message: str,
         req_ts: float | str | None = None,
-        items: list[str] | None = None,
         caller_task: str | None = None,
     ) -> None:
         tid = threading.get_ident()
@@ -643,10 +642,10 @@ class WebRenderer(Renderer):
             # request's turns into its own card. (Sessions from v10.140.0 have run
             # agents in ``run_…`` directories; their sidecar keeps that name.)
             "ctx_dir": f"agents/{key}",
-            # 이 런이 처리하는 inbox 항목들 (v9.23.0). 프론트의 런 블록이 큐에서
-            # 먼저 도착한 수신 줄을 이걸로 머리로 끌어온다. scopes.jsonl 에
-            # 박혀 resume 재생에서도 같은 블록이 선다.
-            "items": [str(i) for i in (items or [item])],
+            # 이 런을 연 항목 (v9.23.0). 프론트의 런 블록이 큐에서 먼저 도착한 수신 줄을 이걸로 머리로
+            # 끌어온다. 목록인 까닭: v10.171.1 까지의 묶음 런 기록(scopes.jsonl)은 여러 항목을 싣고 resume
+            # 재생이 그 줄을 그대로 다시 낸다 — runs.js 가 그 배열을 읽는다. 지금 런은 늘 하나다.
+            "items": [str(item)],
         }
         # nav_ts = the originating request's timestamp. Baked into the payload
         # (hence into ``scopes.jsonl``); no screen reads it now.

@@ -960,7 +960,6 @@ class MinimalRenderer(Renderer):
         profile: str,
         message: str,
         req_ts: float | str | None = None,
-        items: list[str] | None = None,
         caller_task: str | None = None,
     ) -> None:
         self.start_capture()
