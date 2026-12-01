@@ -2486,17 +2486,37 @@ def _terminal_steer_input(main_input, surface):
     return wait
 
 
+def in_terminal_foreground() -> bool:
+    """이 프로세스가 표준입력 터미널의 전경 프로세스 그룹인가 — 친 줄을 읽어도 커널이 세우지 않는가(v10.177.23).
+
+    작업 제어 셸에서 뒤로 보낸 프로세스(`run … &`, ^Z 뒤 `bg`)가 제어 터미널을 읽으면 SIGTTIN 으로 선다 — 그때 친 줄은 셸의
+    것이다. 판정은 읽기 직전마다 다시 묻는다: `fg` 로 올라오면 다음 읽기부터 읽는다. 작업 제어가 없는 플랫폼(Windows —
+    `os.tcgetpgrp` 없음)과 묻지 못하는 표준입력(제어 터미널이 아닌 tty 등 — SIGTTIN 이 나지 않는다)은 전경으로 본다."""
+    tcgetpgrp = getattr(os, "tcgetpgrp", None)
+    if tcgetpgrp is None:
+        return True
+    try:
+        return tcgetpgrp(sys.stdin.fileno()) == os.getpgrp()
+    except (OSError, ValueError):
+        return True
+
+
 def read_terminal_line(main_input, timeout: float) -> bool | None:
     """터미널에서 친 한 줄을 main 앞에 넣는다 — 넣었으면 True, 시한 안에 줄이 없거나 넣지 않았으면 False, 읽지
     않았으면 None(6c). 세션 동안 표준입력을 읽는 곳은 여기 하나다.
 
-    읽지 않는 때: 표준입력이 터미널이 아니다("친 줄을 읽을 수 있나" 의 판정은 여기 하나 — 파이프·하니스) · 다른 스레드가
+    읽지 않는 때: 표준입력이 터미널이 아니다("친 줄을 읽을 수 있나" 의 판정은 여기 하나 — 파이프·하니스) · 이 프로세스가 그
+    터미널의 전경이 아니다(`in_terminal_foreground` — 뒤에서 도는 `run`, v10.177.23) · 다른 스레드가
     지금 읽고 있다 — 같은 잠금(`interactive_lock`)을 못 잡으면 읽지 않는다(한 줄은 한 스레드만 읽는다) · 표준입력을 고를
     수 없다. 확인 명령(`/approve`·`/allow`·`/deny`)은 넣지 않고 이 자리에서 답이 된다(6d — 기다리는 호출이 막혀 있다).
     그 밖에 넣은 줄은 들어오는 문(`MainInput.enqueue`)이 명령인가를 판정한다 — 명령이 아닌 말은 언제나 main 의
     요청이다(열린 질문·확인의 답으로 짐작하지 않는다). 부르는 자리: main 의 제자리 대기(`_terminal_steer_input`),
     `run` 이 한가한 동안(`pump.MainActor.take`), 스킬의 대기, 확인을 기다리는 호출(`ConfirmsMixin.ask_confirm`)."""
-    if not sys.stdin.isatty() or not interactive_lock.acquire(blocking=False):
+    if (
+        not sys.stdin.isatty()
+        or not in_terminal_foreground()
+        or not interactive_lock.acquire(blocking=False)
+    ):
         return None
     try:
         try:
