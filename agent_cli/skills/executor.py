@@ -416,7 +416,11 @@ class SkillLoop(LoopKind):
         # 엔진의 사유를 버리고 이 한 문구만 남겼다.
         reason = "" if result is None or result.success else (result.error or "")
         return ToolResult(
-            False, error=reason or "Skill returned no result", artifact=artifact
+            False,
+            error=reason or "Skill returned no result",
+            artifact=artifact,
+            # 스킬 런이 정지로 끝났다 — 그 사실을 `run_skill` 결과로 넘긴다 (v10.177.19)
+            stopped=bool(result is not None and result.stopped),
         )
 
     def crashed(self, exc: BaseException, secs: float) -> ToolResult:

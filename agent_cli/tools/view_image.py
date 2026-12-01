@@ -85,8 +85,8 @@ class ViewImageTool(Tool):
             owner=getattr(ctx, "owner", None) or "main",
             stopped=getattr(ctx, "stopped", None),
         )
-        if denied:
-            return ToolResult(False, error=denied)
+        if denied is not None:
+            return denied
         try:
             with open(path, "rb") as f:
                 head = f.read(16)

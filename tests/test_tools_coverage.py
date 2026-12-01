@@ -380,7 +380,7 @@ class TestShellDangerousCommandConfirmation:
         assert result.error == (
             "This run was stopped while this call was waiting for approval [c-1] — it did not run."
         )
-        assert getattr(result, "stopped", False) is False
+        assert result.stopped is True
         assert (tmp_path / "keep").exists()
 
     def test_safe_command_never_prompts(self, monkeypatch):
@@ -499,7 +499,7 @@ class TestShellConfirmationComments:
 
         monkeypatch.setattr(_confine, "temp_targets_only", lambda c, k: False)
         asked = answer_confirms(monkeypatch, "deny")
-        assert shell_mod.confirm_dangerous("rm -rf foo").startswith("User denied")
+        assert shell_mod.confirm_dangerous("rm -rf foo").error.startswith("User denied")
         assert asked[0].command == "rm -rf foo"
         assert asked[0].danger_spans == [(0, 2)]
         assert "rm -rf foo" not in asked[0].title and "$ " not in asked[0].title

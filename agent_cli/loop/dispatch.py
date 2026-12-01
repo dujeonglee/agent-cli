@@ -940,6 +940,7 @@ class TurnDispatcher:
             "batch",
             f"Not executed — the user stopped the run: {names}.",
             False,
+            stopped=True,
         )
 
     def _emit_obs(
@@ -1028,6 +1029,9 @@ class TurnDispatcher:
             parts.append(f"[{i}/{n}] {r['tool_name']} — {status}\n{r['observation']}")
         combined = "\n\n".join(parts)
         all_ok = all(r["success"] for r in results)
+        # 멈춤 — 끝내지 못한 op 이 모두 런의 정지로 끊겼다(실패가 하나라도 있으면 실패)
+        failed = [r for r in results if not r["success"]]
+        stopped = bool(failed) and all(r.get("stopped") for r in failed)
         _append_observation(
             self.state.messages,
             self.ctx,
@@ -1036,6 +1040,7 @@ class TurnDispatcher:
             f"Observation: {combined}",
             tool_name=_combined_tool_label([r["tool_name"] for r in results]),
             success=all_ok,
+            stopped=stopped,
             turn=self.state.turn,
             # 이미지 (v10.59.0): op 순서대로 이어 붙인다 — 글의 자리표시 줄이
             # 어느 op 의 것인지 말한다.
@@ -1049,6 +1054,7 @@ class TurnDispatcher:
                     "tool": r["tool_name"],
                     "success": bool(r["success"]),
                     "content": r["observation"],
+                    **({"stopped": True} if r.get("stopped") else {}),
                 }
                 for r in results
             ],
@@ -1084,13 +1090,19 @@ class TurnDispatcher:
         # 조각은 파일 전체 에코를 업고 있어 예산·스필을 타는 일반 관찰 경로로.
         for part in parts[:-1]:
             self.tools.accumulate_raw(
-                accumulate, "edit_file", part["content"], bool(part["success"])
+                accumulate,
+                "edit_file",
+                part["content"],
+                bool(part["success"]),
+                stopped=bool(part.get("stopped")),
             )
         last = parts[-1]
         last_result = (
             ToolResult(True, output=last["content"], artifact=result.artifact)
             if last["success"]
-            else ToolResult(False, error=last["content"])
+            else ToolResult(
+                False, error=last["content"], stopped=bool(last.get("stopped"))
+            )
         )
         self.tools.accumulate_observation(
             accumulate, "edit_file", last_result, batch_ops[-1].action_input
@@ -1647,6 +1659,7 @@ class TurnDispatcher:
             obs_msg,
             tool_name="run_skill",
             success=skill_tool_result.success,
+            stopped=skill_tool_result.stopped,
             artifact=skill_tool_result.artifact,
             turn=self.state.turn,
         )
@@ -1880,6 +1893,7 @@ class TurnDispatcher:
             obs_msg,
             tool_name=tool_name,
             success=tool_result.success,
+            stopped=tool_result.stopped,
             artifact=tool_result.artifact,
             turn=self.state.turn,
             images=images,
@@ -2107,6 +2121,7 @@ def _append_observation(
     *,
     tool_name: str,
     success: bool,
+    stopped: bool = False,
     turn: int = 0,
     artifact: str = "",
     render: bool = True,
@@ -2188,6 +2203,9 @@ def _append_observation(
         if store_emission:
             ctx.add(history_record)
         obs_entry = {"role": "user", "tool": tool_name, "success": success}
+        if stopped:
+            # 런의 정지로 끊긴 결과 (v10.177.19) — 참일 때만 싣는다(없으면 멈춤이 아님, 옛 기록과 같은 뜻)
+            obs_entry["stopped"] = True
         if nudge is not None:
             obs_entry["nudge"] = nudge
         else:
@@ -2223,6 +2241,7 @@ def _append_observation(
             turn,
             tool_name=tool_name,
             success=success,
+            stopped=stopped,
             hidx=getattr(ctx, "last_ordinal", None),  # 더미 ctx(테스트)는 None
             images=list(images) if images else None,
         )

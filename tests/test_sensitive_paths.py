@@ -379,7 +379,7 @@ class TestSensitiveReadsAreGatedEvenWhenReadOnly:
         paths = _confine.extract_shell_paths(cmd)
         assert paths, f"경로 토큰조차 못 뽑았다: {cmd}"
         err = _confine.guard(paths, "shell", command=cmd)
-        assert err is not None and "sensitive" in err
+        assert err is not None and "sensitive" in err.error
 
     def test_ordinary_outside_read_stays_silent(self, monkeypatch, tmp_path):
         """민감하지 않은 밖 읽기는 안 묻는다 — `read_file` 과 같은 이유

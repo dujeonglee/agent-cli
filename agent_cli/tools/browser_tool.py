@@ -173,8 +173,8 @@ class BrowserTool(Tool):
                 return self._screenshot(session, bool(args.get("full_page", False)))
             if mode == "open":
                 url, denied = self._local_target(str(args["url"]).strip(), ctx)
-                if denied:
-                    return ToolResult(False, error=denied)
+                if denied is not None:
+                    return denied
                 args = {**args, "url": url}
             out = self._dispatch(session, mode, args, budget)
         except BrowserError as e:
@@ -185,8 +185,8 @@ class BrowserTool(Tool):
         return ToolResult(True, output=out)
 
     @staticmethod
-    def _local_target(url: str, ctx=None) -> tuple[str, str | None]:
-        """``(연 주소, 거절 문구)`` — 로컬 파일이면 ``file://`` URI 로 바꾸고
+    def _local_target(url: str, ctx=None) -> tuple[str, ToolResult | None]:
+        """``(연 주소, 거절한 결과)`` — 로컬 파일이면 ``file://`` URI 로 바꾸고
         ``read_file`` 과 같은 게이트를 건다(v10.99.0): 워크스페이스 밖은 열고,
         자격증명 사전에 걸리면 묻는다(그 확인은 이 호출의 런 정지·묻는 쪽을 싣는다, 6d). 거절 문구는 ``read_file`` 과
         같은 모양."""

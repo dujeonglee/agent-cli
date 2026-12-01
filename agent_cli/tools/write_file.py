@@ -97,8 +97,8 @@ def tool_write_file(args: dict, *, owner: str = "main", stopped=None) -> ToolRes
     from agent_cli.tools import _confine
 
     denial = _confine.guard([path], "write_file", owner=owner, stopped=stopped)
-    if denial:
-        return ToolResult(False, error=denial)
+    if denial is not None:
+        return denial
     try:
         p = Path(path)
         # Judge small-overwrite BEFORE writing — the old content is gone after.

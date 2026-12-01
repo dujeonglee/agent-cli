@@ -275,8 +275,8 @@ def _read_one(
     denied = _path_guard(
         [path], "read_file", check_workspace=False, owner=owner, stopped=stopped
     )
-    if denied:
-        return ToolResult(False, error=denied)
+    if denied is not None:
+        return denied
 
     # 이미지는 ``view_image`` 의 일이다 (v10.77.0) — 모델이 read_file 로 열면
     # 도구를 바꾸는 층(`loop/reroute.py`)이 여기 오기 전에 바꾼다. 그 도구가

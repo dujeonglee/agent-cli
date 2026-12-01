@@ -555,6 +555,7 @@ class TestWebMain:
         viewer.join(5)
         assert not result.success
         assert "Stopped by the user after 6 turns without new results." in result.error
+        assert result.stopped is True  # 런의 정지로 끝난 런의 결과 (v10.177.19)
         assert provider.call.call_count == 7  # 멈춘 뒤 모델을 다시 부르지 않았다
         assert r.hub.sticky_payload("stuck") is None  # 런 끝에 띠가 내려간다
         ends = [e for e in r.hub.events if e[0] == "turn_error"]  # 런 종료 사유 줄

@@ -49,6 +49,7 @@ from pathlib import Path
 
 from agent_cli import confirm
 from agent_cli.tools._sensitive import sensitive_reason
+from agent_cli.tools.result import ToolResult
 
 _ENABLE_ENV = "AGENT_CLI_WORKSPACE_CONFINE"
 _ROOT_OVERRIDE_ENV = "AGENT_CLI_WORKSPACE_ROOT"
@@ -670,12 +671,13 @@ def guard(
     check_workspace: bool = True,
     owner: str = "main",
     stopped=None,
-) -> str | None:
+) -> ToolResult | None:
     """Gate ``paths`` for tool ``action`` (e.g. ``"write_file"``). Returns
     ``None`` when the gate is disabled, or every path is inside the workspace /
     already allowlisted — the zero-overhead common case (no renderer import, no
     lock). Otherwise prompts ONCE for the flagged paths and returns ``None`` on
-    allow, or an error string on deny / when no prompt can be shown. 답에 남긴
+    allow, or the call's failed result on deny / when no prompt can be shown
+    (``stopped`` when the run stopped while waiting). 답에 남긴
     말은 반환이 아니라 ``human_note`` 에 기록된다 (v10.120.2 — 결과에 붙이는 건
     tool_bridge 한 곳).
 
@@ -738,10 +740,13 @@ def guard(
             if secrets
             else f"touches path(s) outside the workspace ({joined})"
         )
-        return (
-            f"Refused: {action} {what} and no one can be asked to confirm it "
-            "right now (non-interactive shell, or no connected client). Only the "
-            "user can allow it — if the task needs it, say so in your answer."
+        return ToolResult(
+            False,
+            error=(
+                f"Refused: {action} {what} and no one can be asked to confirm it "
+                "right now (non-interactive shell, or no connected client). Only the "
+                "user can allow it — if the task needs it, say so in your answer."
+            ),
         )
     listing = "\n".join(f"  {p}\n    ↳ {why[str(p)]}" for p in outside)
     head = (
@@ -771,7 +776,7 @@ def guard(
         danger_spans=danger_spans,
     )
     if decision.action == confirm.STOPPED:
-        return confirm.stopped_while_waiting(cid)
+        return ToolResult(False, error=confirm.stopped_while_waiting(cid), stopped=True)
     # 사람이 남긴 말은 이 호출의 결과 끝에 한 줄로 간다 (v10.120.2) — 붙이는 건
     # `loop/tool_bridge.py` 한 곳(`human_note`), 도구가 실패해도.
     from agent_cli.tools import human_note
@@ -781,7 +786,7 @@ def guard(
     )
     if decision.action == confirm.DENY:
         kind = "sensitive path" if secrets else "outside workspace"
-        return f"User denied {action} — {kind}: {joined}"
+        return ToolResult(False, error=f"User denied {action} — {kind}: {joined}")
     if decision.action == confirm.ALLOW:
         for p in outside:
             # Allowlist the directory subtree: a file → its parent dir, a

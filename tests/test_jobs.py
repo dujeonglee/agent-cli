@@ -21,6 +21,7 @@ from agent_cli.jobs import JobRegistry, JobsUnavailable
 from agent_cli.loop.ledger import Ledger
 from agent_cli.prompts.system_prompt import _build_environment_section
 from agent_cli.session_slots import get_job_registry, set_job_registry
+from agent_cli.tools.result import ToolResult
 from tests.loop_kinds import make_kind
 from tests.loop_ports import make_ports
 from tests.monitor_delivery import RecordingDelivery
@@ -250,7 +251,9 @@ class TestShellToolSurface:
         from agent_cli.tools.shell import ShellTool
 
         monkeypatch.setattr(
-            shell_mod, "confirm_dangerous", lambda cmd, **_kw: "Refused: nope"
+            shell_mod,
+            "confirm_dangerous",
+            lambda cmd, **_kw: ToolResult(False, error="Refused: nope"),
         )
         r = ShellTool()._run({"command": "rm -rf x", "background": True})
         assert not r.success and r.error == "Refused: nope" and reg.running() == []

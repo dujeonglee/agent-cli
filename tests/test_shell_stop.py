@@ -97,6 +97,7 @@ def test_stop_ends_the_command_and_what_it_started(tmp_path):
     t.join()
     assert not r.success
     assert STOPPED_HEAD.match(r.error), r.error
+    assert r.stopped is True  # 멈춘 것은 실패가 아니다 (v10.177.19)
     assert "Output so far (last 1 lines):\nstarted" in r.error
     assert "background" not in r.error  # 시간 문제가 아니다 — 교정 줄 없음
     assert not (tmp_path / "never").exists()

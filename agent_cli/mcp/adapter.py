@@ -115,6 +115,7 @@ class McpTool(Tool):
                     "This run was stopped, so the MCP call was given up after "
                     f"{e.elapsed_s}s."
                 ),
+                stopped=True,
             )
         except Exception as e:
             return ToolResult(False, error=f"MCP {self.name} failed: {e}")

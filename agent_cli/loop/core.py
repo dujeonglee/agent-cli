@@ -582,8 +582,8 @@ class AgentLoop:
             # 멈춘 것은 실패가 아니다 — 중립 줄 (v10.177.18)
             if self._config.kind.renders():
                 render_run_ended(note, self.turn, failed=False)
-            return ToolResult(False, error=f"Interrupted by user. {note}")
-        return ToolResult(False, error="Interrupted by user")
+            return ToolResult(False, error=f"Interrupted by user. {note}", stopped=True)
+        return ToolResult(False, error="Interrupted by user", stopped=True)
 
     def _setup(self) -> None:
         """Initialize system prompt and messages."""
@@ -833,6 +833,7 @@ class AgentLoop:
             tool_name=record["tool"],
             # 화면은 기록과 같은 값 — 우편의 칸이 아니라 레코드의 것(사람의 답·닫힘은 우편에 칸이 없다)
             success=bool(record["success"]),
+            stopped=bool(record.get("stopped")),
         )
 
     def _inject_item(self, it: dict) -> None:
@@ -863,6 +864,7 @@ class AgentLoop:
             hidx=getattr(self.ctx, "last_ordinal", None),
             tool_name=rec["tool"],
             success=bool(rec.get("success", True)),
+            stopped=bool(rec.get("stopped")),
             item=str(rec.get("item") or ""),
         )
 

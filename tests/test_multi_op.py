@@ -1055,3 +1055,57 @@ class TestMidBatchValidationFailure:
         assert "Not executed" in blob, "버려진 op 에 대해 침묵했다"
         assert "[3/4] shell" in blob and "[4/4] read_file" in blob
         assert "never" not in blob.replace("echo never", ""), "버려졌다던 op 가 돌았다"
+
+
+class TestStoppedMidBatch:
+    """런의 정지로 끊긴 묶음 (v10.177.19) — 끝내지 못한 op 이 모두 정지로 끊겼으면 합친 관찰은 ``stopped``(■),
+    실패가 하나라도 있으면 실패(✗). ``success`` 는 어느 쪽이든 거짓 — 일을 끝내지 않았다."""
+
+    def _run_stopping_after_first(self, tmp_path, first_path):
+        from agent_cli.loop import dispatch as D
+
+        real = D.TurnDispatcher._dispatch_op
+
+        def stop_after_first(self, llm_text, turn, op, outcome, accumulate=None):
+            out = real(self, llm_text, turn, op, outcome, accumulate)
+            self.state.stop_event.set()  # 첫 op 이 끝난 뒤 사람이 ■
+            return out
+
+        D.TurnDispatcher._dispatch_op = stop_after_first
+        try:
+            _, ctx, _ = _run(
+                [
+                    _turn(
+                        ops=[
+                            {"action": "read_file", "path": first_path},
+                            {"action": "shell", "command": "echo never"},
+                        ]
+                    ),
+                    *_finish(),
+                ],
+                tmp_path,
+            )
+        finally:
+            D.TurnDispatcher._dispatch_op = real
+        (rec,) = [
+            m
+            for m in ctx.get_raw_messages()
+            if m.get("role") == "user" and "[1/2]" in m.get("content", "")
+        ]
+        return rec
+
+    def test_ops_cut_off_by_the_stop_make_a_stopped_observation(self, tmp_path):
+        f1 = tmp_path / "a.txt"
+        f1.write_text("alpha")
+        rec = self._run_stopping_after_first(tmp_path, str(f1))
+        assert "Not executed — the user stopped the run: [2/2] shell." in rec["content"]
+        assert (rec["success"], rec.get("stopped")) == (False, True)
+        assert [(p["tool"], p["success"], p.get("stopped")) for p in rec["parts"]] == [
+            ("read_file", True, None),
+            ("batch", False, True),
+        ]
+
+    def test_a_real_failure_in_the_batch_keeps_it_failed(self, tmp_path):
+        rec = self._run_stopping_after_first(tmp_path, str(tmp_path / "missing.txt"))
+        assert (rec["success"], "stopped" in rec) == (False, False)
+        assert [p.get("stopped") for p in rec["parts"]] == [None, True]

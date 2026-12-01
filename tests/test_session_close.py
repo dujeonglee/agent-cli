@@ -354,8 +354,8 @@ def test_closing_while_main_runs_a_foreground_shell(home):
     assert str(shell.get("content")).startswith(
         "Observation: This run was stopped, so the command was ended after"
     )
-    # 기록 — 일을 끝내지 않았다(success False), 멈춤의 표지는 없다
-    assert (shell["success"], "stopped" in shell) == (False, False)
+    # 기록 — 일을 끝내지 않았다(success False), 런의 정지로 끊겼다(stopped)
+    assert (shell["success"], shell.get("stopped")) == (False, True)
 
 
 @pytest.mark.parametrize("scene", ["resident", "run_agent"])

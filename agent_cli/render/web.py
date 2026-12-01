@@ -981,6 +981,9 @@ class WebRenderer(Renderer):
                     turn=int(msg.get("turn", 0) or 0),
                     tool_name=msg.get("tool", ""),
                     success=msg.get("success", True),
+                    stopped=bool(
+                        msg.get("stopped")
+                    ),  # 옛 레코드(칸 없음)는 멈춤이 아님 — ✗ 그대로
                     images=msg.get("images") or None,  # v10.60.0 썸네일 재생
                     item=str(msg.get("item") or ""),  # 흡수된 배달의 id (v10.165.0)
                 )
@@ -1310,6 +1313,7 @@ class WebRenderer(Renderer):
         turn: int,
         tool_name: str | None = None,
         success: bool = True,
+        stopped: bool = False,
         images: list[dict] | None = None,
         item: str = "",
     ) -> None:
@@ -1319,6 +1323,9 @@ class WebRenderer(Renderer):
             "content": content,
             "success": success,
         }
+        # ``stopped`` (v10.177.19, additive): 런의 정지로 끊긴 결과 — 카드가 중립 ■. 참일 때만 키가 있다.
+        if stopped:
+            payload["stopped"] = True
         # ``item`` (v10.165.0, additive): 작업 구간 도중 흡수된 배달의 id — 카드의 ``data-item``. 없으면 키도 없다.
         if item:
             payload["item"] = item

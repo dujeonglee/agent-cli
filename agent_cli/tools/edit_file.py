@@ -253,8 +253,12 @@ def apply_edits_batch_parts(
         ]
 
     denial = _confine.guard([path], "edit_file", owner=owner, stopped=stopped)
-    if denial:
-        return _all(denial)
+    if denial is not None:
+        # 거절(또는 확인 대기 중 정지)은 편집마다 같은 결과 — 정지면 조각도 ``stopped``
+        mark = {"stopped": True} if denial.stopped else {}
+        return denial, [
+            {"success": False, "content": denial.error, **mark} for _ in edits
+        ]
     try:
         original_text = Path(path).read_text(encoding="utf-8")
     except Exception as e:

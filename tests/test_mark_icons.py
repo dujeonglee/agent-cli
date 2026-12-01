@@ -18,6 +18,8 @@ import agent_cli.loop.core as core_mod
 import agent_cli.render as render_mod
 from agent_cli.constants import INTERRUPT_NOTICE
 from agent_cli.render.minimal import MinimalRenderer
+from agent_cli.render.web import WebRenderer
+from agent_cli.render.web_hub import WebConnection
 from agent_cli.subagent.agent_mail import build_reply_record
 from tests.oracle import driver
 
@@ -167,6 +169,88 @@ def test_other_observations_keep_their_mark(success, mark):
     r, buf = _console()
     r.observation("x", 1, "shell", success=success)
     assert f"  {mark} shell  {'success' if success else 'error'}" in buf.getvalue()
+
+
+class TestStoppedResults:
+    """런의 정지로 끊긴 결과(레코드의 ``stopped``) — 멈춘 것은 실패가 아니다 (v10.177.19). ``success`` 는 거짓 그대로,
+    그림은 중립 ■ 와 상태 낱말 ``stopped``."""
+
+    def test_main_line(self):
+        r, buf = _console()
+        r.observation("This run was stopped …", 1, "shell", success=False, stopped=True)
+        assert "  ■ shell  stopped\n" in buf.getvalue()
+        assert "✗" not in buf.getvalue() and "error" not in buf.getvalue()
+
+    def test_agent_line(self):
+        r, buf = _console()
+        r.begin_agent_work(key="agt-3", item="r-1", profile="", message="go")
+        r.observation("This run was stopped …", 1, "shell", success=False, stopped=True)
+        assert "  agt-3 │ shell  ■" in buf.getvalue()
+
+    def test_web_event_carries_stopped_only_when_true(self):
+        r = WebRenderer()
+        conn = WebConnection(id="c1")
+        r.hub.register(conn)
+        r.observation("x", 1, "shell", success=False, stopped=True)
+        r.observation("y", 1, "shell", success=False)
+        got = [conn.queue.get(timeout=0.5) for _ in range(2)]
+        assert [(e, d["success"], d.get("stopped")) for e, d in got] == [
+            ("observation", False, True),
+            ("observation", False, None),
+        ]
+
+    def test_resume_draws_the_record(self):
+        """다시 연 세션 — 레코드의 ``stopped`` 를 그대로 싣는다. 칸이 없는 옛 레코드는 멈춤이 아니다(✗ 그대로 —
+        글로 추정하지 않는다). `[interrupt]` 는 이름 조건으로 ■ 그대로(Q3)."""
+        r = WebRenderer()
+        conn = WebConnection(id="c1")
+        r.hub.register(conn)
+        stopped_text = (
+            "Observation: This run was stopped, so the command was ended after 1s."
+        )
+        r.replay_from_history(
+            _FakeCtx(
+                [
+                    {
+                        "role": "user",
+                        "tool": "shell",
+                        "success": False,
+                        "stopped": True,
+                        "content": stopped_text,
+                    },
+                    {
+                        "role": "user",
+                        "tool": "shell",
+                        "success": False,
+                        "content": stopped_text,
+                    },
+                    {
+                        "role": "user",
+                        "tool": "interrupt",
+                        "success": False,
+                        "content": INTERRUPT_NOTICE,
+                    },
+                ]
+            )
+        )
+        got = []
+        while len(got) < 3:
+            e, d = conn.queue.get(timeout=0.5)
+            if e == "observation":
+                got.append((d["tool_name"], d["success"], d.get("stopped")))
+        assert got == [
+            ("shell", False, True),
+            ("shell", False, None),
+            ("interrupt", False, None),
+        ]
+
+
+class _FakeCtx:
+    def __init__(self, messages):
+        self._messages = messages
+
+    def get_raw_messages(self):
+        return self._messages
 
 
 @pytest.fixture(autouse=True)

@@ -72,8 +72,12 @@ def _handle_run_skill(skill_input: dict, caller: Caller) -> ToolResult:
     if not skill_result.success:
         # 실패는 ``error`` 로 (v10.121.1) — 관찰은 실패 결과의 ``error`` 를 그린다. 종전엔
         # ``output`` 에 "STATUS: success" 틀로 담아 실패 관찰의 본문이 비었다.
+        # 스킬 런이 정지로 끝났으면 그 호출도 멈춤이다 — 실패가 아니다 (v10.177.19)
         return ToolResult(
-            False, error=f"{skill_header}{body}", artifact=skill_result.artifact
+            False,
+            error=f"{skill_header}{body}",
+            artifact=skill_result.artifact,
+            stopped=skill_result.stopped,
         )
     obs = OBS_SUCCESS.format(result=f"{skill_header}{body}")
     return ToolResult(True, output=obs, artifact=skill_result.artifact)

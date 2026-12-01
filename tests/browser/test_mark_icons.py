@@ -110,3 +110,72 @@ def test_resume_draws_the_same_marks(stack, page):
     marks = page.locator(".card-observation .row .ic")
     assert _wait(lambda: marks.count() == 2)
     assert [m.strip() for m in marks.all_inner_texts()] == ["✓", "■"]
+
+
+STOPPED_SHELL = "This run was stopped, so the command was ended after 1s, together with everything it started."
+
+
+def test_a_result_cut_off_by_the_stop_is_neutral(stack, page):
+    """런의 정지로 끊긴 결과(``stopped``, v10.177.19) — 스텝의 배지는 색 없는 ■, 실패로 칠하지 않고 원인 줄도
+    없다. 복사 마크다운도 ■."""
+    stack.emit_ready()
+    _open(stack, page)
+    r = stack.renderer
+    r.thought("run it", turn=1)
+    r.action("shell", '{"command": "sleep 30"}', turn=1)
+    r.observation(STOPPED_SHELL, turn=1, tool_name="shell", success=False, stopped=True)
+    step = page.locator(".card-assistant.step").first
+    badge = step.locator(".badges .badge").last
+    assert _wait(lambda: badge.count() == 1 and badge.inner_text().strip() == "■")
+    assert badge.get_attribute("class").split() == ["badge"]
+    assert "failed" not in step.get_attribute("class").split()
+    assert step.locator(".step-why").count() == 0
+    assert "■ `shell`" in _md(page)[-1]
+
+
+def test_a_lone_stopped_result_is_neutral(stack, page):
+    stack.emit_ready()
+    _open(stack, page)
+    stack.renderer.observation(
+        STOPPED_SHELL, turn=1, tool_name="shell", success=False, stopped=True
+    )
+    row = page.locator(".card-observation .row").first
+    assert _wait(lambda: row.count() > 0)
+    assert row.locator(".ic").inner_text().strip() == "■"
+    cls = row.get_attribute("class").split()
+    assert "bad" not in cls and "ok" not in cls
+    card = page.locator(".card-observation").first.get_attribute("class").split()
+    assert "fail" not in card and "ok" not in card
+    assert _md(page)[-1].startswith("■ `shell`")
+
+
+def test_resume_draws_stopped_and_old_records(stack, page):
+    """다시 연 세션 — ``stopped`` 가 선 레코드는 ■, 칸이 없는 옛 레코드는 ✗ 그대로(글로 추정하지 않는다)."""
+    stack.emit_ready()
+    body = "Observation: " + STOPPED_SHELL
+    stack.renderer.replay_from_history(
+        _Ctx(
+            [
+                {"role": "user", "content": "go", "ts": "2026-01-15T10:00:00"},
+                {
+                    "role": "user",
+                    "tool": "shell",
+                    "success": False,
+                    "stopped": True,
+                    "content": body,
+                    "ts": "2026-01-15T10:00:01",
+                },
+                {
+                    "role": "user",
+                    "tool": "shell",
+                    "success": False,
+                    "content": body,
+                    "ts": "2026-01-15T10:00:02",
+                },
+            ]
+        )
+    )
+    _open(stack, page)
+    marks = page.locator(".card-observation .row .ic")
+    assert _wait(lambda: marks.count() == 2)
+    assert [m.strip() for m in marks.all_inner_texts()] == ["■", "✗"]
