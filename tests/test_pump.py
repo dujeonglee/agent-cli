@@ -417,6 +417,23 @@ class TestConsoleSurface:
         assert out.read_text(encoding="utf-8") == "looks good"
         assert s.exit_code == 0
 
+    def test_a_command_that_ended_stopped_is_130_without_a_file(self, tmp_path, capsys):
+        """`@<profile>`·`/skill` 질의가 정지로 끝났다(v10.177.20) — 130, 결과 파일 없음, 화면은 중립 ■ 줄."""
+        from agent_cli.main import _ConsoleDispatchOutput
+
+        def dispatch(text, stop, item=None):
+            out = _ConsoleDispatchOutput(report=s.routed)
+            if text.startswith("@"):
+                out.agent_result("The user stopped agt-1 …", ok=False, stopped=True)
+            else:
+                out.skill_result("plan", "Interrupted by user", ok=False, stopped=True)
+            return True
+
+        for text in ("@a t", "/plan x"):
+            s, out, _ = self._surface(tmp_path, dispatch=dispatch)
+            s.route(text, item={"id": QUERY_ID, "text": text})
+            assert s.exit_code == 130 and not out.exists()
+
     def test_errors_propagate_and_ctrl_c_is_the_interrupt(self, tmp_path):
         s, _, _ = self._surface(tmp_path)
         assert s.run_failed(RuntimeError("x")) is False

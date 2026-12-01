@@ -276,7 +276,7 @@ class TestAtAgent:
 
         _engine(monkeypatch, lambda kind, start, ctx: ToolResult(True, output="hello"))
         ctx = ContextManager(tmp_path / "sess", max_context_tokens=10_000)
-        answer, ok = _dispatch_agent(
+        r = _dispatch_agent(
             "@general look around",
             make_binding(provider=object(), capabilities=CAPS),
             ctx=ctx,
@@ -284,7 +284,8 @@ class TestAtAgent:
             mcp_manager=None,
         )
         # 답은 `reply` 하나 — `reply` 없이 끝났으니 답 자리에 하니스의 사실 문장, 명령은 실패(v10.177.8)
-        assert not ok and is_no_reply(answer) and "hello" not in answer
+        assert (r.success, r.stopped) == (False, False)
+        assert is_no_reply(r.error) and "hello" not in r.error
         assert not reg.arrived_for(
             "main", waking_only=False, words=False
         )  # 명령의 답 — main 의 다음 턴 메일이 아니다
@@ -319,7 +320,7 @@ class TestAtAgent:
 
         self._stopped_by_the_user(reg, monkeypatch, how)
         ctx = ContextManager(tmp_path / "sess", max_context_tokens=10_000)
-        answer, ok = _dispatch_agent(
+        r = _dispatch_agent(
             "@general look around",
             make_binding(provider=object(), capabilities=CAPS),
             ctx=ctx,
@@ -327,9 +328,18 @@ class TestAtAgent:
             mcp_manager=None,
             stop_event=threading.Event(),
         )
-        assert (answer, ok) == ("agent general ended without a reply", False)
-        # 정지 회신은 명령의 답이 되지 못하고 main 의 메일로 샌다
-        assert _wait(lambda: reg.arrived_for("main", waking_only=False, words=False))
+        (tm,) = reg._agents.values()
+        # 답 자리 = 그 정지 회신 본문, 판정 = 멈춤 (v10.177.20 — 종전 "agent general ended without a reply"·실패)
+        assert (r.success, r.stopped) == (False, True)
+        assert r.error.startswith(
+            f'The user stopped {tm.key} while it was working on your request [r-1] ("look around").'
+        )
+        # 위임 레코드(모델이 읽는 글)도 그 회신 — 제안서 4.1
+        (rec,) = [m for m in ctx.get_raw_messages() if m.get("tool") == "agent"]
+        assert rec["content"] == r.error
+        # 정지 회신은 명령의 답이다 — main 의 메일로 새지 않는다(133)
+        assert _wait(lambda: tm.state == "dead")
+        assert not reg.arrived_for("main", waking_only=False, words=False)
 
     def test_main_stopped_while_the_command_waits(self, tmp_path, reg, monkeypatch):
         """main ■(Ctrl+C 한 번) — 명령의 기다림을 멈춘다(K10). 에이전트는 계속한다."""
@@ -350,7 +360,7 @@ class TestAtAgent:
             target=lambda: (working.wait(5), stop.set()), daemon=True
         ).start()
         try:
-            answer, ok = _dispatch_agent(
+            r = _dispatch_agent(
                 "@general look around",
                 make_binding(provider=object(), capabilities=CAPS),
                 ctx=ContextManager(tmp_path / "sess", max_context_tokens=10_000),
@@ -361,18 +371,23 @@ class TestAtAgent:
         finally:
             gate.set()
         (tm,) = reg._agents.values()
-        assert (answer, ok) == (AT_AGENT_STOPPED.format(key=tm.key, rid="r-1"), False)
+        # 판정 = 멈춤 (v10.177.20), 글은 그대로
+        assert (r.success, r.stopped, r.error) == (
+            False,
+            True,
+            AT_AGENT_STOPPED.format(key=tm.key, rid="r-1"),
+        )
 
     def test_at_agent_without_a_registry_says_so(self, tmp_path):
         from agent_cli.main import _dispatch_agent
         from agent_cli.subagent.agent_modes import NO_REGISTRY
 
-        answer, ok = _dispatch_agent(
+        r = _dispatch_agent(
             "@general look",
             make_binding(provider=object(), capabilities=CAPS),
             mcp_manager=None,
         )
-        assert not ok and answer == NO_REGISTRY
+        assert (r.success, r.stopped, r.error) == (False, False, NO_REGISTRY)
 
 
 class TestListedAndAddressable:

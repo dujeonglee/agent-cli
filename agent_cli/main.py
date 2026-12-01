@@ -48,6 +48,7 @@ from agent_cli.render.base import interactive_lock
 from agent_cli.session_slots import get_agent_registry
 from agent_cli.subagent import agent_stop
 from agent_cli.terminate import CLOSE_WAIT_S, SigTerm, Terminated, wait_left
+from agent_cli.tools.result import ToolResult
 
 app = typer.Typer(
     name="agent-cli",
@@ -418,13 +419,6 @@ def _apply_style(style: str | None) -> None:
             raise typer.Exit(1)
 
 
-_SKILL_NOT_FOUND = (
-    object()
-)  # Sentinel to distinguish "not a skill" from "skill returned None"
-
-_AGENT_NOT_FOUND = object()
-
-
 # ────────────────────────────────────────────────────────────
 # Shared ``@<agent>`` / ``/<skill>`` dispatch (web worker + run)
 # ────────────────────────────────────────────────────────────
@@ -465,24 +459,27 @@ class DispatchOutput:
         """Surface an unknown agent name."""
         raise NotImplementedError
 
-    def agent_result(self, result, *, ok: bool = True) -> None:
+    def agent_result(self, result, *, ok: bool = True, stopped: bool = False) -> None:
         """Final answer string from a delegated agent. ``None`` = silent.
         ``ok`` 는 run 엔진의 실제 성공 여부 — 실패 텍스트를 성공 답변처럼
-        기록하지 않기 위한 신호(``--result-file``, 5.6.0)."""
+        기록하지 않기 위한 신호(``--result-file``, 5.6.0). ``stopped`` (v10.177.20): 명령이 정지로 끝났다(그
+        에이전트의 ■·✕, 기다리던 main 의 ■) — 성공도 실패도 아니다(``run`` 130)."""
         raise NotImplementedError
 
     def skill_not_found(self, name: str) -> None:
         """Surface an unknown slash command."""
         raise NotImplementedError
 
-    def skill_result(self, name: str, result, *, ok: bool = True) -> None:
+    def skill_result(
+        self, name: str, result, *, ok: bool = True, stopped: bool = False
+    ) -> None:
         """Final answer (or ``None``) from a ``/<skill>`` invocation.
 
         ``result is None`` means the skill stopped without producing a
         final answer (e.g. user aborted) — CLI prints a recovery hint
         so the user knows what to try next; other surfaces may ignore.
         ``ok`` 는 스킬 루프의 실제 성공 여부 — 실패하면 ``result`` 는 오류문이지
-        답이 아니다(v10.124.0, ``agent_result`` 와 같은 신호).
+        답이 아니다(v10.124.0, ``agent_result`` 와 같은 신호). ``stopped`` 는 스킬 런이 정지로 끝났다(v10.177.20).
         """
         raise NotImplementedError
 
@@ -559,14 +556,14 @@ class _ConsoleSurface:
             )  # 판정·결과 파일에는 들지 않는다
         return handled
 
-    def routed(self, answer, ok: bool) -> None:
+    def routed(self, answer, ok: bool, stopped: bool = False) -> None:
         """라우팅 명령의 결과 — ``_ConsoleDispatchOutput`` 이 알린다 (v10.124.0).
 
         argv 질의였던 명령만 판정·결과 파일이 된다(``run_ended`` 와 같은 규칙).
-        ``answer`` 는 파일에 쓸 원문(목록·오류는 None)."""
+        ``answer`` 는 파일에 쓸 원문(목록·오류는 None). 정지로 끝난 명령은 130(v10.177.20)."""
         if not self._routing_query:
             return
-        self.exit_code = 0 if ok else 1
+        self.exit_code = 0 if ok else 130 if stopped else 1
         if ok:
             _write_result_file(self._result_file, answer)
 
@@ -718,7 +715,7 @@ class _ConsoleDispatchOutput(DispatchOutput):
     종전(v10.33.0~)엔 이 어댑터가 결과 파일을 직접 썼다."""
 
     def __init__(self, report=None):
-        self._report = report or (lambda answer, ok: None)
+        self._report = report or (lambda answer, ok, stopped=False: None)
 
     def agent_dispatch_result(self, text: str, success: bool) -> None:
         # markup=False — 상태 텍스트의 [code-analyst] 같은 브래킷이 rich
@@ -768,17 +765,21 @@ class _ConsoleDispatchOutput(DispatchOutput):
         console.print(f"[{C['muted']}]Type @ to list available agents[/]")
         self._report(None, False)
 
-    def agent_result(self, result, *, ok: bool = True) -> None:
+    def agent_result(self, result, *, ok: bool = True, stopped: bool = False) -> None:
         # ``_dispatch_agent`` already streams the agent's thoughts /
         # tool calls through the renderer; this is the CLI's
         # trailing "headline" green print so the final answer is
         # also immediately visible above the next prompt.
         if result is not None:
+            # 정지로 끝난 명령은 중립 ■ 줄 — 멈춘 것은 실패가 아니다 (v10.177.20)
             console.print(
-                f"\n{result}", style=C["final"], markup=False, highlight=False
+                f"\n■ {result}" if stopped else f"\n{result}",
+                style=C["muted"] if stopped else C["final"],
+                markup=False,
+                highlight=False,
             )
         # 결과 파일엔 회신 본문 그대로(v10.141.0 — 결과 = 회신). 쓸지는 표면이 ok 로 정한다.
-        self._report(str(result) if ok and result is not None else None, ok)
+        self._report(str(result) if ok and result is not None else None, ok, stopped)
 
     def skill_not_found(self, name: str) -> None:
         console.print(
@@ -798,11 +799,19 @@ class _ConsoleDispatchOutput(DispatchOutput):
         )
         self._report(None, False)
 
-    def skill_result(self, name: str, result, *, ok: bool = True) -> None:
+    def skill_result(
+        self, name: str, result, *, ok: bool = True, stopped: bool = False
+    ) -> None:
         # `/skill` 의 답도 결과 파일로 (v10.34.1) — `@agent task` 와 같은
         # "run 의 최종 답". 실패한 스킬의 오류문은 답이 아니다(v10.124.0): 종전엔
         # 초록 답으로 찍히고 파일에도 써졌다.
-        self._report(result if ok else None, ok)
+        self._report(result if ok else None, ok, stopped)
+        if stopped and result is not None:
+            # 정지로 끝난 스킬 런 — 중립 ■ 줄 (v10.177.20)
+            console.print(
+                f"\n■ {result}", style=C["muted"], markup=False, highlight=False
+            )
+            return
         if ok and result is not None:
             console.print(
                 f"\n{result}", style=C["final"], markup=False, highlight=False
@@ -896,7 +905,7 @@ def try_dispatch_agent_or_skill(
             live = agent_registry.format_status() if agent_registry is not None else ""
             output.list_agents(_collect_agents(), live)
             return True
-        result, _ok = _dispatch_agent(
+        result = _dispatch_agent(
             message,
             binding,
             max_turns=max_turns,
@@ -910,12 +919,16 @@ def try_dispatch_agent_or_skill(
             agent_registry=agent_registry,
             images=images,
         )
-        if result is _AGENT_NOT_FOUND:
+        if result is None:
             output.agent_not_found(name)
             return True
         if session is not None:
             save_meta(session)  # refresh updated_at (query field removed)
-        output.agent_result(result, ok=_ok)
+        output.agent_result(
+            result.output if result.success else result.error,
+            ok=result.success,
+            stopped=result.stopped,
+        )
         return True
 
     # 빈 글(이미지만 붙인 메시지)·공백만 있는 글은 첫 낱말이 없다 — 명령이 아니다
@@ -945,7 +958,7 @@ def try_dispatch_agent_or_skill(
 
             output.list_skills(_load_skills())
             return True
-        result, _ok = _dispatch_skill(
+        result = _dispatch_skill(
             message,
             binding,
             max_turns=max_turns,
@@ -958,12 +971,17 @@ def try_dispatch_agent_or_skill(
             stop_event=stop_event,
             images=images,
         )
-        if result is _SKILL_NOT_FOUND:
+        if result is None:
             output.skill_not_found(cmd_name)
             return True
         if session is not None:
             save_meta(session)  # refresh updated_at (query field removed)
-        output.skill_result(cmd_name, result, ok=_ok)
+        output.skill_result(
+            cmd_name,
+            result.output if result.success else result.error,
+            ok=result.success,
+            stopped=result.stopped,
+        )
         return True
 
     return False
@@ -1089,15 +1107,15 @@ def _dispatch_agent(
     images=(),
     *,
     mcp_manager,
-):
-    """Dispatch @agent-name query → ``(answer, success)``.
+) -> ToolResult | None:
+    """Dispatch @agent-name query → 명령의 결과(답은 성공이면 ``output``, 아니면 ``error``), 미발견 프로파일은 None.
 
     run 에이전트 하나를 띄우고(`agent` ``mode`` "run" 과 같은 핸들러 — 호출자는 루프 밖의
     main 세션) 그 **회신**을 기다려 답으로 돌려준다 (v10.141.0 — 결과 = 회신). 회신은 이
     명령의 답이라 main 메일함에서 꺼낸다(`AgentRegistry.take_reply`) — main 의 다음 턴
-    관찰로 또 배달되지 않는다. 미발견 프로파일은 ``(_AGENT_NOT_FOUND, False)`` — 호출자가
-    sentinel 로 분기. success 는 그 런의 실제 성공 여부(``--result-file`` 이 실패 텍스트를
-    성공 답변처럼 기록하지 않기 위한 신호, 5.6.0).
+    관찰로 또 배달되지 않는다. success 는 그 런의 실제 성공 여부(``--result-file`` 이 실패 텍스트를
+    성공 답변처럼 기록하지 않기 위한 신호, 5.6.0). ``stopped`` (v10.177.20): 명령이 정지로 끝났다 — 그
+    에이전트를 사람(또는 모델)이 ■·✕ 했다(답 자리는 그 정지 회신), 또는 기다리던 main 이 멈췄다.
     """
     from agent_cli.subagent.agent_modes import NO_REGISTRY
     from agent_cli.subagent.run_agent import launch_run
@@ -1108,7 +1126,7 @@ def _dispatch_agent(
     task = parts[1] if len(parts) > 1 else ""
 
     if not task:
-        return _AGENT_NOT_FOUND, False  # No task = not a valid agent call
+        return None  # No task = not a valid agent call
 
     # Record agent invocation in context
     if ctx:
@@ -1151,11 +1169,12 @@ def _dispatch_agent(
         if agent_registry is not None
         else None
     )
+    stopped = False
     if launched is None:
         answer, ok = NO_REGISTRY, False
     elif launched.error:
         if "not found" in launched.error:
-            return _AGENT_NOT_FOUND, False
+            return None
         answer, ok = launched.error, False
     else:
         try:
@@ -1171,14 +1190,20 @@ def _dispatch_agent(
                 AT_AGENT_STOPPED.format(key=launched.key, rid=launched.rid),
                 False,
             )
+            stopped = True
         elif mail is None:
             answer, ok = f"agent {agent_name} ended without a reply", False
         else:
             # 답은 `reply` 하나다 — `reply` 없이 끝났으면 하니스의 "답하지 않았다" 문장이 답 자리에 서고
-            # 명령은 실패다(``--result-file`` 도 실패로 적는다)
+            # 명령은 실패다(``--result-file`` 도 실패로 적는다). 그 에이전트를 멈췄으면(■·✕) 정지 회신이 답 자리에
+            # 서고 명령은 멈춤이다
             answer = str(mail.get("output") or "")
-            ok = bool(mail.get("success", True)) and (
-                mail.get("mark") != agent_stop.NO_REPLY_MARK
+            mark = str(mail.get("mark") or "")
+            stopped = agent_stop.is_stop_mark(mark)
+            ok = (
+                not stopped
+                and bool(mail.get("success", True))
+                and mark != agent_stop.NO_REPLY_MARK
             )
 
     # Record result in context
@@ -1192,7 +1217,9 @@ def _dispatch_agent(
             }
         )
 
-    return answer, ok
+    if ok:
+        return ToolResult(True, output=answer)
+    return ToolResult(False, error=answer, stopped=stopped)
 
 
 def _dispatch_skill(
@@ -1208,12 +1235,12 @@ def _dispatch_skill(
     images=(),
     *,
     mcp_manager,
-):
-    """Dispatch a /skill-name command → ``(answer, success)``.
+) -> ToolResult | None:
+    """Dispatch a /skill-name command → 스킬 런의 결과, 미발견 스킬은 None.
 
-    미발견 스킬은 ``(_SKILL_NOT_FOUND, False)``. 실패하면 ``answer`` 는 스킬 루프의
-    오류문이다 — 답이 아니므로 ``success`` 로 가린다(v10.124.0, ``_dispatch_agent`` 와
-    같은 모양; 종전엔 오류문만 돌려줘 결과 파일·종료 코드가 실패를 성공으로 봤다).
+    실패하면 ``error`` 는 스킬 루프의 오류문이다 — 답이 아니므로 ``success`` 로 가린다(v10.124.0,
+    ``_dispatch_agent`` 와 같은 모양; 종전엔 오류문만 돌려줘 결과 파일·종료 코드가 실패를 성공으로 봤다).
+    정지로 끝난 스킬 런은 ``stopped`` (v10.177.20).
     """
     from agent_cli.skills import load_skills
     from agent_cli.skills.executor import SkillLoop
@@ -1223,7 +1250,7 @@ def _dispatch_skill(
     cmd_name = parts[0][1:]  # strip leading /
 
     if cmd_name not in skills:
-        return _SKILL_NOT_FOUND, False
+        return None
 
     skill = skills[cmd_name]
     arguments = parts[1] if len(parts) > 1 else ""
@@ -1280,7 +1307,7 @@ def _dispatch_skill(
             }
         )
 
-    return answer, skill_result.success
+    return skill_result
 
 
 def _stage_query_images(paths: list[str] | None) -> list[dict]:

@@ -121,7 +121,6 @@ class TestSlashSkillStopped:
             "agent_cli.skills.executor.SkillLoop.run",
             lambda self: ToolResult(False, error="Interrupted by user", stopped=True),
         )
-        assert _dispatch_skill("/look now", None, mcp_manager=None) == (
-            "Interrupted by user",
-            False,
-        )
+        r = _dispatch_skill("/look now", None, mcp_manager=None)
+        # 판정 = 멈춤 (v10.177.20), 글은 그대로
+        assert (r.success, r.stopped, r.error) == (False, True, "Interrupted by user")

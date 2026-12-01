@@ -153,13 +153,13 @@ class WebDispatchOutput:
             success=False,
         )
 
-    def agent_result(self, result, *, ok: bool = True) -> None:
+    def agent_result(self, result, *, ok: bool = True, stopped: bool = False) -> None:
         # No-op. The run agent (``_dispatch_agent`` → ``launch_run``) works in
         # its own channel and its reply is shown there; the main thread already
         # carries its one-line card — re-emitting here would surface the same
-        # body twice. ``ok`` is the console adapter's --result-file signal; the
-        # web has no file.
-        del result, ok
+        # body twice. ``ok``·``stopped`` are the console adapter's --result-file /
+        # exit-code signal; the web has neither.
+        del result, ok, stopped
 
     def skill_not_found(self, name: str) -> None:
         self.renderer.observation(
@@ -169,14 +169,16 @@ class WebDispatchOutput:
             success=False,
         )
 
-    def skill_result(self, name: str, result, *, ok: bool = True) -> None:
+    def skill_result(
+        self, name: str, result, *, ok: bool = True, stopped: bool = False
+    ) -> None:
         # Same rationale as ``agent_result``: ``_dispatch_skill`` calls
         # ``render_group_end`` which the frontend uses to close the
         # nested skill panel. Re-emitting the answer here would
         # duplicate. The ``None`` (stopped without final) case is
         # already visible via the unsuccessful group_end — and so is a failed
         # skill (``ok`` is the console adapter's exit-code/--result-file signal).
-        del name, result, ok
+        del name, result, ok, stopped
 
 
 def _handle_sh(message: str, renderer: WebRenderer) -> bool:

@@ -186,6 +186,40 @@ def test_ctrl_c_once_stops_the_query_run(isolated):
     assert p.calls == 1  # 멈춘 뒤 모델을 다시 부르지 않았다
 
 
+def test_ctrl_c_once_while_an_at_profile_command_waits(isolated, monkeypatch):
+    """`run "@general …"` — 명령이 에이전트의 회신을 기다리는 동안 Ctrl+C 한 번(K10): 명령의 기다림이 멈췄다 — 130."""
+    from agent_cli.session_slots import get_agent_registry
+    from agent_cli.tools.result import ToolResult
+
+    working = threading.Event()
+    threads: list = []
+
+    def engine(kind, start, ctx):
+        # 에이전트는 main 의 ■ 로 멈추지 않는다 — Ctrl+C 가 눌린 뒤 스스로 끝난다(회신 없이: 하니스의 사실 문장이 간다)
+        working.set()
+        threads[0].join(5)
+        return ToolResult(True, output="done")
+
+    monkeypatch.setattr("agent_cli.loop.run.run_loop", engine)
+    install, presser = _press_ctrl_c_once_when(lambda surface: working.is_set())
+    threads.append(presser)
+    try:
+        with patch("agent_cli.main._install_ctrl_c", install):
+            r = _run(
+                _Provider(_complete("unused")),
+                "@general look",
+                "--result-file",
+                "out.txt",
+            )
+    finally:
+        presser.join(timeout=5)
+        reg = get_agent_registry()
+        if reg is not None:
+            reg.shutdown_all()
+    assert r.exit_code == 130, r.output
+    assert not (isolated / "out.txt").exists()
+
+
 def test_unknown_command_is_1_and_listing_is_0(isolated):
     p = _Provider(_complete("unused"))
     assert _run(p, "/no-such-skill-xyz").exit_code == 1

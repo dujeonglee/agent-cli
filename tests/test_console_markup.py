@@ -90,6 +90,16 @@ def test_agent_and_skill_results(out):
     assert f"skill failed {_CLOSE}" in text
 
 
+def test_stopped_command_lines_are_neutral(out):
+    """정지로 끝난 `@agent`·`/skill` 명령(v10.177.20) — 중립 ■ 줄, 글은 그대로."""
+    o = m._ConsoleDispatchOutput()
+    o.agent_result(f"The user stopped agt-1 {_CLOSE}", ok=False, stopped=True)
+    o.skill_result("s", "Interrupted by user", ok=False, stopped=True)
+    text = out.export_text()
+    assert f"■ The user stopped agt-1 {_CLOSE}" in text
+    assert "■ Interrupted by user" in text
+
+
 def test_names_from_files_and_input(out):
     o = m._ConsoleDispatchOutput()
     o.agent_not_found(f"a{_CLOSE}")
