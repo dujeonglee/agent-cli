@@ -1200,7 +1200,7 @@ def _dispatch_agent(
             # 서고 명령은 멈춤이다
             answer = str(mail.get("output") or "")
             mark = str(mail.get("mark") or "")
-            stopped = agent_stop.is_stop_mark(mark)
+            stopped = bool(mail.get("stopped"))
             ok = (
                 not stopped
                 and bool(mail.get("success", True))

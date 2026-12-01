@@ -805,8 +805,8 @@ def test_free_slots_counts_the_living(reg):
 
 class TestHarnessClosedRepliesOutcome:
     """하니스가 답 대신 요청을 닫으며 보내는 회신(사망 ``died``·``ended``)의 성공 표시 — 보내는 메일과 그것이 관찰
-    레코드가 될 때(main: `build_reply_record`, 에이전트: `absorb_pending`). 정지(■·✕)의 회신은 참 그대로 —
-    `TestStopRepliesStayDelivered`."""
+    레코드가 될 때(main: `build_reply_record`, 에이전트: `absorb_pending`). 정지(■·✕)의 회신은
+    `TestStopRepliesAreStopped`."""
 
     @staticmethod
     def _main_payload(reg, rid):
@@ -846,8 +846,9 @@ class TestHarnessClosedRepliesOutcome:
         assert self._outcomes(reg, p6, "r-60", "r-61") == (False, False, False)
 
 
-class TestStopRepliesStayDelivered:
-    """정지(■·✕)의 회신은 하니스가 닫는 회신이지만 판정은 멈춤이다(v10.177.20, 표지로) — 성공 표시는 참 그대로."""
+class TestStopRepliesAreStopped:
+    """정지(■·✕)의 회신 — 하니스가 요청을 닫은 회신이라 성공이 아니고, 멈춤이다(``stopped``, v10.177.21 — 도구 결과·
+    작업 통지와 같은 모양). 종전엔 성공(✓)이고 멈춤의 칸이 없었다."""
 
     def test_a_stop_reply_keeps_success(self, reg, stage):
         p6 = peer(reg)
@@ -864,4 +865,4 @@ class TestStopRepliesStayDelivered:
             (mail.get("success"), mail.get("stopped")),
             (rec["success"], rec.get("stopped")),
             (peer_rec["success"], peer_rec.get("stopped")),
-        ) == ((True, None), (True, None), (True, None))
+        ) == ((False, True), (False, True), (False, True))

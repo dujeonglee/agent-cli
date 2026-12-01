@@ -179,3 +179,37 @@ def test_resume_draws_stopped_and_old_records(stack, page):
     marks = page.locator(".card-observation .row .ic")
     assert _wait(lambda: marks.count() == 2)
     assert [m.strip() for m in marks.all_inner_texts()] == ["■", "✗"]
+
+
+def test_a_stop_reply_is_neutral_and_an_old_one_stays(stack, page):
+    """정지(■·✕)의 회신 레코드(v10.177.21 — success false·stopped true)는 ■, 칸 없는 옛 기록(success true)은 ✓."""
+    from agent_cli.subagent.agent_mail import build_reply_record
+
+    stack.emit_ready()
+    new = build_reply_record(
+        {
+            "kind": "peer_message",
+            "key": "agt-1",
+            "re": "r-1",
+            "mark": "stopped by user",
+            "success": False,
+            "stopped": True,
+            "expects_reply": False,
+            "output": 'The user stopped agt-1 while it was working on your request [r-1] ("x").',
+        }
+    )
+    old = {k: v for k, v in new.items() if k != "stopped"}
+    old["success"] = True
+    stack.renderer.replay_from_history(
+        _Ctx(
+            [
+                {"role": "user", "content": "go", "ts": "2026-01-15T10:00:00"},
+                {**new, "ts": "2026-01-15T10:00:01"},
+                {**old, "ts": "2026-01-15T10:00:02"},
+            ]
+        )
+    )
+    _open(stack, page)
+    marks = page.locator(".card-observation .row .ic")
+    assert _wait(lambda: marks.count() == 2)
+    assert [m.strip() for m in marks.all_inner_texts()] == ["■", "✓"]

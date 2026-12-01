@@ -873,8 +873,11 @@ class TestHarnessClosedReplyOutcome:
              "output": "agt-1 ended its run without a `reply` to your request [r-1] (\"x\")."},
             {"kind": "reply", "key": "agt-1", "re": "r-1", "mark": "no reply", "success": False,
              "output": "agt-1 ended its run without a `reply` to your request [r-1] (\"x\")."},
+            {"kind": "peer_message", "key": "agt-1", "re": "r-1", "mark": "stopped by user",
+             "success": False, "stopped": True, "expects_reply": False,
+             "output": "The user stopped agt-1 while it was working on your request [r-1] (\"x\")."},
         ],
-        ids=["shown-success", "shown-failure"],
+        ids=["shown-success", "shown-failure", "stop-reply"],
     )  # fmt: skip
     def test_fires_on_the_same_turns_whatever_the_reply_says(
         self, caps, tmp_path, mail
@@ -901,6 +904,9 @@ class TestHarnessClosedReplyOutcome:
         )
         assert result.success  # 진전 없는 응답의 상한으로 끝나지 않았다
         (rec,) = [m for m in ctx.get_raw_messages() if m.get("tool") == "agent"]
-        assert rec["success"] is mail["success"]
+        assert (rec["success"], rec.get("stopped", False)) == (
+            mail["success"],
+            mail.get("stopped", False),
+        )
         fires = [(x["turn"], x["detail"]["fires"]) for x in _failures(ctx)]
         assert fires == [(4, 1), (7, 2)]

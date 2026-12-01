@@ -1567,8 +1567,9 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                 rec = harness_record(item) or {
                     "role": "user",
                     "tool": "agent",
-                    # 받은 항목의 성공 표시 — 하니스 통지(`harness_record`)와 같은 칸(v10.177.19·v10.177.21)
+                    # 받은 항목의 성공·멈춤 표시 — 하니스 통지(`harness_record`)와 같은 칸(v10.177.19·v10.177.21)
                     "success": bool(item.get("success", True)),
+                    **({"stopped": True} if item.get("stopped") else {}),
                     "content": self._model_text(item),
                     "source": "agent_mail",
                 }
@@ -1699,9 +1700,10 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         settles: str = "",
         lines=(),
         success: bool = True,
+        stopped: bool = False,
     ) -> str:
-        """요청의 회신을 요청자 inbox 로 terminal 재주입 (v5.11) — 에러 또는 "". ``settles``·``lines``·``success``:
-        `request` 대로(``success`` — 하니스가 답 대신 닫은 회신의 실패 표시, v10.177.21).
+        """요청의 회신을 요청자 inbox 로 terminal 재주입 (v5.11) — 에러 또는 "". ``settles``·``lines``·``success``·
+        ``stopped``: `request` 대로(하니스가 요청을 닫은 회신은 ``success`` 거짓, 정지면 ``stopped`` 참 — v10.177.21).
 
         ``from_key`` 는 에이전트 키 또는 ``"main"``(main 이 `reply` 로 갚을 때).
         ``expects_reply=False`` 로 넣어 요청자가 소비만 하고 되받아치지 않게
@@ -1722,9 +1724,8 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
             **({} if opens_run else {"opens_run": False}),
             settles=settles,
             **({"lines": lines} if lines else {}),  # 보낸 쪽 out 은 `_pay_debt` 만
-            **(
-                {} if success else {"success": False}
-            ),  # 하니스가 대신 닫은 회신(사망·ended)만
+            **({} if success else {"success": False}),  # 하니스가 요청을 닫은 회신만
+            **({"stopped": True} if stopped else {}),  # 그중 정지(■·✕)
         )
 
     def message_to_main(
@@ -2144,28 +2145,39 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
             tm,
             agent_stop.stop_mark(agent_stop.STOPPED, by),
             partial(agent_stop.stopped_reply, activity=activity, notes=notes, by=by),
+            stopped=True,
         )
 
     def answer_main_debts_as_stopped(self, records: list[dict]) -> int:
         return agent_stop.answer_main_debts(self, records)
 
     def _answer_debts(
-        self, tm: AgentInstance, mark: str, reply_of: Callable[[str, str, str], str]
+        self,
+        tm: AgentInstance,
+        mark: str,
+        reply_of: Callable[[str, str, str], str],
+        *,
+        stopped: bool,
     ) -> None:
         """갚지 않은 빚(사람 주소 제외)마다 회신(본문 ``reply_of(key, rid, text)``, 머리 표지 ``mark``)을 보내고 그
-        배달로 빚을 갚는다 — 정지(■·✕)의 stopped 와 죽은 워커의 died 가 같은 길."""
+        배달로 빚을 갚는다 — 정지(■·✕)의 stopped 와 죽은 워커의 died 가 같은 길. ``stopped``: 정지의 회신인가."""
         for d in self.reply_debts(f"agent:{tm.key}"):
             text = reply_of(tm.key, d.id, d.text)
             self._send_stop_reply(  # 회신의 배달이 곧 갚음
-                tm, d.to, d.id, text, mark, settles=True
+                tm, d.to, d.id, text, mark, settles=True, stopped=stopped
             )
 
     def _answer_queued(
-        self, tm: AgentInstance, mark: str, reply_of: Callable[[str, str, str], str]
+        self,
+        tm: AgentInstance,
+        mark: str,
+        reply_of: Callable[[str, str, str], str],
+        *,
+        stopped: bool,
     ) -> None:
         """시작 안 한 대기 요청(받은편지함 미러의 요청 항목)마다 회신(본문 ``reply_of(key, rid, text)``, 머리
         표지 ``mark``)을 보내고 미러를 비운다 — 사람·모델의 정지(✕ removed · run 의 ■ stopped)와 스스로 내려간 에이전트의
-        ended·died 가 같은 길."""
+        ended·died 가 같은 길. ``stopped``: 정지의 회신인가."""
         with self._cv:
             queued = self._queued(tm)
             self._post.remove_queued(
@@ -2184,6 +2196,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                 str(it.get("id") or ""),
                 text,
                 mark,
+                stopped=stopped,
             )
 
     def _send_stop_reply(
@@ -2195,14 +2208,13 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         mark: str,
         *,
         settles: bool = False,
+        stopped: bool,
     ) -> None:
         """정지 회신 한 통 — 요청자가 main 이면 메일함, 에이전트면 그 받은편지함(회신 — 빚 아님). ``settles`` 면 그
         배달이 빚 ``rid`` 를 갚는다(정지 회신 — 한 락 구간). 시작 전 요청의 회신은 줄이 이미 닫혀 갚지 않는다.
 
-        성공 표시는 표지가 정한다 (v10.177.21): 하니스가 답 대신 요청을 닫는 사실 문장은 성공이 아니다 — 사망(``died``)·
-        ``ended`` 는 거짓(일을 하지 않았다). 정지(■ ``stopped by …``·✕ ``removed by …``)는 참 그대로 — 받는 쪽이 표지로
-        멈춤을 판정한다(v10.177.20)."""
-        success = agent_stop.is_stop_mark(mark)
+        하니스가 요청을 닫으며 보내는 회신은 모두 성공이 아니다(``success`` 거짓), 그중 정지(■·✕)만 ``stopped`` 참이다
+        (v10.177.21 — 도구 결과·작업 통지와 같은 모양, v10.177.19). 받는 쪽의 판정·화면은 이 두 칸만 읽는다."""
         if to == "main":
             self._push_reply(
                 {
@@ -2210,7 +2222,8 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                     "key": tm.key,
                     "profile": tm.profile_name,
                     "name": tm.instance_name,
-                    "success": success,
+                    "success": False,
+                    **({"stopped": True} if stopped else {}),
                     "output": text,
                     "expects_reply": False,
                     "re": rid,
@@ -2231,7 +2244,8 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                 mark=mark,
                 opens_run=tm.stop_replies_wake,
                 settles=rid if settles else "",
-                success=success,
+                success=False,
+                stopped=stopped,
             )
         tm.stop_notified.append((to.removeprefix("agent:"), rid))
 
@@ -2244,7 +2258,9 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         if rule.answers_queued:
             by, cause = tm.stop_by or "user", tm.stop_cause
             reply_of = partial(agent_stop.unstarted_reply, by=by, cause=cause)
-            self._answer_queued(tm, agent_stop.stop_mark(cause, by), reply_of)
+            self._answer_queued(
+                tm, agent_stop.stop_mark(cause, by), reply_of, stopped=True
+            )
         else:
             kept = len(self._queued(tm))
         self.report_stop(tm, kept=kept)
@@ -2551,13 +2567,19 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                 if crash:
                     # 죽었다 — 집어 든 요청마다 알리고, 못 간 빚(요청자도 죽었다)은 멈춘 런처럼 버린다
                     self._answer_debts(
-                        tm, agent_stop.DIED_MARK, agent_stop.died_working_reply
+                        tm,
+                        agent_stop.DIED_MARK,
+                        agent_stop.died_working_reply,
+                        stopped=False,
                     )
                     self.run_ended(f"agent:{tm.key}", [], stopped=True)
                 # 스스로 내려갔다(run 의 과제 끝·워커 죽음) — 더는 상자를 읽지 않으니 줄 선 요청에 알린다
                 mark = agent_stop.DIED_MARK if crash else agent_stop.ENDED_MARK
                 self._answer_queued(
-                    tm, mark, partial(agent_stop.gone_reply, died=bool(crash))
+                    tm,
+                    mark,
+                    partial(agent_stop.gone_reply, died=bool(crash)),
+                    stopped=False,
                 )
             if not tm.revivable:
                 died = bool(crash) and not tm.stop_event.is_set()

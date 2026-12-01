@@ -455,14 +455,14 @@
     "content": "── reply [n-2] from agt-A (helper) re [r-1] · stopped by user ──\nThe user stopped agt-A while it was working on your request [r-1] (\"TASK-K first job\").\nDecide whether to continue another way or report back to the user.",
     "role": "user",
     "source": "agent_message",
-    "success": true,
+    "success": false,
     "tool": "agent"
    },
    {
     "content": "── reply [n-1] from agt-A (helper) re [r-2] · removed by user ──\nThe user removed agt-A before it started your request [r-2] (\"TASK-K second job\"). Nothing was done for it.\nDecide whether to continue another way or report back to the user.",
     "role": "user",
     "source": "agent_message",
-    "success": true,
+    "success": false,
     "tool": "agent"
    },
    {

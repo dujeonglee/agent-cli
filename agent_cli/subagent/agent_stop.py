@@ -323,6 +323,8 @@ def answer_main_debts(registry, records: list[dict], *, by: str = "user") -> int
             mark=mark,
             opens_run=registry.main_stop_wakes,
             settles=d.id,
+            success=False,  # 하니스가 요청을 닫은 회신 — 정지(v10.177.21)
+            stopped=True,
         )
         sent += 0 if err else 1
     return sent
