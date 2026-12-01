@@ -25,7 +25,6 @@ How = Literal[
     "unsent",
     "fallback",
     "stopped",
-    "removed",
     "dropped",
     "run_ended",
     "user_answered",
@@ -41,7 +40,7 @@ ROW_KIND: dict[tuple[str, str], RowKind] = {
 
 #: (줄 종류, 상태) → 닫을 수 있는 방법. 없는 칸은 `RowError`.
 CLOSES: dict[tuple[RowKind, State], frozenset[str]] = {
-    ("r", "queued"): frozenset({"removed", "dropped"}),
+    ("r", "queued"): frozenset({"dropped"}),
     ("u", "queued"): frozenset({"dropped"}),
     ("r", "picked"): frozenset({"reply", "unsent", "fallback", "stopped", "dropped"}),
     ("u", "picked"): frozenset({"run_ended", "dropped"}),

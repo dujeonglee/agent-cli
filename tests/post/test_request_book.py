@@ -13,7 +13,7 @@ from agent_cli.post import envelope as E
 from agent_cli.post.request_book import RequestBook, RowError
 
 HOWS = (
-    "reply", "unsent", "fallback", "stopped", "removed", "dropped",
+    "reply", "unsent", "fallback", "stopped", "dropped",
     "run_ended", "user_answered", "undeliverable",
 )  # fmt: skip
 OPS = ("pick",) + tuple(f"close:{h}" for h in HOWS)
@@ -23,7 +23,6 @@ STATES = ("none", "queued", "picked", "closed")
 #: 허용 칸 — (종류, 상태, 연산) → 결과("picked" | "closed" 남음 | "gone" 지워짐). 나머지 칸은 RowError.
 EXPECT = {
     **{(k, "queued", "pick"): "picked" for k in ("r", "u")},
-    ("r", "queued", "close:removed"): "gone",
     **{(k, "queued", "close:dropped"): "gone" for k in ("r", "u")},
     ("r", "picked", "close:reply"): "closed",
     (
@@ -100,8 +99,8 @@ def test_row_transition_table(kind, state, op):
 
 def test_table_size():
     """칸 수 — 보고용 숫자를 고정한다(허용 칸 + 금지 칸 = 전체)."""
-    assert len(CELLS) == 4 * 4 * 10 - 4 * 10
-    assert len([c for c in CELLS if c in EXPECT]) == len(EXPECT) == 16
+    assert len(CELLS) == 4 * 4 * 9 - 4 * 9
+    assert len([c for c in CELLS if c in EXPECT]) == len(EXPECT) == 15
 
 
 @pytest.mark.parametrize(

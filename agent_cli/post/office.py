@@ -184,33 +184,16 @@ class PostOffice:
 
     # ── 정지·버림 ────────────────────────────────────
 
-    def remove_queued(
-        self, addr: str, replies: Mapping[str, Envelope] | None = None
-    ) -> None:
-        """✕ — 줄 선 봉투를 모두 뺀다. r 줄은 ``replies`` 의 회신을 배달하고 removed(회신이 없으면 dropped),
-        그 밖에 줄이 있는 봉투(사람의 말 등)는 dropped, 줄 없는 봉투는 그냥 지운다. ``replies`` 의 rid 가 줄 선
-        r 줄이 아니면 아무것도 바꾸지 않고 `RowError`."""
-        replies = replies or {}
+    def remove_queued(self, addr: str) -> None:
+        """✕ — 줄 선 봉투를 모두 뺀다. 줄이 있는 봉투(요청·사람의 말)는 dropped, 줄 없는 봉투는 그냥 지운다. 요청자에게
+        가는 회신은 부르는 쪽이 따로 보낸다(`AgentRegistry._answer_queued` — 표지 ``removed by …``·``stopped by …``·
+        ``ended``·``died``)."""
         with self.cv:
-            queued_r = {
-                e.id
-                for e in self._box(addr).queued()
-                if (row := self._book.get(e.id)) is not None and row.kind == "r"
-            }
-            self._ensure_used(replies, queued_r)
-            self._ensure_new(replies.values())
             gone = self._box(addr).remove_all()
             if not gone:
                 return
             for env in gone:
-                if env.closes_by is None:
-                    continue
-                reply_env = replies.get(env.id)
-                row = self._book.get(env.id)
-                if row is not None and row.kind == "r" and reply_env is not None:
-                    self._book.close(env.id, "removed")
-                    self._deliver(reply_env)
-                else:
+                if env.closes_by is not None:
                     self._book.close(env.id, "dropped")
             self.cv.notify_all()
 

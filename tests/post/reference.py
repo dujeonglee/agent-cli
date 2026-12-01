@@ -36,7 +36,7 @@ def _human(e: dict) -> bool:
 
 def _may_close(kind: str, state: str, how: str) -> bool:
     if state == "queued":
-        return how in ({"removed", "dropped"} if kind == "r" else {"dropped"})
+        return how == "dropped"
     if state != "picked":
         return False
     if kind == "r":
@@ -174,26 +174,11 @@ class Model:
                 del self.rows[rid]
         self.taken[addr] = []
 
-    def remove_queued(self, addr, replies):
-        queued_r = {
-            e["id"]
-            for e in self._q(addr)
-            if e["id"] in self.rows and self.rows[e["id"]]["kind"] == "r"
-        }
-        if set(replies) - queued_r:
-            raise Refused("unused replies")
-        for e in replies.values():
-            if self._anywhere(e["id"]):
-                raise Refused("dup reply")
+    def remove_queued(self, addr):
         gone = list(self._q(addr))
         self.queued[addr] = []
         for e in gone:
-            if e["closes_by"] is None:
-                continue
-            if self.rows[e["id"]]["kind"] == "r" and e["id"] in replies:
-                self._close(e["id"], "removed")
-                self._put(replies[e["id"]])
-            else:
+            if e["closes_by"] is not None:
                 self._close(e["id"], "dropped")
 
     def owe(self, rid, debtor, creditor):

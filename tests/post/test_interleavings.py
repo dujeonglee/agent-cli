@@ -109,25 +109,16 @@ class TestOrders:
         assert run([], main, agent, check) == 3
 
     def test_cancel_against_taking(self):
-        """✕ 와 꺼내기가 같은 봉투를 두고 — 둘 중 하나만 이긴다: 집혔으면 빚, 지워졌으면 removed 회신."""
-        remover = [
-            (
-                "remove_queued",
-                {
-                    "addr": A,
-                    "replies": {"r-1": E.reply("n-2", A, "main", "removed", re="r-1")},
-                },
-            )
-        ]
+        """✕ 와 꺼내기가 같은 봉투를 두고 — 둘 중 하나만 이긴다: 집혔으면 빚, 지워졌으면 줄이 dropped 로 닫힌다(회신은
+        부르는 쪽이 따로 보낸다)."""
+        remover = [("remove_queued", {"addr": A})]
         worker = [("next_run", {"addr": A})]
 
         def check(twin, order, _):
             took = order.index(("B", "next_run")) < order.index(("A", "remove_queued"))
             rows = [(r.rid, r.state) for r in twin.office.rows()]
             assert rows == ([("r-1", "picked")] if took else [])
-            assert [e.id for e in twin.office.queued("main")] == (
-                [] if took else ["n-2"]
-            )
+            assert twin.office.queued("main") == ()
 
         assert run([("deliver", {"e": REQ})], remover, worker, check) == 2
 
@@ -281,10 +272,8 @@ class TestThreads:
         o = twin.office
         o.deliver(REQ)
 
-        def remove():  # 지울 때 줄에 있는 요청에만 회신한다(쓰이지 않을 회신은 거절된다)
-            queued = {e.id for e in o.queued(A)}
-            reply = E.reply("n-2", A, "main", "rm", re="r-1")
-            return o.remove_queued(A, {"r-1": reply} if "r-1" in queued else {})
+        def remove():
+            return o.remove_queued(A)
 
         def take():
             return o.next_run(A, timeout=0)
