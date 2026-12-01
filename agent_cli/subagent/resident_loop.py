@@ -179,8 +179,8 @@ class ResidentLoop(LoopKind):
         reg, tm = self.registry, self.tm
         self._item = item
         me = self.owner
-        # 이 런의 정지 — ■ 는 이것만, ✕·세션 종료는 평생 정지로 (`agent_stop.LinkedStop`)
-        self._run_stop = agent_stop.LinkedStop(tm.stop_event)
+        # 이 런의 정지 — ■ 는 이것만, ✕ 는 평생 정지로, 세션 종료는 main 상자의 닫힘으로 (`agent_stop.LinkedStop`)
+        self._run_stop = agent_stop.LinkedStop(tm.stop_event, self.session_ended)
         tm.run_stop = self._run_stop
         if tm.stop_cause == agent_stop.STOPPED:
             self._run_stop.set()  # ■ 가 꺼낸 뒤·시작 전에 왔다 — 이 런이 그 런이다
@@ -409,8 +409,12 @@ class AgentActor:
         """run 에이전트는 런이 끝나면 내려온다 — `complete`·정지·턴 상한·오류 어느 끝이든(사용자 결정 2026-11-15:
         회신은 장부가 보장한다 — 갚을 빚이 남으면 `complete` 가 되돌아오고, 그래도 남으면 런 끝 정리가 "답하지
         않았다" 는 사실 문장으로 닫는다 — 2026-11-27 결정: 요청의 답은 `reply` 하나). 받아들여진 `wait` 는 런을 끝내지 않는다(5c-1); 닫지 않은 것도 깨울 것도 없는 `wait` 는 끝내고, 그 끝에도
-        내려온다(5d). 런 중간의 `reply` 는 끝이 아니다. 세션 종료(``session_end``)는 과제의 끝이 아니다 — 내려옴(`OnAgentEnd` 훅)도 없이 워커를 끝낸다(5e1 결정 E)."""
+        내려온다(5d). 런 중간의 `reply` 는 끝이 아니다. 세션 종료(``session_end``)는 과제의 끝이 아니다 — 내려옴(`OnAgentEnd` 훅)도 없이 워커를 끝낸다(5e1 결정 E).
+        그 끝은 평생 정지다: main 상자가 닫히면 런의 정지가 곧 서서(`agent_stop.LinkedStop`) 정리(`shutdown_all`)보다
+        먼저 여기 올 수 있다 — 정리가 세울 평생 정지를 지금 세워, 워커의 끝(`AgentRegistry._worker`)이 정리가 멈춘 워커와
+        같게 본다(회신 없는 끝, 되살릴 대상)."""
         if end.outcome == "session_end":
+            self.registry._stop_worker(self.tm)
             return True
         if self.tm.ends_after_task:
             self._come_down(end.result)

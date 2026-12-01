@@ -117,8 +117,9 @@ def test_closing_while_main_waits_for_a_reply(home, mode):
 
 
 def test_closing_main_s_box_alone_ends_the_in_place_wait(home):
-    """정리(에이전트 멈춤) 전에 끝난다 — 상자가 닫힌 것만으로 제자리 대기가 끝나고 펌프가 끝난다. 에이전트는 아직 살아
-    모델 호출 안에 있다."""
+    """정리(`shutdown_all`) 전에 끝난다 — 상자가 닫힌 것만으로 제자리 대기가 끝나고 펌프가 끝난다. 일하던 에이전트도
+    그 사실로 멈춘다(런의 정지가 main 상자의 닫힘을 본다 — `agent_stop.LinkedStop`, v10.177.22; 종전엔 정리가
+    평생 정지를 세울 때까지 일했다)."""
     hold = threading.Event()
 
     def aa_works(m):
@@ -144,9 +145,8 @@ def test_closing_main_s_box_alone_ends_the_in_place_wait(home):
     s.stop_pump()
     until(lambda: not pump.is_alive(), "the in-place wait ended with the box")
     assert len(p.calls["MAIN"]) == before
-    assert (
-        s.agent_state(_agent_key(s, "aa")) == "busy"
-    )  # 정리 전 — 에이전트는 아직 일한다
+    aa = _agent_key(s, "aa")
+    until(lambda: s.agent_state(aa) == "dead", "aa stopped by the closed box")
     hold.set()
     s.close()
 

@@ -117,9 +117,9 @@ def test_stop_with_no_output_says_so(tmp_path):
 
 
 def test_agent_lifetime_stop_reaches_the_command_through_linked_stop(tmp_path):
-    """✕·세션 종료는 부모(평생 정지)만 세운다 — 런의 `LinkedStop` 을 거쳐 명령에 닿는다."""
+    """✕ 는 부모(평생 정지)만 세운다 — 런의 `LinkedStop` 을 거쳐 명령에 닿는다."""
     lifetime = threading.Event()
-    run_stop = LinkedStop(lifetime)
+    run_stop = LinkedStop(lifetime, lambda: False)
     t = _stop_when_started(tmp_path, lifetime)
     r = ShellTool()._run(
         {"command": _endless(tmp_path)},
