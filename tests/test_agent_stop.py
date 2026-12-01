@@ -692,12 +692,20 @@ class TestRules:
 
     def test_linked_stop(self):
         life = threading.Event()
-        run = agent_stop.LinkedStop(life)
+        run = agent_stop.LinkedStop(life, lambda: False)
         run.set()
         assert run.is_set() and not life.is_set()  # ■ 는 평생 정지를 세우지 않는다
-        other = agent_stop.LinkedStop(life)
+        other = agent_stop.LinkedStop(life, lambda: False)
         life.set()
-        assert other.is_set()  # ✕·세션 종료는 런도 멈춘다
+        assert other.is_set()  # ✕ 는 런도 멈춘다
+
+    def test_linked_stop_sees_the_session_end(self):
+        """세션 종료(main 상자의 닫힘)도 런을 멈춘다 — 자기 것·평생 정지는 세우지 않는다(사실을 읽기만 한다)."""
+        life, closed = threading.Event(), threading.Event()
+        run = agent_stop.LinkedStop(life, closed.is_set)
+        assert not run.is_set()
+        closed.set()
+        assert run.is_set() and not run._flag and not life.is_set()
 
 
 class TestNoHiddenSideEffects:
@@ -706,7 +714,7 @@ class TestNoHiddenSideEffects:
             reg, "agt-busy0001"
         )  # 스레드 없는 개체 — 정지 뒤의 런 정리가 끼어들지 않는다
         tm.state = "busy"
-        tm.run_stop = agent_stop.LinkedStop(tm.stop_event)
+        tm.run_stop = agent_stop.LinkedStop(tm.stop_event, lambda: False)
         calls = []
         monkeypatch.setattr(reg, "_save_state", lambda: calls.append("save"))
         monkeypatch.setattr(reg, "_notify_roster", lambda: calls.append("roster"))

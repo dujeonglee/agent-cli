@@ -120,7 +120,11 @@ tool_bridge._invoke_agent ─▶ agent_modes.tool_agent(args, registry, caller=C
 
 에이전트마다 정지가 둘이다: 런의 정지(`ResidentLoop.start` 가 런마다 세우는 `agent_stop.LinkedStop`)와 평생 정지
 (`AgentInstance.stop_event` — ✕·세션 종료; 세우는 자리는 `AgentRegistry._stop_worker` 하나이고 그 상자도 닫아 기다리는
-워커를 내보낸다). 런의 정지는 평생 정지에 묶여 있어 ✕ 도 런을 멈춘다. 어느 쪽이든 런은
+워커를 내보낸다). 런의 정지는 평생 정지에 묶여 있어 ✕ 도 런을 멈춘다. 세션 종료(main 상자의 닫힘 — `session_ended` 가 읽는
+사실)도 런의 정지가 직접 본다(v10.177.22): 닫는 순간 일하던 에이전트가 main 과 함께 멈추고, 세션 종료로 내려오는 워커는 그
+자리에서 평생 정지를 세운다(`AgentActor.ended`) — 정리(`shutdown_all`)를 기다리지 않는다. 종전(6d-2 결정 1 가 — main 을 먼저
+기다리고 정리는 그 뒤)의 "알려진 몫"(SIGTERM 에서 main 이 시한을 다 쓰면 일하던 에이전트의 명령이 남고 그 턴이 기록에 없다)은
+이 결정으로 대체됐다. 어느 쪽이든 런은
 도구 실행 직전 검사(v10.140.0, `dispatch._stopped_before`)에서 멈춘다 — 멈춘 뒤 도구 0회. 이미 돌고 있는 전경 `shell`
 명령은 정지가 서는 대로 프로세스 그룹째 끝난다(v10.146.2, docs/jobs/DESIGN.md §5). 부른 런의 정지에는 묶이지
 않는다 — 방 ■·Ctrl+C 한 번은 main 만 멈추고, main 이 기다리던 회신은 다음 런에 메일로 온다.

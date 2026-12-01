@@ -420,7 +420,9 @@
    ]
   },
   "facts": {},
-  "mail_hints": [],
+  "mail_hints": [
+   "busy=True"
+  ],
   "provider_calls": {
    "MAIN": [
     {

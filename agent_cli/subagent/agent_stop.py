@@ -28,6 +28,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from typing import NamedTuple
 
 #: 정지 원인 — 사람의 ■(런 정지)과 ✕(제거). 빈 문자열은 사람의 정지가 아니다(세션 종료 — 그 사실은 main 상자의 닫힘).
@@ -134,18 +135,29 @@ def stop_rule(cause: str, ends_after_task: bool) -> StopRule:
 
 
 class LinkedStop(threading.Event):
-    """에이전트 런 하나의 정지 — 그 런만의 정지(■)와 에이전트의 평생 정지(✕·세션 종료) 중 어느 쪽이 서도
-    ``is_set()`` 이 참이다. ``set()`` 은 자기 것만 세운다(에이전트를 죽이지 않는다).
+    """에이전트 런 하나의 정지 — 그 런만의 정지(■), 에이전트의 평생 정지(✕), 세션 종료(main 상자의 닫힘) 중 어느 쪽이
+    서도 ``is_set()`` 이 참이다. ``set()`` 은 자기 것만 세운다(에이전트를 죽이지 않는다).
 
-    ``wait()`` 은 부모를 보지 않는다 — 정지를 보는 쪽(엔진의 턴 경계·도구 실행 직전)은 전부 ``is_set()`` 으로
-    본다."""
+    세션 종료는 ``session_ended`` — 에이전트의 종류가 이미 세션 종료로 읽는 사실(`ResidentLoop.session_ended`) 그대로다.
+    닫는 순간 일하던 에이전트도 main 과 함께 멈춘다 — 정리(`shutdown_all`)가 평생 정지를 세울 때까지 기다리지 않는다
+    (v10.177.22 — SIGTERM 에서 main 이 시한을 다 쓰면 그 사이가 없어, 돌던 명령이 남고 그 턴이 기록에 없었다).
 
-    def __init__(self, parent: threading.Event | None) -> None:
+    ``wait()`` 은 부모도 세션 종료도 보지 않는다 — 정지를 보는 쪽(엔진의 턴 경계·도구 실행 직전·제자리 대기)은 전부
+    ``is_set()`` 으로 본다."""
+
+    def __init__(
+        self, parent: threading.Event | None, session_ended: Callable[[], bool]
+    ) -> None:
         super().__init__()
         self._parent = parent
+        self._session_ended = session_ended
 
     def is_set(self) -> bool:
-        return super().is_set() or (self._parent is not None and self._parent.is_set())
+        return (
+            super().is_set()
+            or (self._parent is not None and self._parent.is_set())
+            or self._session_ended()
+        )
 
 
 def one_line(text: str, cap: int) -> str:

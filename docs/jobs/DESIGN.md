@@ -58,7 +58,7 @@ timeout=)` 이 `/bin/sh` 만 죽였고, 그 아래 `apt-get` 이 dpkg 잠금을 
 는 95초 뒤 끝까지 돌았고 그동안 에이전트는 busy, 정지 회신도 그때서야 갔다 — 기다림이 `communicate(timeout=)` 하나라 정지를
 보지 않았다. 이제 `tool_shell` 은 `STOP_POLL_S`(0.2 s)씩 `communicate` 로 기다리고(select — 바쁜 대기 아님) 사이마다
 `RunContext.stopped`(브리지가 부를 때의 `state.stop_event.is_set()` 을 읽는 콜러블 — main 은 런마다 새 Event, 에이전트는
-`LinkedStop` 이라 ✕·세션 종료의 평생 정지도 닿는다)를 본다. 서면 시간 초과와 같은 `_stop_group`(TERM → KILL) 뒤 결과:
+`LinkedStop` 이라 ✕ 의 평생 정지와 세션 종료 — main 상자의 닫힘, v10.177.22 — 도 닿는다)를 본다. 서면 시간 초과와 같은 `_stop_group`(TERM → KILL) 뒤 결과:
 "This run was stopped, so the command was ended after 12s, together with everything it started." + 같은 출력 꼬리(없으면
 " It printed nothing before that."). 주체가 없다 — 도구는 누가 멈췄는지 모른다(사람의 ■·Ctrl+C, 모델의 `agent` `kill`,
 세션 종료). background 교정 줄도 없다(시간 문제가 아니다). 결과는 관찰로 기록·표시되고 런은 다음 경계에서 `[interrupt]` 로

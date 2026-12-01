@@ -1639,7 +1639,7 @@ def s14_restart_resume(root: Path, *, query: bool) -> dict:
     되살린 worker 가 끊긴 런을 다시 집고 되살린 메일이 한가한 펌프를 깨우기를 기다렸다]`"""
     facts: dict = {}
     box: dict = {}
-    # ── 첫 세션: 상주 둘을 띄우고 펌프를 닫는다(웹 서버가 내려간 것과 같다) ──
+    # ── 첫 세션: 상주 둘을 띄우고 펌프가 끝난다 ──
     p1 = Provider(
         {
             "MAIN": [
@@ -1662,11 +1662,13 @@ def s14_restart_resume(root: Path, *, query: bool) -> dict:
             ],
         }
     )
-    s = box["s"] = Session(root, p1, path="web")
+    # `[v10.177.22 에서 바뀜]` 첫 세션은 run 경로 — 조용해지면 펌프가 끝나고 main 상자는 열린 채다. 닫힌 세션에서는 에이전트의
+    # 런이 곧 멈추므로(런의 정지가 main 상자의 닫힘을 본다) 종전처럼 펌프를 닫고(`stop_pump`) 차릴 수 없다. 차리는 동안
+    # main 앞 메일 알림 한 줄(`mail_hints` "busy=True")이 그 차이다
+    s = box["s"] = Session(root, p1, path="run")
     s.say("MAIN go", nickname="dj")
     t = s.pump_in_thread()
     until(lambda: runs_ended(s) >= 1)
-    s.stop_pump()
     t.join(10)
     worker, asker = s.agent_keys()
     box["worker"] = worker
@@ -2777,8 +2779,8 @@ def s27_restart_after_wait(root: Path) -> dict:
     s.say("MAIN go", nickname="dj")
     t = s.pump_in_thread()
     until(lambda: runs_ended(s) >= 1)
-    s.stop_pump()
-    t.join(10)
+    # `[v10.177.22 에서 바뀜]` 펌프는 정리까지 둔다 — 닫힌 세션에서는 에이전트의 런이 곧 멈추므로(런의 정지가 main 상자의
+    # 닫힘을 본다) 종전처럼 닫고(`stop_pump`) 차릴 수 없다. main 앞에 오는 것이 없어 기대값은 같다
     aa, bb = _agent_key(s, "aa"), _agent_key(s, "bb")
     box["bb"] = bb
     until(lambda: s.agent_state(aa) == "idle" and s.agent_state(bb) == "idle")
@@ -2802,6 +2804,7 @@ def s27_restart_after_wait(root: Path) -> dict:
         harness=s.owners.auditor,
         jobs=s.stores.jobs,
     )
+    t.join(10)
     first = s.collect()
 
     box2: dict = {}
