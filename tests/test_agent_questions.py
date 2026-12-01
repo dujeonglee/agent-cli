@@ -1086,7 +1086,7 @@ class TestTrafficRowsAreRealSendsOnly:
         ]
         return reg, b, outs
 
-    def test_unpaid_request_yields_one_labelled_fallback_row(self, mkreg, renderer):
+    def test_unpaid_request_yields_one_labelled_no_reply_row(self, mkreg, renderer):
         _, _, outs = self._run_one(mkreg, renderer, author="agent:agt-x")
         assert len(outs) == 1
         assert outs[0]["to"] == "agent:agt-x"

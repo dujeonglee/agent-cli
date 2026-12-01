@@ -1,6 +1,6 @@
-"""⚠ 폴백 줄은 빚 하나당 한 줄 (v10.165.0).
+"""⚠ 답 없음 회신 줄은 빚 하나당 한 줄 (v10.165.0).
 
-회신 없이 끝난 런의 폴백은 빚마다 간다. 창의 ⚠ 줄도 빚마다 하나, 그 빚의 상대를 꼬리에 단다 — 종전엔 런을 연 첫 항목의
+회신 없이 끝난 런의 답 없음 회신은 빚마다 간다. 창의 ⚠ 줄도 빚마다 하나, 그 빚의 상대를 꼬리에 단다 — 종전엔 런을 연 첫 항목의
 상대로 한 줄뿐이었다. 런 도중 흡수된 요청의 줄도 같은 블록에 선다(머리 줄이 그 id 를 블록에 매어 둔다). 진짜 레지스트리·
 진짜 웹 렌더러·헤드리스 크롬.
 """
@@ -15,7 +15,7 @@ from tests.browser.test_channel_jump import _chip, _wait
 from tests.test_agents_live import _FakeLoopResult
 
 
-def test_a_run_that_ends_owing_two_replies_shows_two_fallback_rows(
+def test_a_run_that_ends_owing_two_replies_shows_two_no_reply_rows(
     stack, page, monkeypatch, tmp_path
 ):
     monkeypatch.setattr(render_mod, "_renderer", stack.renderer)

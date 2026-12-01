@@ -493,9 +493,9 @@ class TestRunBlock:
         assert items.nth(0).locator(".who").inner_text().strip() == "dj (human)"
         assert items.nth(1).locator(".who").inner_text().strip() == "ann (human)"
 
-    def test_plain_out_row_draws_nothing_and_fallback_draws_a_row(self, stack, page):
-        """`→ 보냄` 은 없다 — 도구 줄이 그 발신이다. 도구 호출 없는 하네스
-        폴백만 ⚠ 줄로 블록 몸통에 남는다."""
+    def test_plain_out_row_draws_nothing_and_no_reply_draws_a_row(self, stack, page):
+        """`→ 보냄` 은 없다 — 도구 줄이 그 발신이다. 도구 호출 없는 하네스의
+        답 없음 회신만 ⚠ 줄로 블록 몸통에 남는다."""
         self._open(stack, page)
         self._begin(stack, item="u-1")
         blk = page.locator(f'.card-run[data-task-id="{AGT}#u-1"]')
