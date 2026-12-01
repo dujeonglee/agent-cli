@@ -144,6 +144,17 @@ def test_each_mail_kind_records_its_outcome(mail, recorded):
     assert build_reply_record(mail)["success"] is recorded
 
 
+def test_a_job_the_user_stopped_records_its_outcome():
+    """사람이 🧵 ■ 로 멈춘 작업의 통지 — 레코드는 실패, 멈춤의 표지는 없다."""
+    mail = {
+        "kind": "job",
+        "success": False,
+        "output": "🧵 job #1 stopped by user alice",
+    }
+    rec = build_reply_record(mail)
+    assert (rec["success"], "stopped" in rec) == (False, False)
+
+
 def _console():
     buf = io.StringIO()
     return MinimalRenderer(Console(file=buf, width=200)), buf

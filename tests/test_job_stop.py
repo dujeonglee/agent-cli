@@ -114,6 +114,7 @@ class TestKillBy:
         assert d.addrs == ["main"]  # 정확히 하나
         _addr, kw = d.calls[0]
         assert kw["mail"]["kind"] == "job" and kw["mail"]["success"] is False
+        assert "stopped" not in kw["mail"]
         assert kw["author"] == "main" and "expects_reply" not in kw
         text = kw["text"]
         head = text.splitlines()[0]
@@ -161,6 +162,7 @@ class TestKillBy:
         assert head.startswith("🧵 job #1 stopped by a user after ")
         assert "[job #1 stopped by a user after " in (tmp_path / job.log).read_text()
         assert reg.deliver.calls[0][1]["mail"]["success"] is False
+        assert "stopped" not in reg.deliver.calls[0][1]["mail"]
 
     def test_a_process_that_exits_on_its_own_after_term_is_not_called_stopped(
         self, reg
@@ -210,6 +212,7 @@ class TestRace:
         assert head.endswith(" · it had already exited, rc=0 — `bash build.sh`")
         assert head.count("rc=") == 1
         assert reg.deliver.calls[0][1]["mail"]["success"] is False
+        assert "stopped" not in reg.deliver.calls[0][1]["mail"]
 
     def test_threads_racing_a_real_exit_send_exactly_one_notice(self, reg):
         """진짜 프로세스·진짜 폴링 스레드와 사람의 kill 을 겹친다 — 몇 번을 해도 하나."""
