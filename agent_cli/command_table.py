@@ -127,7 +127,7 @@ def looks_like_slash_command(message: str) -> bool:
 
 
 def command_kind(message: str) -> str | None:
-    """사람의 말이 공용 명령인가 — 그 갈래(``"agent"``·``"stop"``·``"skill"``) 또는 None. 읽기만 한다(실행·출력
+    """사람의 말이 공용 명령인가 — 그 갈래(``"agent"``·``"stop"``·``"question"``·``"confirm"``·``"skill"``) 또는 None. 읽기만 한다(실행·출력
     없음). `try_dispatch_agent_or_skill` 이 갈래를 고르는 규칙 그대로다 — 들어오는 문의 판정(`run_input_is_command`·
     `web_input_is_command`)이 실행 전에 이것을 묻는다."""
     if message.startswith("@"):

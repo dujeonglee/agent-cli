@@ -308,7 +308,7 @@ class PostOffice:
     def ask(
         self, qid: str, asker: str, target: str, text: str, *, meta: Any = None
     ) -> Row:
-        """사람에게 묻는다 — q 줄을 연다. 질문은 저장된다(시안 §7). ``meta`` 는 부르는
+        """사람에게 묻는다 — q 줄을 연다. 장부는 메모리 안이다 — 질문은 저장되지 않는다(v10.159.0). ``meta`` 는 부르는
         쪽의 것(물은 때·런)이다 — 해석하지 않고 `open_questions` 의 줄에 그대로 돌려준다."""
         with self.cv:
             row = self._book.open_question(qid, asker, target, text, meta=meta)
