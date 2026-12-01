@@ -297,10 +297,6 @@ class TurnDispatcher:
         """레코드보다 **먼저** 그리는 카드(행동·최종답)의 history 서수 (v10.6.0)."""
         return getattr(self.ctx, "next_ordinal", None)
 
-    def _last_hidx(self) -> int | None:
-        """레코드 **뒤에** 그리는 카드(관찰·에코 최종답)의 history 서수."""
-        return getattr(self.ctx, "last_ordinal", None)
-
     def _record_emission(self, llm_text: str) -> None:
         """옵트인 원문 기록 (Phase 5 — docs/dialects/PHASE5.md §7).
 
