@@ -195,10 +195,9 @@ def _py_hangul_hits() -> list[str]:
 
 def test_python_strings_have_no_korean_outside_the_allowed():
     hits = _py_hangul_hits()
-    assert hits == [
-        "tools/shell.py:165 (confirm_dangerous)",
-        "tools/shell.py:165 (confirm_dangerous)",
-    ]
+    assert not hits, (
+        "Korean in Python strings that may reach the screen — " + "; ".join(hits[:5])
+    )
 
 
 def test_python_allowed_entries_still_hold_korean():

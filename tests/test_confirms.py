@@ -432,7 +432,7 @@ class TestToolsAsk:
         assert c.asker == "main"
         # 웹 배지 — 세션 정책이 바뀐 순간의 기록(모델은 읽지 않는다)
         assert badges == [
-            "🔓 사용자가 `rm` 포함 명령을 승인 — 이 세션 내내 재확인 없음"
+            "🔓 User approved commands containing `rm` — allowed for the rest of this session"
         ]
 
     def test_an_agents_confirm_is_labelled_by_its_owner(self, reg, surface):

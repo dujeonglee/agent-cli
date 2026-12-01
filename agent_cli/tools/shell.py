@@ -162,7 +162,7 @@ def confirm_dangerous(
         # 확인 없이 돌았지" 를 알 수 없다. once 는 안 남긴다 — 바로 위
         # `⚡` 카드가 맥락을 준다. 거절은 이미 `ToolResult.error` 로 남는다.
         get_renderer().note_next(
-            f"🔓 사용자가 `{keyword}` 포함 명령을 승인 — 이 세션 내내 재확인 없음"
+            f"🔓 User approved commands containing `{keyword}` — allowed for the rest of this session"
         )
     return None
 

@@ -3365,11 +3365,11 @@ class TestNoteNext:
         conn = WebConnection(id="c1")
         r.hub.register(conn)
 
-        r.note_next("🔓 사용자가 `rm` 포함 명령을 승인")
+        r.note_next("🔓 User approved commands containing `rm`")
         r.observation("removed 1204 files", turn=1, tool_name="shell", success=True)
         _, data = _qget(conn)
         assert data["content"] == "removed 1204 files"
-        assert "승인" not in data["content"]
+        assert "approved" not in data["content"]
 
     def test_pending_note_is_thread_local(self):
         """병렬 스코프(에이전트 워커·delegate)끼리 주석이 새지 않는다."""

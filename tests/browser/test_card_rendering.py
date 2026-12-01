@@ -741,12 +741,12 @@ class TestDisplayOnlyNote:
         stack.emit_ready()
         _open_timeline(page, stack)
 
-        stack.renderer.note_next("🔓 사용자가 `rm` 포함 명령을 승인")
+        stack.renderer.note_next("🔓 User approved commands containing `rm`")
         stack.renderer.observation(
             "removed 1204 files", turn=1, tool_name="shell", success=True
         )
         assert _wait(lambda: page.locator(".card-note").count() == 1)
-        assert "승인" in page.locator(".card-note").first.inner_text()
+        assert "approved" in page.locator(".card-note").first.inner_text()
 
         # 다음 카드에는 안 붙는다 — 승인이 한 번만 기록됐음이 화면으로 확인된다.
         stack.renderer.observation(
@@ -767,7 +767,8 @@ class TestDisplayOnlyNote:
         _open_timeline(page, stack)
 
         stack.renderer.note_next(
-            "🔓 사용자가 워크스페이스 밖 경로를 승인 — 이 세션 내내 허용: " + LONG_PATH
+            "🔓 User approved paths outside the workspace — allowed for the rest of this session: "
+            + LONG_PATH
         )
         stack.renderer.observation("ok", turn=1, tool_name="shell", success=True)
         assert _wait(lambda: page.locator(".card-note").count() == 1)
