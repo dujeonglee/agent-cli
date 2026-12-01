@@ -864,7 +864,7 @@ def s01_request_to_run_agent_explicit_reply(root: Path, path: str) -> dict:
     return s.collect()
 
 
-def s02_fallback_reply(root: Path) -> dict:
+def s02_no_reply(root: Path) -> dict:
     """§4 요청 r-: 도구 없이 닫힘 — 런 끝 폴백(라벨 붙은 런 요약). `reply` 없이 `complete` 하면 빚 독촉이
     되돌리고, 예산이 다하면 요약이 요청자에게 간다.
 
@@ -3433,11 +3433,11 @@ def s33_words_right_after_a_mail_run_opens(root: Path) -> dict:
 SCENARIOS = {
     "s01_run": lambda root: s01_request_to_run_agent_explicit_reply(root, "run"),
     "s01_web": lambda root: s01_request_to_run_agent_explicit_reply(root, "web"),
-    "s02_fallback": s02_fallback_reply,
+    "s02_no_reply": s02_no_reply,
     "s03_agent_to_main_reply": lambda root: s03_agent_request_to_main(
         root, main_replies=True
     ),
-    "s03_agent_to_main_fallback": lambda root: s03_agent_request_to_main(
+    "s03_agent_to_main_no_reply": lambda root: s03_agent_request_to_main(
         root, main_replies=False
     ),
     "s04_notices": s04_notices_both_ways,

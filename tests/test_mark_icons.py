@@ -78,7 +78,7 @@ class TestMailLinesDrawTheirRecord:
     @pytest.mark.parametrize(
         "scenario",
         [
-            driver.s02_fallback_reply,  # 런 끝 폴백(성공)
+            driver.s02_no_reply,  # 런 끝 답 없음 회신(런은 성공)
             driver.s13_wait_refusals_and_wakes,  # job
             driver.s23_checkin_main_in_place,  # checkin
             driver.s26_auditor_range,  # harness(감사)
