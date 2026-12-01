@@ -106,3 +106,22 @@ class TestSkillLoopFinish:
     def test_success_output_passes_through(self):
         res = _skill_loop().finish(ToolResult(True, output="done"), 0.0, "")
         assert res.success is True and res.output == "done"
+
+
+class TestSlashSkillStopped:
+    """`/skill` 명령의 스킬 런이 정지로 끝났다(K11)."""
+
+    def test_the_command_reports_the_stop(self, monkeypatch):
+        from agent_cli.main import _dispatch_skill
+        from agent_cli.skills.models import Skill
+
+        skill = Skill(name="look", description="", prompt_template="Look: $ARGUMENTS")
+        monkeypatch.setattr("agent_cli.skills.load_skills", lambda: {"look": skill})
+        monkeypatch.setattr(
+            "agent_cli.skills.executor.SkillLoop.run",
+            lambda self: ToolResult(False, error="Interrupted by user", stopped=True),
+        )
+        assert _dispatch_skill("/look now", None, mcp_manager=None) == (
+            "Interrupted by user",
+            False,
+        )

@@ -145,6 +145,46 @@ def test_ctrl_c_with_nothing_to_stop_closes_then_is_130(isolated):
     assert "⚡ Interrupted." in r.output
 
 
+def _press_ctrl_c_once_when(ready):
+    """실제 run 이 건 Ctrl+C 처리기를 ``ready()`` 가 참일 때 한 번 부른다(신호는 보내지 않는다)."""
+    seen: dict = {}
+    real_install = M._install_ctrl_c
+
+    def install(surface, agent_registry, close):
+        seen["surface"] = surface
+        prev = real_install(surface, agent_registry, close)
+        seen["handler"] = signal.getsignal(signal.SIGINT)
+        return prev
+
+    def press():
+        until(lambda: "handler" in seen and ready(seen["surface"]), "ready to press")
+        seen["handler"](signal.SIGINT, None)
+
+    presser = threading.Thread(target=press, daemon=True)
+    presser.start()
+    return install, presser
+
+
+def test_ctrl_c_once_stops_the_query_run(isolated):
+    """사람이 Ctrl+C 한 번으로 질의 런을 멈췄다(전경 `shell` 도중) — 결과 파일 없음, 화면 끝은 `■ main stopped …`."""
+    pidfile = isolated / "fg.pid"
+    p = _Provider(
+        json.dumps({"action": "shell", "command": f"echo $$ > {pidfile}; sleep 30"}),
+        _complete("after"),
+    )
+    install, presser = _press_ctrl_c_once_when(
+        lambda surface: surface.bound_stop() is not None and pidfile.exists()
+    )
+    try:
+        with patch("agent_cli.main._install_ctrl_c", install):
+            r = _run(p, "hi", "--result-file", "out.txt")
+    finally:
+        presser.join(timeout=5)
+    assert r.exit_code == 1, r.output
+    assert not (isolated / "out.txt").exists()
+    assert p.calls == 1  # 멈춘 뒤 모델을 다시 부르지 않았다
+
+
 def test_unknown_command_is_1_and_listing_is_0(isolated):
     p = _Provider(_complete("unused"))
     assert _run(p, "/no-such-skill-xyz").exit_code == 1

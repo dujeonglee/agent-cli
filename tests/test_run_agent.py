@@ -292,6 +292,77 @@ class TestAtAgent:
         assert tm.profile_name == "general" and tm.context_mode == "fork"
         assert _wait(lambda: tm.state == "dead")
 
+    @staticmethod
+    def _stopped_by_the_user(reg, monkeypatch, how):
+        """`@general` 의 에이전트가 일하는 동안 사람이 그 에이전트를 멈춘다(■ 런 정지 또는 ✕ 제거)."""
+        working = threading.Event()
+
+        def engine(kind, start, ctx):
+            working.set()
+            while not start.stop_event.is_set():
+                time.sleep(0.005)
+            return ToolResult(False, error="Interrupted by user", stopped=True)
+
+        _engine(monkeypatch, engine)
+
+        def stopper():
+            working.wait(5)
+            (tm,) = reg._agents.values()
+            getattr(reg, how)(tm.key)
+
+        threading.Thread(target=stopper, daemon=True).start()
+
+    @pytest.mark.parametrize("how", ["stop_run", "kill"])
+    def test_an_agent_the_user_stops_mid_command(self, tmp_path, reg, monkeypatch, how):
+        from agent_cli.context.manager import ContextManager
+        from agent_cli.main import _dispatch_agent
+
+        self._stopped_by_the_user(reg, monkeypatch, how)
+        ctx = ContextManager(tmp_path / "sess", max_context_tokens=10_000)
+        answer, ok = _dispatch_agent(
+            "@general look around",
+            make_binding(provider=object(), capabilities=CAPS),
+            ctx=ctx,
+            agent_registry=reg,
+            mcp_manager=None,
+            stop_event=threading.Event(),
+        )
+        assert (answer, ok) == ("agent general ended without a reply", False)
+        # 정지 회신은 명령의 답이 되지 못하고 main 의 메일로 샌다
+        assert _wait(lambda: reg.arrived_for("main", waking_only=False, words=False))
+
+    def test_main_stopped_while_the_command_waits(self, tmp_path, reg, monkeypatch):
+        """main ■(Ctrl+C 한 번) — 명령의 기다림을 멈춘다(K10). 에이전트는 계속한다."""
+        from agent_cli.context.manager import ContextManager
+        from agent_cli.main import AT_AGENT_STOPPED, _dispatch_agent
+
+        working = threading.Event()
+        gate = threading.Event()
+
+        def engine(kind, start, ctx):
+            working.set()
+            gate.wait(5)
+            return ToolResult(True, output="x")
+
+        _engine(monkeypatch, engine)
+        stop = threading.Event()
+        threading.Thread(
+            target=lambda: (working.wait(5), stop.set()), daemon=True
+        ).start()
+        try:
+            answer, ok = _dispatch_agent(
+                "@general look around",
+                make_binding(provider=object(), capabilities=CAPS),
+                ctx=ContextManager(tmp_path / "sess", max_context_tokens=10_000),
+                agent_registry=reg,
+                mcp_manager=None,
+                stop_event=stop,
+            )
+        finally:
+            gate.set()
+        (tm,) = reg._agents.values()
+        assert (answer, ok) == (AT_AGENT_STOPPED.format(key=tm.key, rid="r-1"), False)
+
     def test_at_agent_without_a_registry_says_so(self, tmp_path):
         from agent_cli.main import _dispatch_agent
         from agent_cli.subagent.agent_modes import NO_REGISTRY
