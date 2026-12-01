@@ -1927,25 +1927,23 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         """main 메일함에서 ``rid`` 요청에 대한 회신 한 통을 **꺼낸다** — 올 때까지 막는다.
 
         루프 밖의 `@agent` 명령(`main._dispatch_agent`)이 쓴다: 그 회신은 명령의 답이라
-        main 의 다음 턴 관찰로 또 배달되면 안 된다. 정지되거나 요청을 받은 쪽이 회신 없이
-        사라지면 None."""
+        main 의 다음 턴 관찰로 또 배달되면 안 된다. 요청의 줄이 열려 있는 동안 기다린다 — 받는 쪽이
+        멈췄거나 죽었어도 그 빚은 회신(정지·사망 회신)으로 닫히고 그 회신이 명령의 답이다(v10.177.20; 종전엔
+        받는 쪽이 멈추는 순간 기다림을 접어 정지 회신이 main 의 메일로 샜다). main 이 멈추거나 줄이 회신 없이
+        닫히면 None."""
         while True:
             with self._cv:
                 env = self._post.take_reply("main", rid)
-                if env is not None:
-                    mail = dict(env.payload)
-                else:
-                    mail = None
+                if env is None:
+                    row = self._post.row(rid)
+                    if row is None or row.state == "closed":
+                        return None  # 회신 없이 닫혔다 — 올 회신이 없다
                     self._cv.wait(timeout=poll_s)
-            if mail is not None:
+            if env is not None:
                 self._pending_changed()
-                return mail
+                return dict(env.payload)
             if stop_event is not None and stop_event.is_set():
                 return None
-            if not any(r["id"] == rid for r in self.awaited_replies("main")):
-                with self._cv:  # 사라지기 직전에 회신이 왔을 수 있다
-                    if not any(e.re == rid for e in self._post.queued("main")):
-                        return None
 
     # 기다림 표시 — 창구의 것, `Mailbox` 가 엔진 대신 부른다. 에이전트의 표시는 로스터의 ``waiting`` 칸 — 바뀌면 알린다
     def mark_waiting(self, addr: str) -> None:

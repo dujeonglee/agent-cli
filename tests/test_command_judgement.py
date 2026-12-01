@@ -15,6 +15,7 @@ import pytest
 import agent_cli.main as M
 from agent_cli.command_table import run_input_is_command, web_input_is_command
 from agent_cli.main import _command_dispatch, _ConsoleSurface
+from agent_cli.tools.result import ToolResult
 from agent_cli.web.surface import WebSurface
 
 #: 글 → (웹, CLI). 빈 글(이미지만 보낸 메시지)은 명령이 아니다 — v10.147.1 전에는 `/stop` 판정이 없는 첫 토큰을 꺼내 예외를 냈다.
@@ -98,8 +99,8 @@ def _cli():
 
 def _answer(surface, text):
     with (
-        patch.object(M, "_dispatch_agent", return_value=("ok", True)),
-        patch.object(M, "_dispatch_skill", return_value=("ok", True)),
+        patch.object(M, "_dispatch_agent", return_value=ToolResult(True, output="ok")),
+        patch.object(M, "_dispatch_skill", return_value=ToolResult(True, output="ok")),
         patch.object(M, "_dispatch_stop"),
         patch("agent_cli.web.slash._handle_sh", return_value=True),
     ):

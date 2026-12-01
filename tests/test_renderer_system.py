@@ -237,7 +237,7 @@ class TestDispatchAgent:
     def test_dispatch_agent_not_found(self, agent_registry_slot):
         from unittest.mock import MagicMock
 
-        from agent_cli.main import _AGENT_NOT_FOUND, _dispatch_agent
+        from agent_cli.main import _dispatch_agent
         from agent_cli.providers.capabilities import ModelCapabilities
 
         caps = ModelCapabilities(
@@ -249,7 +249,7 @@ class TestDispatchAgent:
 
         from tests.binding_support import make_binding
 
-        result, _ok = _dispatch_agent(
+        result = _dispatch_agent(
             "@nonexistent_agent_xyz do something",
             make_binding(
                 provider=provider,
@@ -260,14 +260,14 @@ class TestDispatchAgent:
             agent_registry=agent_registry_slot,
             mcp_manager=None,
         )
-        assert result is _AGENT_NOT_FOUND
+        assert result is None  # 없는 프로파일
 
     def test_dispatch_agent_no_task(self):
         from unittest.mock import MagicMock
 
-        from agent_cli.main import _AGENT_NOT_FOUND, _dispatch_agent
+        from agent_cli.main import _dispatch_agent
 
-        result, _ok = _dispatch_agent(
+        result = _dispatch_agent(
             "@",
             MagicMock(),
             None,
@@ -277,7 +277,7 @@ class TestDispatchAgent:
             "",
             mcp_manager=None,
         )
-        assert result is _AGENT_NOT_FOUND
+        assert result is None  # 없는 프로파일
 
 
 # ── C8: Renderer ABC 코어 축소 — 9개 구현으로 완전한 렌더러 (v4.50.0) ──

@@ -195,7 +195,7 @@ class TestAgentDispatchIntegration:
     ):
         """@agent dispatch with a simple task."""
         from agent_cli.context.manager import ContextManager
-        from agent_cli.main import _AGENT_NOT_FOUND, _dispatch_agent
+        from agent_cli.main import _dispatch_agent
 
         ctx = ContextManager(
             session_dir=tmp_path,
@@ -214,15 +214,14 @@ class TestAgentDispatchIntegration:
             ctx=ctx,
             mcp_manager=None,
         )
-        assert result is not _AGENT_NOT_FOUND
         assert result is not None
-        assert len(result) > 20
+        assert len(result.output or result.error) > 20
 
     def test_dispatch_nonexistent_agent(
         self, integration_model, omlx_provider, model_capabilities
     ):
-        """Dispatching to a non-existent agent returns AGENT_NOT_FOUND."""
-        from agent_cli.main import _AGENT_NOT_FOUND, _dispatch_agent
+        """Dispatching to a non-existent agent returns None."""
+        from agent_cli.main import _dispatch_agent
 
         result = _dispatch_agent(
             "@nonexistent_agent_xyz42 do something",
@@ -234,4 +233,4 @@ class TestAgentDispatchIntegration:
             "",
             mcp_manager=None,
         )
-        assert result is _AGENT_NOT_FOUND
+        assert result is None

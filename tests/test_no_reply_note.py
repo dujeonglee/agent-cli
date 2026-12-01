@@ -138,7 +138,7 @@ def test_at_profile_command_whose_agent_does_not_reply(tmp_path, monkeypatch):
     monkeypatch.setattr(reg, "spawn", spawn)
     monkeypatch.setattr("agent_cli.main._parse_at_profile", lambda name: (name, "run"))
     try:
-        answer, ok = _dispatch_agent(
+        r = _dispatch_agent(
             "@helper find the bug",
             make_binding(
                 provider=MagicMock(), capabilities=ModelCapabilities(32768, 4096, False)
@@ -149,7 +149,9 @@ def test_at_profile_command_whose_agent_does_not_reply(tmp_path, monkeypatch):
         )
     finally:
         reg.shutdown_all()
-    assert ok is False and "the run's own result" not in answer
+    answer = r.error
+    assert (r.success, r.stopped) == (False, False)
+    assert "the run's own result" not in answer
     assert answer.startswith("agt-") and answer.endswith(NEXT)
     assert (
         ' finished its task without a `reply` to your request [r-1] ("find the bug")'

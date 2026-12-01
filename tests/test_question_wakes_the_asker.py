@@ -456,7 +456,7 @@ def test_a_skill_asks_waits_and_the_answer_wakes_it(where):
     assert f'{OPEN_QUESTIONS_HEAD}\n- "{g["qid"]}" · "{Q}"' in tail
     assert g["read"].startswith("[ask]\n── answer [n-")
     assert f"re [{g['qid']}] ──\nYour question: {Q}\nAnswer: {ANSWER}" in g["read"]
-    assert g["result"] == ("got it", True)
+    assert (g["result"].output, g["result"].success) == ("got it", True)
     assert g["open_after"] == [] and g["main_calls"] == 0
 
 

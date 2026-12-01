@@ -262,6 +262,11 @@ def stop_mark(cause: str, by: str) -> str:
     return _MARKS[cause].format(by=HARNESS if _gone_parent(by) else by)
 
 
+def is_stop_mark(mark: str) -> bool:
+    """회신의 표지가 정지(■ ``stopped by …``·✕ ``removed by …``)인가 — 그 회신으로 끝난 명령은 멈춤이다(v10.177.20)."""
+    return any(mark.startswith(t.split("{", 1)[0]) for t in _MARKS.values())
+
+
 def unstarted_reply(agent: str, rid: str, request: str, *, by: str, cause: str) -> str:
     """시작 전에 멈춘(``cause``) 요청에 대한 회신의 본문."""
     parent, quote = _gone_parent(by), one_line(request, QUOTE_CHARS)

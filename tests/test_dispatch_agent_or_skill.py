@@ -26,13 +26,12 @@ from unittest.mock import MagicMock
 import pytest
 
 from agent_cli.main import (
-    _AGENT_NOT_FOUND,
-    _SKILL_NOT_FOUND,
     DispatchOutput,
     _ConsoleDispatchOutput,
     try_dispatch_agent_or_skill,
 )
 from agent_cli.providers.credentials import Credentials
+from agent_cli.tools.result import ToolResult
 from tests.binding_support import make_binding
 
 # ── Recording adapter ───────────────────────────────────
@@ -55,13 +54,13 @@ class _RecordingOutput(DispatchOutput):
     def agent_not_found(self, name):
         self.calls.append(("agent_not_found", name))
 
-    def agent_result(self, result, *, ok=True):
+    def agent_result(self, result, *, ok=True, stopped=False):
         self.calls.append(("agent_result", result))
 
     def skill_not_found(self, name):
         self.calls.append(("skill_not_found", name))
 
-    def skill_result(self, name, result, *, ok=True):
+    def skill_result(self, name, result, *, ok=True, stopped=False):
         self.calls.append(("skill_result", name, result, ok))
 
 
@@ -125,7 +124,7 @@ class TestDispatcherBranches:
         def fake_dispatch_agent(query, *args, **kwargs):
             captured["query"] = query
             captured["args_count"] = len(args)
-            return "agent answer", True
+            return ToolResult(True, output="agent answer")
 
         monkeypatch.setattr("agent_cli.main._dispatch_agent", fake_dispatch_agent)
 
@@ -140,12 +139,12 @@ class TestDispatcherBranches:
         assert out.calls == [("agent_result", "agent answer")]
 
     def test_at_unknown_agent_emits_not_found(self, base_state, monkeypatch):
-        """``_dispatch_agent`` returning ``_AGENT_NOT_FOUND`` MUST
+        """``_dispatch_agent`` returning ``None`` (no such profile) MUST
         surface as ``agent_not_found`` and the message MUST NOT fall
         through to the LLM (returns True)."""
         monkeypatch.setattr(
             "agent_cli.main._dispatch_agent",
-            lambda *_a, **_kw: (_AGENT_NOT_FOUND, False),
+            lambda *_a, **_kw: None,
         )
         out = _RecordingOutput()
         handled = try_dispatch_agent_or_skill(
@@ -157,7 +156,7 @@ class TestDispatcherBranches:
     def test_slash_skills_lists_skills(self, base_state, monkeypatch):
         """``/skills`` is the listing twin of ``@agents`` — must hit
         ``list_skills`` before ``_dispatch_skill`` (which would return
-        ``_SKILL_NOT_FOUND`` for the synthetic ``skills`` name)."""
+        None (not found) for the synthetic ``skills`` name)."""
         from agent_cli.skills.models import Skill
 
         fake = {
@@ -182,7 +181,7 @@ class TestDispatcherBranches:
 
         def fake_dispatch_skill(query, *args, **kwargs):
             captured["query"] = query
-            return "skill output", True
+            return ToolResult(True, output="skill output")
 
         monkeypatch.setattr("agent_cli.main._dispatch_skill", fake_dispatch_skill)
 
@@ -201,7 +200,7 @@ class TestDispatcherBranches:
         이 오류문만 돌려줘 어댑터가 성공 답처럼 찍고 결과 파일에 썼다."""
         monkeypatch.setattr(
             "agent_cli.main._dispatch_skill",
-            lambda *_a, **_kw: ("max turns reached", False),
+            lambda *_a, **_kw: ToolResult(False, error="max turns reached"),
         )
         out = _RecordingOutput()
         assert try_dispatch_agent_or_skill("/plan x", out, **base_state) is True
@@ -214,7 +213,7 @@ class TestDispatcherBranches:
         shouldn't ever become a chat turn."""
         monkeypatch.setattr(
             "agent_cli.main._dispatch_skill",
-            lambda *_a, **_kw: (_SKILL_NOT_FOUND, False),
+            lambda *_a, **_kw: None,
         )
         out = _RecordingOutput()
         handled = try_dispatch_agent_or_skill("/clera", out, **base_state)
@@ -263,7 +262,10 @@ class TestSessionPersistence:
             "agent_cli.session.store.save_meta",
             lambda s: save_calls.append(s.session_id),
         )
-        monkeypatch.setattr("agent_cli.main._dispatch_agent", lambda *a, **k: "ok")
+        monkeypatch.setattr(
+            "agent_cli.main._dispatch_agent",
+            lambda *a, **k: ToolResult(True, output="ok"),
+        )
         try_dispatch_agent_or_skill(
             "@explorer find X", _RecordingOutput(), **base_state
         )
@@ -281,7 +283,7 @@ class TestSessionPersistence:
         )
         monkeypatch.setattr(
             "agent_cli.main._dispatch_agent",
-            lambda *a, **k: (_AGENT_NOT_FOUND, False),
+            lambda *a, **k: None,
         )
         try_dispatch_agent_or_skill("@ghost task", _RecordingOutput(), **base_state)
         assert save_calls == []
@@ -417,7 +419,7 @@ class TestConsoleDispatchOutput:
         """실패한 스킬 (v10.124.0): 오류문은 보이되, 표면에는 답 없음·실패로 알린다."""
         seen = []
         out = _ConsoleDispatchOutput(
-            report=lambda answer, ok: seen.append((answer, ok))
+            report=lambda answer, ok, stopped=False: seen.append((answer, ok))
         )
         text = self._capture(lambda: out.skill_result("plan", "[x] boom", ok=False))
         assert "[x] boom" in text  # markup=False — 대괄호가 살아남는다
@@ -428,7 +430,7 @@ class TestConsoleDispatchOutput:
         답은 회신 본문 그대로다(v10.141.0 — 결과 = 회신)."""
         seen = []
         out = _ConsoleDispatchOutput(
-            report=lambda answer, ok: seen.append((answer, ok))
+            report=lambda answer, ok, stopped=False: seen.append((answer, ok))
         )
         self._capture(lambda: out.list_agents([]))
         self._capture(lambda: out.list_skills({}))
@@ -564,7 +566,8 @@ class TestWebDispatchOutput:
         """``(answer, ok)`` 로 바뀐 실패 스킬도 웹에는 종전과 같다 (v10.124.0) —
         처리됨(True), 추가 카드 없음(실패는 스킬 그룹의 group_end 가 이미 보인다)."""
         monkeypatch.setattr(
-            "agent_cli.main._dispatch_skill", lambda *_a, **_kw: ("boom", False)
+            "agent_cli.main._dispatch_skill",
+            lambda *_a, **_kw: ToolResult(False, error="boom"),
         )
         out, conn = self._make()
         assert try_dispatch_agent_or_skill("/plan x", out, **base_state) is True
@@ -617,7 +620,7 @@ class TestStopEventThreading:
 
         def fake_agent(query, *args, **kwargs):
             captured["stop_event"] = kwargs.get("stop_event")
-            return "ok"
+            return ToolResult(True, output="ok")
 
         monkeypatch.setattr("agent_cli.main._dispatch_agent", fake_agent)
         ev = threading.Event()
@@ -633,7 +636,7 @@ class TestStopEventThreading:
 
         def fake_skill(query, *args, **kwargs):
             captured["stop_event"] = kwargs.get("stop_event")
-            return "ok", True
+            return ToolResult(True, output="ok")
 
         monkeypatch.setattr("agent_cli.main._dispatch_skill", fake_skill)
         ev = threading.Event()
