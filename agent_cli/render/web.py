@@ -772,7 +772,9 @@ class WebRenderer(Renderer):
         }
         if ts is not None:
             data["ts"] = ts
-        if fallback:
+        if (
+            fallback
+        ):  # 답 없음 회신 — 저장 키 이름을 그대로 SSE 칸으로(runs.js 가 읽는다)
             data["fallback"] = True
         if absorbed_into is not None:
             data["absorbed_into"] = absorbed_into
