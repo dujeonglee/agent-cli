@@ -1214,6 +1214,7 @@ class TestStopsWithTheRun:
             result.error
             == "This run was stopped, so the request was given up after 0s."
         )
+        assert getattr(result, "stopped", False) is False
 
     def test_the_observation_says_stopped_not_timeout(self, held_server):
         t, box = _fetch_in_thread({"url": held_server.url}, lambda: True)
@@ -1230,6 +1231,7 @@ class TestStopsWithTheRun:
         t.join(_PATIENCE_S)
         assert not box["result"].success
         assert box["result"].error.startswith("This run was stopped")
+        assert getattr(box["result"], "stopped", False) is False
         assert not (tmp_path / "out.bin").exists()
 
     def test_without_a_stop_it_waits_for_the_answer(self, held_server):

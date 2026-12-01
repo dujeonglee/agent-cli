@@ -54,6 +54,7 @@ def test_a_command_that_ignores_term_is_recorded_and_leaves_no_orphan(
         assert "This run was stopped, so the command was ended after" in str(
             results[0]["content"]
         )
+        assert (results[0]["success"], "stopped" in results[0]) == (False, False)
         with pytest.raises(ProcessLookupError):
             os.killpg(pgid, 0)  # 고아가 없다
     finally:

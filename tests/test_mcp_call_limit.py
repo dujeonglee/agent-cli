@@ -234,6 +234,7 @@ def test_stop_sentence_and_the_runs_stop_reaches_the_manager():
     stop = threading.Event()
     r = _tool(manager).run({}, ctx=RunContext(stopped=stop.is_set))
     assert r.error == "This run was stopped, so the MCP call was given up after 7s."
+    assert (r.success, getattr(r, "stopped", False)) == (False, False)
     assert manager.call_tool.call_args.kwargs["stopped"] == stop.is_set
 
 

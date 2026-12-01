@@ -380,6 +380,7 @@ class TestShellDangerousCommandConfirmation:
         assert result.error == (
             "This run was stopped while this call was waiting for approval [c-1] — it did not run."
         )
+        assert getattr(result, "stopped", False) is False
         assert (tmp_path / "keep").exists()
 
     def test_safe_command_never_prompts(self, monkeypatch):
