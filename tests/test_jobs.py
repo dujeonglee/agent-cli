@@ -519,7 +519,12 @@ class TestResultFileContinuation:
         surface, out = self._surface(tmp_path, reg)
         reg.start("sleep 60", owner="main")
         surface.run_ended(
-            SimpleNamespace(success=False, output="x", human_requests=(self.QUERY_ID,))
+            SimpleNamespace(
+                success=False,
+                stopped=False,
+                output="x",
+                human_requests=(self.QUERY_ID,),
+            )
         )
         assert not out.exists()
 

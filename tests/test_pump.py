@@ -460,7 +460,7 @@ class TestConsoleExitCode:
     def _res(ok, out="", *, waiting=False):
         from types import SimpleNamespace
 
-        return SimpleNamespace(success=ok, output=out, waiting=waiting)
+        return SimpleNamespace(success=ok, output=out, waiting=waiting, stopped=False)
 
     def test_no_verdict_is_no_answer(self, tmp_path):
         s, _ = self._surface(tmp_path)
@@ -473,6 +473,18 @@ class TestConsoleExitCode:
         s, _ = self._surface(tmp_path)
         s.run_ended(_held(self._res(True, "ans"), QUERY_ID))
         assert s.exit_code == 0
+
+    def test_a_query_run_the_user_stopped_is_130_without_a_file(self, tmp_path):
+        """사람의 정지로 끝난 질의 런(``stopped``) — 130, 결과 파일 없음. 실패한 런은 1 그대로."""
+        s, out = self._surface(tmp_path)
+        s.run_ended(
+            _held(
+                ToolResult(False, error="Interrupted by user", stopped=True), QUERY_ID
+            )
+        )
+        assert s.exit_code == 130 and not out.exists()
+        s.run_ended(_held(ToolResult(False, error="Max turns (3) reached"), QUERY_ID))
+        assert s.exit_code == 1
 
     def test_empty_successful_answer_is_0_without_a_file(self, tmp_path):
         """README 의 "실패/무답" 구별이 이제 실제로 된다 — 빈 답 성공은 0, 파일 없음."""

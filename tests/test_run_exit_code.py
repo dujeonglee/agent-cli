@@ -180,7 +180,8 @@ def test_ctrl_c_once_stops_the_query_run(isolated):
             r = _run(p, "hi", "--result-file", "out.txt")
     finally:
         presser.join(timeout=5)
-    assert r.exit_code == 1, r.output
+    # 멈춘 것은 실패가 아니다 (v10.177.20) — 종전 1, 이제 도움말의 "130 interrupted"
+    assert r.exit_code == 130, r.output
     assert not (isolated / "out.txt").exists()
     assert p.calls == 1  # 멈춘 뒤 모델을 다시 부르지 않았다
 

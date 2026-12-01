@@ -501,7 +501,7 @@ class _ConsoleSurface:
     ``exit_code`` (v10.124.0) — ``run`` 의 종료 코드. 결과 파일을 쓰는 바로 그
     분기에서 정한다(두 판정이 갈라지지 않게): argv 질의의 답 사슬(질의 런 +
     ``_continuing`` 인 동안의 깨우기 런, 또는 질의가 라우팅 명령이면 그 결과)의
-    **마지막** 판정이 성공이면 0, 실패면 1. 사슬 밖의 런(예약 발화·사슬이 닫힌
+    **마지막** 판정이 성공이면 0, 실패면 1, 사람이 멈췄으면 130(v10.177.20 — 멈춘 것은 실패가 아니다). 사슬 밖의 런(예약 발화·사슬이 닫힌
     뒤의 깨우기·런 도중 주입된 명령)은 바꾸지 않는다. 사슬이 아무 판정도 못
     냈으면 1(답이 없다)."""
 
@@ -591,7 +591,7 @@ class _ConsoleSurface:
         wake_run = not result.human_requests
         if not (holds_query or wake_run and self._continuing):
             return
-        self.exit_code = 0 if result.success else 1
+        self.exit_code = 0 if result.success else 130 if result.stopped else 1
         if not result.success:
             return  # 파일은 안 쓰고, 사슬 상태도 그대로
         _write_result_file(self._result_file, result.output)
