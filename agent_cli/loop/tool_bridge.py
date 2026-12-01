@@ -345,6 +345,7 @@ class ToolBridge:
                 tool_name,
                 input_dict,
                 hooks_config=self.cfg.kind.hooks_config,
+                stopped=self.run_stopped,
             )
             if not pre_result.allowed:
                 return (
@@ -489,6 +490,7 @@ class ToolBridge:
                 input_dict,
                 hooks_config=self.cfg.kind.hooks_config,
                 tool_result=_obs,
+                stopped=self.run_stopped,
             )
 
     # ── result → observation seam (per-tool render + oversized cap) ──

@@ -348,16 +348,20 @@ def tool_shell(
             start_new_session=True,
         )
         try:
-            ended, raw_out, raw_err = _wait_or_stop(
+            why, ran, raw_out, raw_err = wait_or_stop(
                 proc, timeout, stopped or (lambda: False)
             )
         except BaseException:
             # 기다리는 도중 끊겼다(CLI 의 창 밖 Ctrl+C 가 던지는 KeyboardInterrupt, 시한을 넘긴 SIGTERM 의 안전망
             # Terminated) — 자기 세션의 명령이 고아로 남지 않게 그룹을 끝내고 그대로 던진다 (v10.146.2).
-            _stop_group(proc)
+            stop_group(proc)
             raise
-        if ended is not None:
-            return ended
+        if why == TIMED_OUT:
+            return ToolResult(False, error=_timeout_message(timeout, raw_out, raw_err))
+        if why == STOPPED:
+            return ToolResult(
+                False, error=_run_stopped_message(ran, raw_out, raw_err), stopped=True
+            )
         out = raw_out.decode("utf-8", errors="replace").strip()
         err = raw_err.decode("utf-8", errors="replace").strip()
         parts = []
@@ -375,42 +379,56 @@ def tool_shell(
         return ToolResult(False, error=f"shell failed: {e}")
 
 
-def _wait_or_stop(
-    proc: subprocess.Popen, timeout: int, stopped: Callable[[], bool]
-) -> tuple[ToolResult | None, bytes, bytes]:
-    """명령이 끝나기를 기다린다 → ``(끝낸 결과, stdout, stderr)``. 스스로 끝나면 결과는 None.
-    시간 상한에 닿거나 런의 정지가 서면 프로세스 그룹을 끝내고(`_stop_group`) 그 결과(실패 — 정지면
-    ``stopped``)와 그때까지의 출력을 돌려준다. ``communicate`` 의 시간 초과는 출력을 버리지 않는다(다시 불러 잇는다)."""
+#: `wait_or_stop` 이 명령을 끝낸 까닭 — 스스로 끝났으면 빈 글.
+TIMED_OUT = "timed out"
+STOPPED = "stopped"
+
+
+def wait_or_stop(
+    proc: subprocess.Popen,
+    timeout: float,
+    stopped: Callable[[], bool],
+    *,
+    input: bytes | None = None,
+) -> tuple[str, int, bytes, bytes]:
+    """자기 프로세스 그룹으로 띄운(`start_new_session`) 명령이 끝나기를 기다린다 → ``(끝낸 까닭, 지난 초, stdout,
+    stderr)``. 스스로 끝나면 까닭은 빈 글. 시간 상한에 닿거나(`TIMED_OUT`) 런의 정지가 서면(`STOPPED`) 그룹을 끝내고
+    (`stop_group`) 그때까지의 출력을 돌려준다 — 전경 `shell` 과 셸 훅(`hooks.shell`)이 같은 장치다. ``input`` 은 표준입력에
+    한 번 쓴다(첫 `communicate`). ``communicate`` 의 시간 초과는 출력을 버리지 않는다(다시 불러 잇는다)."""
     started = time.monotonic()
     deadline = started + timeout
+    pending = input
     while True:
         left = deadline - time.monotonic()
         if left <= 0:
-            raw_out, raw_err = _stop_group(proc)
-            ended = ToolResult(False, error=_timeout_message(timeout, raw_out, raw_err))
-            return ended, raw_out, raw_err
+            raw_out, raw_err = stop_group(proc)
+            return TIMED_OUT, int(time.monotonic() - started), raw_out, raw_err
         if stopped():
-            raw_out, raw_err = _stop_group(proc)
-            ran = int(time.monotonic() - started)
-            ended = ToolResult(
-                False, error=_run_stopped_message(ran, raw_out, raw_err), stopped=True
-            )
-            return ended, raw_out, raw_err
+            raw_out, raw_err = stop_group(proc)
+            return STOPPED, int(time.monotonic() - started), raw_out, raw_err
         try:
-            raw_out, raw_err = proc.communicate(timeout=min(STOP_POLL_S, left))
-            return None, raw_out, raw_err
+            raw_out, raw_err = proc.communicate(
+                input=pending, timeout=min(STOP_POLL_S, left)
+            )
+            return "", int(time.monotonic() - started), raw_out, raw_err
         except subprocess.TimeoutExpired:
+            pending = None  # 입력은 첫 호출에 다 넘어갔다
             continue
 
 
-def _stop_group(proc: subprocess.Popen) -> tuple[bytes, bytes]:
+def stop_group(proc: subprocess.Popen) -> tuple[bytes, bytes]:
     """명령의 프로세스 그룹을 끝내고 그때까지의 출력을 돌려준다 — TERM, 잠시
-    뒤 남았으면 KILL (``jobs.JobRegistry.kill`` 과 같은 순서)."""
+    뒤 남았으면 KILL (``jobs.JobRegistry.kill`` 과 같은 순서). 프로세스 그룹이 없는 플랫폼(Windows — ``os.killpg``
+    없음)은 그 프로세스 하나만 끝낸다(`Popen.kill`)."""
     from agent_cli.jobs import KILL_GRACE_S
 
-    for sig in (signal.SIGTERM, signal.SIGKILL):
+    killpg = getattr(os, "killpg", None)
+    for sig in (signal.SIGTERM, signal.SIGKILL) if killpg else (None,):
         try:
-            os.killpg(proc.pid, sig)
+            if killpg:
+                killpg(proc.pid, sig)
+            else:
+                proc.kill()
         except (ProcessLookupError, PermissionError):
             pass
         try:
