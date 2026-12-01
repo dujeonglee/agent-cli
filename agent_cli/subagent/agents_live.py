@@ -1716,7 +1716,9 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
             **({} if opens_run else {"opens_run": False}),
             settles=settles,
             **({"lines": lines} if lines else {}),  # 보낸 쪽 out 은 `_pay_debt` 만
-            success=success,
+            **(
+                {} if success else {"success": False}
+            ),  # 하니스가 대신 닫은 회신(사망·ended)만
         )
 
     def message_to_main(
