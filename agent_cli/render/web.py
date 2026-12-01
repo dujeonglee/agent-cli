@@ -188,7 +188,7 @@ class WebRenderer(Renderer):
         # emit a single ``assistant_turn`` event per LLM emission.
         # P0-5: **스레드 키 딕셔너리** — 병렬 delegate 워커 N개가 같은 렌더러를
         # 공유하므로 단일 슬롯이면 서로의 thought 를 덮어써 다른 워커의 카드에
-        # 오귀속됐다(CLI 는 스레드 캡처라 무사했던 비대칭). emit 하는 스레드가
+        # 오귀속됐다(CLI 는 스레드 출력을 숨겨 무사했던 비대칭). emit 하는 스레드가
         # 자기 tid 슬롯만 읽고 지운다; delegate 종료 시 pop 으로 누수 방지.
         self._pending_thoughts: dict[int, str] = {}
         # Optional workspace path piggybacks on the ``ready`` event so

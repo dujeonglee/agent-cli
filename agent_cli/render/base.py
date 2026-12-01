@@ -35,7 +35,7 @@ class Renderer(ABC):
 
     Built-in support for:
     - Nested rendering via push_depth/pop_depth for skills/delegates
-    - Thread-local output capture for parallel delegate buffering
+    - Per-thread output hiding for parallel delegates and agent threads
     """
 
     #: `agent_message` 가 막히지 않는가 — 디스크 I/O·콜백·외부 출력 없이 끝나는가(v10.146.5). 규칙 한 문장: **막히지 않는
@@ -45,8 +45,8 @@ class Renderer(ABC):
 
     def __init__(self) -> None:
         self._depth: int = 0
-        self._captures: set[int] = set()  # 출력을 숨기는 스레드 (캡처 중)
-        self._capture_lock = threading.Lock()
+        self._hidden_threads: set[int] = set()  # 출력을 숨기는 스레드
+        self._hidden_lock = threading.Lock()
         # Per-thread prompt provenance, so an interactive confirm/ask can
         # show WHO is asking and WHY. The loop calls thought()/action() on
         # the same thread right before a tool triggers confirm/ask, and
@@ -96,27 +96,27 @@ class Renderer(ABC):
 
     def in_nested_render(self) -> bool:
         """이 호출이 세션 최상위가 아닌 루프(스킬·delegate·one-shot 워커 등)
-        에서 왔는가. 기본 규칙은 깊이 > 0 또는 이 스레드가 캡처 중 — 병렬
-        delegate 는 캡처로 돈다. 렌더러마다 중첩을 다르게 추적하면 오버라이드한다
+        에서 왔는가. 기본 규칙은 깊이 > 0 또는 이 스레드의 출력을 숨기는 중 — 병렬
+        delegate 는 출력을 숨긴 채 돈다. 렌더러마다 중첩을 다르게 추적하면 오버라이드한다
         (web 은 스레드 스코프 기준)."""
-        return self._depth > 0 or self.is_capturing
+        return self._depth > 0 or self.thread_output_hidden
 
-    # ── Capture (이 스레드의 출력 숨김) ─────────────────
+    # ── 이 스레드의 출력 숨김 ─────────────────
 
-    def start_capture(self) -> None:
+    def hide_thread_output(self) -> None:
         """이 스레드의 출력을 숨긴다 — 에이전트·하니스 작업의 전문은 그 세션 디렉터리에 남는다."""
-        with self._capture_lock:
-            self._captures.add(threading.get_ident())
+        with self._hidden_lock:
+            self._hidden_threads.add(threading.get_ident())
 
-    def stop_capture(self) -> None:
+    def show_thread_output(self) -> None:
         """이 스레드의 출력 숨김을 끝낸다."""
-        with self._capture_lock:
-            self._captures.discard(threading.get_ident())
+        with self._hidden_lock:
+            self._hidden_threads.discard(threading.get_ident())
 
     @property
-    def is_capturing(self) -> bool:
-        """True if the current thread's output is hidden (capture mode)."""
-        return threading.get_ident() in self._captures
+    def thread_output_hidden(self) -> bool:
+        """True if the current thread's output is hidden."""
+        return threading.get_ident() in self._hidden_threads
 
     def set_thread_status(self, status: str) -> None:
         """The live status line of the current thread — the web renderer shows it on the scope's card; others ignore it."""

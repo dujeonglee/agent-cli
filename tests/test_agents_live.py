@@ -96,7 +96,7 @@ class RecordingRenderer:
 
     def __getattr__(self, name):
         # run 모드(일회성 엔진)가 부르는 그 외 렌더 표면(group_start,
-        # begin_delegate_task, start_capture...)은 조용한 no-op — 없으면
+        # begin_delegate_task, hide_thread_output...)은 조용한 no-op — 없으면
         # AttributeError 가 도구 안전망에 잡혀 가짜 도구 에러가 된다.
         return lambda *a, **k: None
 

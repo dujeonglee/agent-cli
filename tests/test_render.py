@@ -375,14 +375,14 @@ class TestGroupRendering:
         assert out.count("└─") == 2
 
     def test_scope_hidden_during_capture(self):
-        """A skill scope inside capture mode prints nothing — the thread's output is hidden."""
+        """A skill scope on a thread whose output is hidden prints nothing."""
 
         def run(r):
-            r.start_capture()
+            r.hide_thread_output()
             r.begin_scope(task_id="x", kind="skill", label="skill:x")
             r.thought("captured", 1)
             r.end_scope(task_id="x", kind="skill", success=True, duration_s=2.0)
-            r.stop_capture()
+            r.show_thread_output()
 
         assert "skill:x" not in _capture_direct(run)
 
@@ -587,15 +587,15 @@ class TestStreamMarqueeResize:
         assert "\x1b[1A" not in out
 
     def test_capture_mode_skips_paint_and_state(self):
-        """In capture mode (parallel delegates), stream_chunk returns
+        """While the thread's output is hidden (parallel delegates), stream_chunk returns
         early. The resize state must not be touched, so a later
         non-capture chunk doesn't compare against ghost state."""
         renderer, _buf, _console = self._renderer_with_width(80)
-        renderer.start_capture()
+        renderer.hide_thread_output()
         try:
             renderer.stream_chunk("captured")
         finally:
-            renderer.stop_capture()
+            renderer.show_thread_output()
         assert renderer._last_term_w == 0
         assert renderer._last_painted_w == 0
 
@@ -1183,16 +1183,16 @@ class TestStreamResetCli:
         assert "🧠" in buf.getvalue()
 
     def test_capture_mode_is_a_noop_on_screen(self):
-        """병렬 delegate 캡처 중엔 화면 페인트가 없다 — 버퍼만 비운다."""
+        """병렬 delegate 가 출력을 숨기는 중엔 화면 페인트가 없다 — 버퍼만 비운다."""
         r, buf = self._tty()
-        r.start_capture()
+        r.hide_thread_output()
         try:
             r.stream_chunk("x" * 20)
             buf.truncate(0)
             buf.seek(0)
             r.stream_reset()
         finally:
-            r.stop_capture()
+            r.show_thread_output()
         assert buf.getvalue() == ""
         assert r._stream_buf == ""
 

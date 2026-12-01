@@ -356,8 +356,8 @@ class MinimalRenderer(Renderer):
         return "│ " * self._depth
 
     def _p(self, text: str, **kwargs) -> None:
-        """Print with depth prefix — nothing while this thread's output is hidden (capture mode)."""
-        if self.is_capturing:
+        """Print with depth prefix — nothing while this thread's output is hidden."""
+        if self.thread_output_hidden:
             return
         self.con.print(f"{self._prefix}{text}", **kwargs)
 
@@ -369,7 +369,7 @@ class MinimalRenderer(Renderer):
         skill_name: str = "",
         skill_args: str = "",
     ) -> None:
-        # Skip header for nested calls (depth>0) or parallel delegates (capture mode).
+        # Skip header for nested calls (depth>0) or threads whose output is hidden.
         # Each AgentLoop calls render_header in _setup(), but only the main loop
         # should show the banner.
         if self.in_nested_render():
@@ -417,7 +417,7 @@ class MinimalRenderer(Renderer):
     def action(self, tool_name: str, tool_input: str, turn: int) -> None:
         self.note_action(tool_name, tool_input)
         self._note_agent_step(tool_name, tool_input)
-        if tool_name == "message" and not self.is_capturing:
+        if tool_name == "message" and not self.thread_output_hidden:
             # ``✉ message → agt-3 (notice) Scope change: …`` (v10.141.0, 설계 §6)
             line = _message_line(tool_input)
             if line:
@@ -521,7 +521,7 @@ class MinimalRenderer(Renderer):
 
     def agent_mail_hint(self, *, key: str, kind: str, text: str) -> None:
         """main 앞 메일 도착 한 줄 — ``↩ reply r-21 ← agt-3 …``·``⏳ Queued …``. 알림은 보낸
-        에이전트의 스레드에서 오고 그 스레드의 출력은 캡처해 버리므로(에이전트 줄), 캡처를 거치지
+        에이전트의 스레드에서 오고 그 스레드의 출력은 숨기므로(에이전트 줄), 숨김을 거치지
         않고 바로 찍는다 — 거치면 회신 줄이 통째로 사라진다."""
         self.con.print(f"  {text}", markup=False, highlight=False, soft_wrap=True)
 
@@ -529,7 +529,7 @@ class MinimalRenderer(Renderer):
         self, *, key: str, how: str, notified: list[tuple[str, str]], kept: int
     ) -> None:
         """``■ agt-3 │ stopped by user — reply sent to main (r-21), agt-6 (r-31); 1 queued request kept``
-        (v10.142.0, 설계 §6). 정지는 에이전트 스레드에서도 오므로 캡처를 거치지 않는다(`agent_mail_hint`)."""
+        (v10.142.0, 설계 §6). 정지는 에이전트 스레드에서도 오므로 숨김을 거치지 않는다(`agent_mail_hint`)."""
         self.con.print(
             f"  ■ {key} │ {stop_summary(how, notified, kept)}",
             markup=False,
@@ -585,7 +585,7 @@ class MinimalRenderer(Renderer):
         self._stream_chunks = 0
         self._think_buf = ""
         self._tool_buf = ""
-        if self.is_capturing or not self.con.file:
+        if self.thread_output_hidden or not self.con.file:
             return
         self._erase_reflowed_marquee()
         self.con.file.write(f"\r{' ' * self.con.width}\r")
@@ -608,7 +608,7 @@ class MinimalRenderer(Renderer):
         비-TTY(harbor·파이프·instance.log)에선 ``\\r`` 갱신이 무의미하고
         줄이 남는 편이 사후 진단에 유리하므로 **기본 구현(줄 출력)** 그대로
         — 사람이 보는 표면에서만 제자리로 바꾼다."""
-        if self.is_capturing or not self.con.is_terminal or not self.con.file:
+        if self.thread_output_hidden or not self.con.is_terminal or not self.con.file:
             super().stream_stall(
                 kind=kind,
                 elapsed_s=elapsed_s,
@@ -688,8 +688,8 @@ class MinimalRenderer(Renderer):
         )
 
     def spinner_start(self, message: str = "") -> None:
-        if self.is_capturing:
-            return  # No spinner in capture mode
+        if self.thread_output_hidden:
+            return  # No spinner while this thread's output is hidden
         if self._live is not None:
             return  # Already spinning
         try:
@@ -736,7 +736,7 @@ class MinimalRenderer(Renderer):
     ) -> None:
         """Enter a nested scope. Same abstraction surface as web; CLI display
         adapts to ``kind`` — a skill draws a ``┌─ 🪄`` bracket at the current
-        depth (caller then push_depth); a harness job captures its thread and
+        depth (caller then push_depth); a harness job hides its thread's output and
         prints one line at the end. Agents (run·resident) do not come here —
         they print agent lines (`begin_agent_work`).
 
@@ -753,7 +753,7 @@ class MinimalRenderer(Renderer):
             # 하니스 작업(감사, v10.53.0): main 과 따로 도는 스레드라 흘리면 main
             # 의 출력처럼 섞인다 — 상주 에이전트처럼 모아 버리고 끝에 한 줄.
             self._scope_labels[task_id] = f"{agent} · {label}" if agent else label
-            self.start_capture()
+            self.hide_thread_output()
             self.set_thread_agent(agent or label)
 
     def end_scope(
@@ -773,7 +773,7 @@ class MinimalRenderer(Renderer):
             dur = f" ({duration_s:.1f}s)" if duration_s > 0 else ""
             self._p(f"└─ {status} {label}{dur}", highlight=False)
         elif kind == "harness":
-            self.stop_capture()  # 전문은 <session>/harness/<job>/<label>/ 에
+            self.show_thread_output()  # 전문은 <session>/harness/<job>/<label>/ 에
             self.set_thread_agent("")
             status = "✓" if success else "✗"
             dur = f" ({duration_s:.1f}s)" if duration_s > 0 else ""
@@ -805,8 +805,8 @@ class MinimalRenderer(Renderer):
         f.write("\r\x1b[K")
 
     def stream_chunk(self, text: str) -> None:
-        if self.is_capturing:
-            # Skip streaming in capture mode (parallel delegates).
+        if self.thread_output_hidden:
+            # Skip streaming while this thread's output is hidden (parallel delegates).
             # The talking-face progress indicator is for live TTY only.
             return
         self._stream_buf += text
@@ -815,7 +815,7 @@ class MinimalRenderer(Renderer):
     def thinking_chunk(self, text: str) -> None:
         # P5 (v8.56.0): 사고 델타 — 같은 마르퀴 줄의 🧠 카운터로만 표시.
         # content 없이 사고만 이어지는 러너웨이가 무음이 되지 않게 한다.
-        if self.is_capturing:
+        if self.thread_output_hidden:
             return
         self._think_buf += text
         self._paint_marquee()
@@ -823,7 +823,7 @@ class MinimalRenderer(Renderer):
     def tool_call_chunk(self, text: str) -> None:
         # v10.70.0: 호출 조각(native_fc) — 같은 줄의 🔧 카운터. 긴 호출을 쓰는
         # 동안 ~0 tokens 로 멈춘 듯 보이던 것을 메운다.
-        if self.is_capturing:
+        if self.thread_output_hidden:
             return
         self._tool_buf += text
         self._paint_marquee()
@@ -874,7 +874,7 @@ class MinimalRenderer(Renderer):
         self._stream_chunks = 0
         self._think_buf = ""
         self._tool_buf = ""
-        if self.is_capturing:
+        if self.thread_output_hidden:
             return
         if self.con.file:
             # Resize may have left reflowed remnants — clean those up
@@ -948,7 +948,7 @@ class MinimalRenderer(Renderer):
 
     # ── 에이전트 줄 (docs/agent-engine/DESIGN.md §6) ─────────────
     # 에이전트(run·상주)는 자기 스레드에서 main 과 동시에 돈다. 그 스레드의 평소 출력은
-    # 캡처해 버리고(전문은 그 에이전트의 세션 디렉터리에), 런의 시작·끝과 끝난 도구 호출마다
+    # 숨기고(전문은 그 에이전트의 세션 디렉터리에), 런의 시작·끝과 끝난 도구 호출마다
     # 한 줄씩 **오는 순서대로** 섞어 찍는다 — 모았다가 통째로 찍지 않는다:
     #   ``  agt-3a1b2c4d │ shell  rg -n parse_tokens src/  ✓``
 
@@ -962,7 +962,7 @@ class MinimalRenderer(Renderer):
         req_ts: float | str | None = None,
         caller_task: str | None = None,
     ) -> None:
-        self.start_capture()
+        self.hide_thread_output()
         self.set_thread_agent(profile or key)
         with self._agent_lock:
             self._agent_lines[threading.get_ident()] = {"key": key, "step": None}
@@ -979,7 +979,7 @@ class MinimalRenderer(Renderer):
         error: str = "",
         stopped: bool = False,
     ) -> None:
-        self.stop_capture()  # 캡처 폐기 — 전문은 에이전트 세션 디렉토리에
+        self.show_thread_output()  # 숨김을 끝낸다 — 전문은 에이전트 세션 디렉토리에
         self.set_thread_agent("")
         with self._agent_lock:
             self._agent_lines.pop(threading.get_ident(), None)
@@ -1000,7 +1000,7 @@ class MinimalRenderer(Renderer):
     def _print_agent_step(
         self, tool_name: str | None, success: bool, stopped: bool
     ) -> None:
-        """에이전트 스레드의 도구 결과 → ``key │ 도구  요약  ✓`` 한 줄(캡처를 거치지 않는다)."""
+        """에이전트 스레드의 도구 결과 → ``key │ 도구  요약  ✓`` 한 줄(숨김을 거치지 않는다)."""
         with self._agent_lock:
             line = self._agent_lines.get(threading.get_ident())
             if line is None:
