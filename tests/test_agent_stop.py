@@ -801,3 +801,44 @@ def test_free_slots_counts_the_living(reg):
     assert reg.free_slots() == 2
     reg.max_agents = 0
     assert reg.free_slots() is None
+
+
+class TestHarnessClosedRepliesOutcome:
+    """하니스가 답 대신 요청을 닫으며 보내는 회신(사망 ``died``·``ended``)의 성공 표시 — 보내는 메일과 그것이 관찰
+    레코드가 될 때(main: `build_reply_record`, 에이전트: `absorb_pending`)."""
+
+    @staticmethod
+    def _main_payload(reg, rid):
+        (env,) = [e for e in reg._post.queued("main") if e.re == rid]
+        return dict(env.payload)
+
+    @staticmethod
+    def _peer_record(reg, p6, rid):
+        recs = [i["record"] for i in reg.absorb_pending(p6)]
+        (rec,) = [r for r in recs if f"re [{rid}]" in r["content"]]
+        return rec
+
+    def _outcomes(self, reg, p6, rid_peer, rid_main):
+        mail = self._main_payload(reg, rid_main)
+        return (
+            mail.get("success"),
+            build_reply_record(mail)["success"],
+            self._peer_record(reg, p6, rid_peer)["success"],
+        )
+
+    @pytest.mark.parametrize(("run", "tag"), [(True, "GATE7"), (False, "DIE7")])
+    def test_queued_requests_closed_by_ended_or_died(self, reg, stage, run, tag):
+        tm = spawn(reg, run=run)
+        p6 = TestGoneAgentQueue()._queue_behind(reg, stage, tm, tag)
+        stage.absorb[tag].set()
+        assert until(lambda: gone(tm))
+        assert self._outcomes(reg, p6, "r-41", "r-42") == (True, True, True)
+
+    def test_picked_requests_closed_by_died(self, reg, stage):
+        p6 = peer(reg)
+        tm = spawn(reg)
+        busy_with(reg, stage, tm, "DIE8", "r-60", author=f"agent:{p6.key}")
+        assert not reg.request(tm.key, "from main", author="main", item_id="r-61")
+        stage.absorb["DIE8"].set()
+        assert until(lambda: gone(tm))
+        assert self._outcomes(reg, p6, "r-60", "r-61") == (True, True, True)
