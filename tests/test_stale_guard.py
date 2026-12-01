@@ -796,3 +796,67 @@ def test_turn_pairs_carry_the_success_of_each_result():
         },
     ]
     assert stale_turn_pairs(single) == [("edit_file", "x", False)]
+
+
+class TestHarnessNoticeOutcome:
+    """하니스 통지의 ``success``·``stopped`` 는 제자리 고리 판정을 바꾸지 않는다 (v10.177.19, 108) — 에이전트에 간
+    작업 통지가 이제 보낸 값을 싣는다(종전엔 늘 성공). 통지는 턴 경계의 흡수로 들어오고, 판정은 그 턴의 디스패치
+    뒤(`turn_start`)부터 본다."""
+
+    @pytest.mark.parametrize(
+        "mail",
+        [
+            {"kind": "job", "success": True, "output": "🧵 job #1 finished rc=0"},
+            {"kind": "job", "success": False, "output": "🧵 job #1 failed rc=1"},
+            {
+                "kind": "job",
+                "success": False,
+                "stopped": True,
+                "output": "🧵 job #1 stopped by user alice",
+            },
+        ],
+        ids=["finished", "failed", "stopped"],
+    )
+    def test_fires_on_the_same_turns_whatever_the_notice_says(
+        self, caps, tmp_path, mail, monkeypatch
+    ):
+        import agent_cli.loop.core as core_mod
+        from agent_cli.wake import harness_record
+
+        drawn: list = []
+        real = core_mod.render_step
+
+        def spy(kind, content, turn, *a, **kw):
+            if kind == "observation" and kw.get("tool_name") == "job":
+                drawn.append((kw.get("success"), kw.get("stopped")))
+            return real(kind, content, turn, *a, **kw)
+
+        monkeypatch.setattr(core_mod, "render_step", spy)
+
+        sent = {"n": 0}
+
+        def inbox():
+            sent["n"] += 1
+            return [{"record": harness_record(mail)}] if sent["n"] == 2 else []
+
+        ctx = ContextManager(session_dir=tmp_path / "s")
+        provider = MagicMock()
+        provider.call.side_effect = [_shell(i) for i in range(1, 8)] + [_complete()]
+        result = run_loop(
+            ports=make_ports(inbox=inbox),
+            query="count",
+            provider=provider,
+            capabilities=caps,
+            model="m",
+            ctx=ctx,
+            max_turns=20,
+        )
+        assert result.success
+        notices = [m for m in ctx.get_raw_messages() if m.get("tool") == "job"]
+        assert [(n["success"], n.get("stopped", False)) for n in notices] == [
+            (mail["success"], mail.get("stopped", False))
+        ]
+        fires = [(x["turn"], x["detail"]["fires"]) for x in _failures(ctx)]
+        assert fires == [(4, 1), (7, 2)]
+        # 화면(웹 ✓/✗/■·터미널 줄)은 레코드와 같은 값
+        assert drawn == [(mail["success"], mail.get("stopped", False))]

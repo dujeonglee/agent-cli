@@ -2034,7 +2034,8 @@ class TestMidRunAbsorption:
     def test_a_harness_notice_to_an_agent_records_what_was_sent(
         self, mkreg, renderer, mail
     ):
-        """에이전트에 간 작업 통지의 관찰 레코드 — main 에 간 것과 같은 계약(`harness_record`)."""
+        """에이전트에 간 작업 통지의 관찰 레코드 — main 에 간 것과 같은 계약(`harness_record`): 보낸 ``success``·
+        ``stopped`` 그대로 (108)."""
         reg, _a, b, gate = self._busy(mkreg)
         tm = reg.get(b)
         assert (
@@ -2044,7 +2045,11 @@ class TestMidRunAbsorption:
         (item,) = reg.absorb_pending(tm)
         rec = item["record"]
         assert rec["tool"] == "job" and rec["content"] == mail["output"]
-        assert (rec["success"], "stopped" in rec) == (True, False)
+        # 보낸 그대로 (v10.177.19) — 종전엔 셋 다 (True, 칸 없음)
+        assert (rec["success"], rec.get("stopped", False)) == (
+            mail["success"],
+            mail.get("stopped", False),
+        )
         gate.set()
         assert wait_run_done(reg, b)
 

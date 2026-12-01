@@ -1285,8 +1285,13 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         settles: str = "",
         closes_as: str = "user_answered",
         lines=(),
+        success: bool = True,
+        stopped: bool = False,
     ) -> str:
         """request 큐잉 — 에러 메시지 또는 빈 문자열.
+
+        ``success``·``stopped`` (v10.177.19): 하니스 통지(잡·모니터·체크인)의 결과 표시 — 보낸 메일의 칸 그대로.
+        항목에 실려(기본값이 아닐 때만) 흡수 때 관찰 레코드가 된다(`wake.harness_record` — main 에 간 통지와 한 계약).
 
         ``settles`` (v10.145.0): 이 배달이 닫는 줄 — 갚는 빚·답하는 질문의 id. 갚는 자리만 준다(`_post_deliver`).
         항목에 실리지 않는다. ``lines``: 이 배달의 다른 창 줄(보낸 쪽 out, `_outbound_line`) — in 과 함께 기록.
@@ -1365,6 +1370,10 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                 item["mark"] = mark
         if ledger:
             item["ledger"] = ledger
+        if not success:
+            item["success"] = False
+        if stopped:
+            item["stopped"] = True
         if not opens_run:
             # 런을 열지 않는 항목 (v10.142.0, "Stop everything" 의 정지 회신) — 봉투의 `wakes` 가 거짓이라
             # 워커를 깨우지 않고 줄에 남아 다음 런의 첫 흡수가 읽는다(`Postbox.take_next`). 재시작은 버린다(5c-0).
@@ -1607,6 +1616,9 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                     expects_reply=False,
                     kind=str(mail.get("kind") or ""),
                     ledger=str(mail.get("ledger") or ""),
+                    # 결과 표시도 (v10.177.19, 108) — 종전엔 떨어져 받은 쪽 레코드가 늘 성공이었다
+                    success=bool(mail.get("success", True)),
+                    stopped=bool(mail.get("stopped")),
                 )
             if is_private_owner(addr):
                 self._push_private(addr, mail)
