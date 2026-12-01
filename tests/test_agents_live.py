@@ -3250,8 +3250,9 @@ class TestConversationReplay:
         assert any(d == "out" and _is_no_reply(t, key, "job") for d, t in texts)
         reg2.shutdown_all()
 
-    def test_session_restore_and_finished_run_agents(self, tmp_path, renderer):
-        """일회용(run) 툼스톤 — 지금은 창을 다시 채우지 않는다(kill 된 상주와 같은 갈래)."""
+    def test_session_restore_replays_a_finished_run_agent(self, tmp_path, renderer):
+        """일회용(run) 툼스톤도 창을 다시 채운다 (v10.177.17) — 런 블록 머리의 과제 줄은 그 런이 받은 항목에서만
+        오므로. 툼스톤으로 남고(되살아나지 않는다) 재생은 화면 표면(`agent_message`)뿐이다."""
         reg1 = make_registry(tmp_path)
         key, _ = reg1.spawn(ends_after_task=True)
         reg1.request(key, "run job")
@@ -3262,9 +3263,13 @@ class TestConversationReplay:
             renderer.calls.clear()
         reg2 = make_registry(tmp_path)
         reg2.restore()
-        assert reg2.get(key).state == "dead"
+        assert reg2.get(key).state == "dead" and reg2.get(key).worker is None
         replayed = [c[1] for c in renderer.named("agent_message") if c[1]["key"] == key]
-        assert replayed == []
+        assert ("in", "run job") in {(p["direction"], p["text"]) for p in replayed}
+        # 먼저 비운다 — 두 번 채우지 않는다
+        assert [c[1]["key"] for c in renderer.named("clear_agent_conversation")].count(
+            key
+        ) == 1
         reg2.shutdown_all()
 
     def test_session_restore_does_not_replay_a_killed_resident(

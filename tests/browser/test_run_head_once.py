@@ -96,6 +96,15 @@ def _launch(stack, page, main_pump, text=f"@general {TASK}"):
     return key
 
 
+def _window(page, key):
+    """그 에이전트 창의 카드들(종류·글) — 라이브와 다시 연 세션을 견준다."""
+    return page.evaluate(
+        """(key) => Array.from(document.querySelectorAll('#messages > .card[data-ch="' + key + '"]'))
+              .map((c) => [c.className, c.innerText])""",
+        key,
+    )
+
+
 def _heads(page, key):
     return page.locator(f'.card-run[data-ch="{key}"] .run-head .run-item')
 
@@ -112,9 +121,9 @@ def test_live_and_after_reconnect(stack, page, main_pump):
     )
     heads = _heads(page, key)
     assert _wait(lambda: heads.count() >= 1)
-    # 지금: 받은 항목의 줄 + 일회용 전용 줄 — 같은 과제가 두 번, 누가는 둘 다 main
-    assert (live, heads.count()) == (2, 2)
-    assert whos == ["main", "main"]
+    # 머리의 받은 줄은 그 런이 받은 항목에서만 온다 — 과제 한 줄, 누가는 부른 쪽(main)
+    assert (live, heads.count()) == (1, 1)
+    assert whos == ["main"]
 
 
 def test_after_resume(stack, page, main_pump, monkeypatch, tmp_path):
@@ -129,6 +138,12 @@ def test_after_resume(stack, page, main_pump, monkeypatch, tmp_path):
     key = _launch(stack, page, main_pump)
     assert _wait(lambda: main_pump.reg.get(key).state == "dead")
     main_pump.reg._save_state()
+    page.wait_for_selector(
+        f'.card-run[data-ch="{key}"].run-ok, .card-run[data-ch="{key}"].run-fail',
+        state="attached",
+        timeout=8000,
+    )
+    live_window = _window(page, key)
 
     again = WebStack()
     again.renderer._scope_log_path = scopes
@@ -148,8 +163,15 @@ def test_after_resume(stack, page, main_pump, monkeypatch, tmp_path):
             timeout=8000,
         )
         heads = _heads(page, key)
-        # 지금: 끝난 일회용은 툼스톤이라 대화(`conversation.jsonl`)를 재생하지 않는다 — 한 줄은 일회용 전용 줄(과제 원문)
-        assert heads.count() == 1
+        # 끝난 일회용 툼스톤도 대화(`conversation.jsonl`)를 재생한다 — 받은 항목의 줄 하나
+        assert _wait(lambda: heads.count() == 1)
+        assert heads.locator(".who").inner_text().startswith("main")
+        assert heads.get_attribute("data-item", timeout=2000).startswith("r-")
+        # 다시 채운 창 — 답 없음 회신의 ⚠ 줄이 라이브 때처럼 그 블록에 선다. (가짜 런은 history 를 남기지 않아
+        # 몸통의 최종답 카드는 다시 연 세션에 없다 — 이 비교는 대화 줄만.)
+        fallback = "ended without a reply — the harness told the requester so"
+        assert _wait(lambda: fallback in _window(page, key)[0][1])
+        assert fallback in live_window[0][1]
         reg.shutdown_all()
     finally:
         again.stop()

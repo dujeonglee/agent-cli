@@ -31,7 +31,7 @@ import {
   setOvBack,
   syncChannelView,
 } from "./channels.js";
-import { channelOf, finishCard, scopeChannel, stampCard } from "./timeline.js";
+import { finishCard, scopeChannel, stampCard } from "./timeline.js";
 import { miniThumbs, thumbStrip } from "./thumbs.js";
 import { makeRow, peerLabel } from "./cards.js";
 import { attachMessage } from "./attach.js";
@@ -132,8 +132,6 @@ export function ensureRunBlock(d) {
   card.appendChild(body);
   var blk = { card: card, head: head, body: body, key: key, items: items, closed: false, ts: endSecs(d.ts) };
   runBlocks[d.task_id] = blk;
-  // run 에이전트는 받은편지함이 없다 — 머리는 과제 원문과 부른 쪽(부른 자리의 채널)
-  if (d.run) head.appendChild(runItem({ text: d.label, author: channelOf(d.caller_task || "") }));
   var byItem = runByItem[key] || (runByItem[key] = {});
   // 큐에서 먼저 도착한 수신 줄 → 머리 (배치는 받은 순서대로).
   var q = queuedIn[key] || {};
