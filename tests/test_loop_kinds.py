@@ -508,8 +508,11 @@ class TestResidentFinishIsOnePath:
             lambda: reg.arrived_for("main", waking_only=False, words=False)
         )
         (reply,) = absorbed_mail(reg)
-        # 원인은 회신 머리 한 줄로(`run_error_line`) — 런의 결과는 요청자에게 가지 않는다(v10.177.8)
-        assert reply["error"] == "agent internal error: RuntimeError: boom"
+        # 원인은 회신 머리 한 줄로(`run_error_line`, 보내는 쪽이 단다 — v10.177.21) — 런의 결과는 요청자에게 가지 않는다
+        assert reply["output"].splitlines()[0] == (
+            "(the run ended with an error: agent internal error: RuntimeError: boom)"
+        )
+        assert reply["success"] is False
         assert wait_until(lambda: reg.get(key).state == "idle")
         assert reg.get(key).handled == 1
         reg.shutdown_all()

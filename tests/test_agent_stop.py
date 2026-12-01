@@ -801,3 +801,68 @@ def test_free_slots_counts_the_living(reg):
     assert reg.free_slots() == 2
     reg.max_agents = 0
     assert reg.free_slots() is None
+
+
+class TestHarnessClosedRepliesOutcome:
+    """하니스가 답 대신 요청을 닫으며 보내는 회신(사망 ``died``·``ended``)의 성공 표시 — 보내는 메일과 그것이 관찰
+    레코드가 될 때(main: `build_reply_record`, 에이전트: `absorb_pending`). 정지(■·✕)의 회신은
+    `TestStopRepliesAreStopped`."""
+
+    @staticmethod
+    def _main_payload(reg, rid):
+        (env,) = [e for e in reg._post.queued("main") if e.re == rid]
+        return dict(env.payload)
+
+    @staticmethod
+    def _peer_record(reg, p6, rid):
+        recs = [i["record"] for i in reg.absorb_pending(p6)]
+        (rec,) = [r for r in recs if f"re [{rid}]" in r["content"]]
+        return rec
+
+    def _outcomes(self, reg, p6, rid_peer, rid_main):
+        mail = self._main_payload(reg, rid_main)
+        return (
+            mail.get("success"),
+            build_reply_record(mail)["success"],
+            self._peer_record(reg, p6, rid_peer)["success"],
+        )
+
+    @pytest.mark.parametrize(("run", "tag"), [(True, "GATE7"), (False, "DIE7")])
+    def test_queued_requests_closed_by_ended_or_died(self, reg, stage, run, tag):
+        tm = spawn(reg, run=run)
+        p6 = TestGoneAgentQueue()._queue_behind(reg, stage, tm, tag)
+        stage.absorb[tag].set()
+        assert until(lambda: gone(tm))
+        # 하니스가 대신 닫은 회신은 성공이 아니다 (v10.177.21) — 종전 (True, True, True)
+        assert self._outcomes(reg, p6, "r-41", "r-42") == (False, False, False)
+
+    def test_picked_requests_closed_by_died(self, reg, stage):
+        p6 = peer(reg)
+        tm = spawn(reg)
+        busy_with(reg, stage, tm, "DIE8", "r-60", author=f"agent:{p6.key}")
+        assert not reg.request(tm.key, "from main", author="main", item_id="r-61")
+        stage.absorb["DIE8"].set()
+        assert until(lambda: gone(tm))
+        assert self._outcomes(reg, p6, "r-60", "r-61") == (False, False, False)
+
+
+class TestStopRepliesAreStopped:
+    """정지(■·✕)의 회신 — 하니스가 요청을 닫은 회신이라 성공이 아니고, 멈춤이다(``stopped``, v10.177.21 — 도구 결과·
+    작업 통지와 같은 모양). 종전엔 성공(✓)이고 멈춤의 칸이 없었다."""
+
+    def test_a_stop_reply_keeps_success(self, reg, stage):
+        p6 = peer(reg)
+        tm = spawn(reg)
+        busy_with(reg, stage, tm, "HOLD9", "r-70", author=f"agent:{p6.key}")
+        assert not reg.request(tm.key, "from main", author="main", item_id="r-71")
+        assert reg.kill(tm.key) == ""
+        assert until(lambda: gone(tm))
+        mail = TestHarnessClosedRepliesOutcome._main_payload(reg, "r-71")
+        rec = build_reply_record(mail)
+        peer_rec = TestHarnessClosedRepliesOutcome._peer_record(reg, p6, "r-70")
+        # (메일 success·stopped, main 레코드 success·stopped, 에이전트 레코드 success·stopped)
+        assert (
+            (mail.get("success"), mail.get("stopped")),
+            (rec["success"], rec.get("stopped")),
+            (peer_rec["success"], peer_rec.get("stopped")),
+        ) == ((False, True), (False, True), (False, True))

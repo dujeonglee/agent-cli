@@ -93,7 +93,7 @@ class Twin:
                 replies=args["replies"],
             )
         elif op == "remove_queued":
-            o.remove_queued(args["addr"], args["replies"])
+            o.remove_queued(args["addr"])
         elif op == "owe":
             o.owe(args["rid"], args["debtor"], args["creditor"], "t")
         elif op == "take":

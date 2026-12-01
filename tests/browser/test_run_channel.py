@@ -147,7 +147,7 @@ class TestRunChannel:
 
         gate.set()
         t.join(10)
-        assert out["r"].success
+        assert not out["r"].success  # 답 없음 회신 — 성공이 아니다(v10.177.21)
         assert _wait(lambda: "done" in link.first.inner_text())
         # 끝난 run 은 줄 끝 `Done N ▾` 로 접힌다 (v10.143.0, 시안 A — 보고 있지 않은 채널)
         assert _wait(lambda: chip.count() == 0)
@@ -175,7 +175,7 @@ class TestRunChannel:
         def engine(kind, start, ctx):
             if start.query.startswith("outer"):
                 inner = _call_run(ctx, {"tasks": [{"task": "inner job"}]}, depth=1)
-                assert inner.success
+                assert not inner.success  # 답 없음 회신(v10.177.21)
                 return ToolResult(True, output="outer done")
             return _engine_steps(kind, start, ctx)
 
@@ -183,7 +183,7 @@ class TestRunChannel:
         stack.emit_ready()
         page.goto(stack.url)
         page.wait_for_selector("#ov-channels", state="attached")
-        assert _call_run(live, {"tasks": [{"task": "outer job"}]}).success
+        assert not _call_run(live, {"tasks": [{"task": "outer job"}]}).success
         reg = stack.server.agent_registry
         outer, inner = [t.key for t in reg._agents.values() if t.ends_after_task]
         assert _wait(lambda: page.locator(".card-run-link").count() == 2)
@@ -218,7 +218,7 @@ class TestRunChannelResume:
 
         before = AgentRegistry(sdir)  # 지난 세션의 레지스트리 — agents.json 을 sdir 에
         set_agent_registry(before)
-        assert _call_run(live, {"tasks": [{"task": "find every caller"}]}).success
+        assert not _call_run(live, {"tasks": [{"task": "find every caller"}]}).success
         (key,) = [t.key for t in before._agents.values() if t.ends_after_task]
 
         # 2) resume: 새 렌더러(스택)가 사이드카로 재생, 레지스트리는 회색 개체로 복원 — 실 부트처럼 렌더러를 먼저

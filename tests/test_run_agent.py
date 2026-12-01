@@ -378,6 +378,33 @@ class TestAtAgent:
             AT_AGENT_STOPPED.format(key=tm.key, rid="r-1"),
         )
 
+    def test_an_agent_whose_worker_dies_mid_command(self, tmp_path, reg, monkeypatch):
+        """`@general` 의 워커가 런 도중 죽는다(런 안의 `except Exception` 을 빠져나가는 예외) — 하니스의 사망 회신이 답 자리에 선다."""
+        from agent_cli.context.manager import ContextManager
+        from agent_cli.main import _dispatch_agent
+
+        class WorkerDies(BaseException):
+            pass
+
+        def engine(kind, start, ctx):
+            raise WorkerDies("boom")
+
+        _engine(monkeypatch, engine)
+        r = _dispatch_agent(
+            "@general look around",
+            make_binding(provider=object(), capabilities=CAPS),
+            ctx=ContextManager(tmp_path / "sess", max_context_tokens=10_000),
+            agent_registry=reg,
+            mcp_manager=None,
+            stop_event=threading.Event(),
+        )
+        (tm,) = reg._agents.values()
+        # 사망 회신은 성공이 아니다 (v10.177.21) — 종전 성공(답 = 사망 문장, run 0·결과 파일)
+        assert (r.success, r.stopped) == (False, False)
+        assert r.error.startswith(
+            f'{tm.key} died while it was working on your request [r-1] ("look around").'
+        )
+
     def test_at_agent_without_a_registry_says_so(self, tmp_path):
         from agent_cli.main import _dispatch_agent
         from agent_cli.subagent.agent_modes import NO_REGISTRY

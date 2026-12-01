@@ -234,7 +234,9 @@ class TestRunSingleWithAgent:
             ),
         )
 
-        assert result.success
+        assert (
+            not result.success
+        )  # 답 없음 회신 — 하니스가 닫은 요청은 성공이 아니다(v10.177.21)
         assert captured_kwargs["kind"].agent_role == "You are a test engineer."
 
     def test_compaction_disabled_propagates_to_run_loop(self, monkeypatch):
@@ -375,7 +377,9 @@ class TestRunSingleWithAgent:
             ),
         )
 
-        assert result.success
+        assert (
+            not result.success
+        )  # 답 없음 회신 — 하니스가 닫은 요청은 성공이 아니다(v10.177.21)
         assert captured_kwargs["kind"].tools == ["read_file"]
 
     def test_task_tools_outside_the_profile_are_rejected(self, tmp_path, monkeypatch):
@@ -465,7 +469,9 @@ class TestRunSingleWithAgent:
             ),
         )
 
-        assert result.success
+        assert (
+            not result.success
+        )  # 답 없음 회신 — 하니스가 닫은 요청은 성공이 아니다(v10.177.21)
         assert captured_kwargs["kind"].binding.model == "special-model"
 
     def test_without_agent_unchanged(self, tmp_path, monkeypatch):
@@ -500,7 +506,9 @@ class TestRunSingleWithAgent:
             ),
         )
 
-        assert result.success
+        assert (
+            not result.success
+        )  # 답 없음 회신 — 하니스가 닫은 요청은 성공이 아니다(v10.177.21)
         assert captured_kwargs["kind"].agent_role == ""
 
 

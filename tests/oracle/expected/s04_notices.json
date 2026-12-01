@@ -612,7 +612,7 @@
     "content": "── reply [n-3] from agt-A re [r-1] · no reply ──\nagt-A ended its run without a `reply` to your request [r-1] (\"TASK-D build it\").\nLast activity: `message` \"main\" ✓\nDecide whether to continue another way or report back to the user.\n(agent status: busy · 0 queued — remaining replies arrive automatically; no need to poll.)",
     "role": "user",
     "source": "agent_reply",
-    "success": true,
+    "success": false,
     "tool": "agent"
    },
    {

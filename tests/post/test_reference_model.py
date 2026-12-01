@@ -78,17 +78,6 @@ def make_ops(seed: int) -> list[tuple[str, dict]]:
                     },
                 )
             )
-        elif k == 10 and rnd.random() < 0.5:
-            ops.append(
-                (
-                    "remove_queued",
-                    {
-                        "aim": rnd.random(),
-                        "fresh": [nid("n") for _ in range(4)],
-                        "addr": addr,
-                    },
-                )
-            )
         elif k == 6:
             rid = any_id()
             ops.append(
@@ -126,11 +115,7 @@ def make_ops(seed: int) -> list[tuple[str, dict]]:
                 )
             )
         elif k == 10:
-            replies = {
-                rid: E.reply(nid("n"), addr, rnd.choice(ADDRS), "rm", re=rid)
-                for rid in rnd.sample(ids, min(1, len(ids)))
-            }
-            ops.append(("remove_queued", {"addr": addr, "replies": replies}))
+            ops.append(("remove_queued", {"addr": addr}))
         elif k == 11:
             ops.append(("take_reply", {"addr": addr, "rid": any_id()}))
         elif k == 13:
@@ -200,12 +185,11 @@ def aim(model, op: str, args: dict) -> dict:
             "reply": E.reply(fresh[0], r["dst"], r["src"], "ok", re=rid),
             "run_id": args["run_id"],
         }
-    addr = args["addr"]
-    want = "picked" if op == "end_run" else "queued"
+    addr = args["addr"]  # end_run — 집힌 r 줄에 회신을 겨냥한다
     targets = [
         (rid, r)
         for rid, r in rows.items()
-        if r["kind"] == "r" and r["state"] == want and r["dst"] == addr
+        if r["kind"] == "r" and r["state"] == "picked" and r["dst"] == addr
     ]
     keep = targets[
         : max(0, int(args["aim"] * (len(targets) + 1)))

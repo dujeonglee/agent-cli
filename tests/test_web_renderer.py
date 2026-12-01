@@ -2945,7 +2945,7 @@ class TestCtxDirWiring:
                 binding=make_binding(provider=object(), capabilities=self._caps()),
             ),
         )
-        assert out.success and is_no_reply(out.output)
+        assert not out.success and is_no_reply(out.output)  # v10.177.21
         start = next(dict(d) for e, d in r.hub.events if e == "scope_start")
         key = start["task_id"].split("#")[0]
         assert start["channel"] == key

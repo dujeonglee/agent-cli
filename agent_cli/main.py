@@ -46,7 +46,6 @@ from agent_cli.providers import (
 from agent_cli.render import C, console, get_renderer
 from agent_cli.render.base import interactive_lock
 from agent_cli.session_slots import get_agent_registry
-from agent_cli.subagent import agent_stop
 from agent_cli.terminate import CLOSE_WAIT_S, SigTerm, Terminated, wait_left
 from agent_cli.tools.result import ToolResult
 
@@ -771,10 +770,11 @@ class _ConsoleDispatchOutput(DispatchOutput):
         # trailing "headline" green print so the final answer is
         # also immediately visible above the next prompt.
         if result is not None:
-            # 정지로 끝난 명령은 중립 ■ 줄 — 멈춘 것은 실패가 아니다 (v10.177.20)
+            # 정지로 끝난 명령은 중립 ■ 줄 — 멈춘 것은 실패가 아니다 (v10.177.20). 실패(답 없음·사망·ended 회신)는
+            # 오류 색 — `/skill` 의 실패와 같다(v10.177.21; 종전엔 실패도 답 색이었다)
             console.print(
                 f"\n■ {result}" if stopped else f"\n{result}",
-                style=C["muted"] if stopped else C["final"],
+                style=C["muted"] if stopped else C["final"] if ok else C["error"],
                 markup=False,
                 highlight=False,
             )
@@ -1194,17 +1194,12 @@ def _dispatch_agent(
         elif mail is None:
             answer, ok = f"agent {agent_name} ended without a reply", False
         else:
-            # 답은 `reply` 하나다 — `reply` 없이 끝났으면 하니스의 "답하지 않았다" 문장이 답 자리에 서고
-            # 명령은 실패다(``--result-file`` 도 실패로 적는다). 그 에이전트를 멈췄으면(■·✕) 정지 회신이 답 자리에
-            # 서고 명령은 멈춤이다
+            # 답은 `reply` 하나다. `reply` 없이 끝났으면(답 없음·사망·ended) 하니스의 사실 문장이 답 자리에 서고
+            # 명령은 실패, 그 에이전트를 멈췄으면(■·✕) 정지 회신이 서고 명령은 멈춤이다 — 하니스가 요청을 닫은 회신은
+            # 모두 success 거짓, 정지만 stopped 참이라 판정은 두 칸만 읽는다(v10.177.21)
             answer = str(mail.get("output") or "")
-            mark = str(mail.get("mark") or "")
-            stopped = agent_stop.is_stop_mark(mark)
-            ok = (
-                not stopped
-                and bool(mail.get("success", True))
-                and mark != agent_stop.NO_REPLY_MARK
-            )
+            ok = bool(mail.get("success", True))
+            stopped = bool(mail.get("stopped"))
 
     # Record result in context
     if ctx and answer:

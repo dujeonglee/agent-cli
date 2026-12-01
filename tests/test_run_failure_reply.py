@@ -163,14 +163,15 @@ class TestMainRequester:
         assert _until(lambda: reg.get(key).state == "idle")  # 상주는 남는다
 
     def test_mail_keeps_the_cause_only_on_failure(self, world):
-        """agents.json 미러의 메일 모양 — ``error`` 는 실패한 런에만 더해진다."""
+        """agents.json 미러의 메일 모양 — 성공한 런의 답 없음 회신에는 원인 줄도 ``error`` 도 없다. 성공 표시는
+        거짓이다 — 하니스가 요청을 닫은 회신이다(v10.177.21)."""
         _, make = world
         reg = make("reply")
         key = _ask(reg, "main", run=True)
         assert _until(lambda: reg.get(key).state == "dead")
         assert _until(lambda: reg.arrived_for("main", waking_only=False, words=False))
         (mail,) = absorbed_mail(reg)
-        assert mail["success"] is True and "error" not in mail
+        assert mail["success"] is False and "error" not in mail
         assert "run ended with an error" not in build_reply_record(mail)["content"]
 
 

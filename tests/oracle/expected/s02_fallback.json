@@ -450,7 +450,7 @@
     "content": "── reply [n-1] from agt-A re [r-1] · no reply ──\nagt-A finished its task without a `reply` to your request [r-1] (\"TASK-B summarize\") and is gone.\nDecide whether to continue another way or report back to the user.",
     "role": "user",
     "source": "agent_reply",
-    "success": true,
+    "success": false,
     "tool": "agent"
    },
    {

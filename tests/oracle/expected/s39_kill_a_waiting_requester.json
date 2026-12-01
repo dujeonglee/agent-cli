@@ -851,7 +851,7 @@
     "content": "── reply [n-3] from agt-B (aa) re [r-2] · stopped by user ──\nThe user stopped agt-B while it was working on your request [r-2] (\"TASK-X1 delegate\").\nLast activity: `message` \"bb\" ✓ · `agent` ✓ · `wait` ✓\nDecide whether to continue another way or report back to the user.",
     "role": "user",
     "source": "agent_message",
-    "success": true,
+    "success": false,
     "tool": "agent"
    },
    {

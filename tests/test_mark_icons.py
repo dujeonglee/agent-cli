@@ -10,6 +10,7 @@ import io
 import json
 import os
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 from rich.console import Console
@@ -257,6 +258,44 @@ class TestStoppedResults:
             ("shell", False, None),
             ("interrupt", False, None),
         ]
+
+
+class TestHarnessClosedReplies:
+    """하니스가 요청을 닫은 회신의 줄 (v10.177.21) — 정지(■·✕)는 중립 ■(도구 결과·작업 통지와 같은 모양), 답 없음·
+    사망·ended 는 ✗. 칸이 없는 옛 기록은 그 레코드대로(정지 회신은 ✓)."""
+
+    STOP: ClassVar[dict] = {
+        "kind": "peer_message", "key": "agt-1", "re": "r-1", "mark": "stopped by user",
+        "success": False, "stopped": True, "expects_reply": False,
+        "output": "The user stopped agt-1 while it was working on your request [r-1] (\"x\").",
+    }  # fmt: skip
+
+    def test_a_stop_reply_line_is_neutral(self):
+        rec = build_reply_record(self.STOP)
+        r, buf = _console()
+        r.observation(
+            rec["content"],
+            1,
+            rec["tool"],
+            success=rec["success"],
+            stopped=rec.get("stopped", False),
+        )
+        assert buf.getvalue().splitlines()[0] == "  ■ agent  stopped"
+
+    def test_web_draws_the_record_and_an_old_one_as_before(self):
+        r = WebRenderer()
+        conn = WebConnection(id="c1")
+        r.hub.register(conn)
+        new = build_reply_record(self.STOP)
+        old = dict(new, success=True)
+        old.pop("stopped")
+        r.replay_from_history(_FakeCtx([new, old]))
+        got = []
+        while len(got) < 2:
+            e, d = conn.queue.get(timeout=0.5)
+            if e == "observation":
+                got.append((d["success"], d.get("stopped")))
+        assert got == [(False, True), (True, None)]
 
 
 class _FakeCtx:

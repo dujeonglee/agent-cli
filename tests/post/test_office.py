@@ -192,30 +192,16 @@ class TestUnusedReplies:
             "main"
         ) == ()
 
-    def test_remove_queued_refuses_a_reply_for_a_row_not_queued(self, office):
-        office.deliver(E.request("r-1", "main", A, "one"))
-        office.deliver(E.request("r-2", "main", A, "two"))
-        office.next_run(A, timeout=0)  # r-1 은 집혔다 — 줄에 없다
-        with pytest.raises(RowError):
-            office.remove_queued(A, {"r-1": E.reply("n-3", A, "main", "rm", re="r-1")})
-        assert [e.id for e in office.queued(A)] == ["r-2"]
-
 
 class TestStops:
-    def test_remove_queued_answers_r_drops_people_and_forgets_the_rest(self, office):
+    def test_remove_queued_drops_rows_and_forgets_the_rest(self, office):
+        """줄 선 요청·사람의 말은 dropped(줄이 지워진다), 통지는 그냥 지운다 — 회신은 부르는 쪽이 따로 보낸다."""
         office.deliver(E.request("r-1", "main", A, "one"))
         office.deliver(E.human("u-2", "user:dj", A, "hi"))
         office.deliver(E.notice("n-3", "agent:b", A, "fyi"))
-        office.remove_queued(
-            A,
-            {
-                "r-1": E.reply(
-                    "n-4", A, "main", "removed", re="r-1", mark="removed by user"
-                )
-            },
-        )
+        office.remove_queued(A)
         assert office.rows() == () and office.queued(A) == ()
-        assert [e.mark for e in office.queued("main")] == ["removed by user"]
+        assert office.queued("main") == ()
 
     def test_a_gone_requester_s_queued_request_leaves_the_box(self, office):
         """요청한 쪽이 사라졌다 — 아직 아무 런도 집지 않은 요청은 상자에서 빠지고 줄은 dropped(남지 않는다). 사람의

@@ -21,7 +21,7 @@ import agent_cli.render as render_mod
 from agent_cli.resource_loader import ResourceLoader
 from agent_cli.runtime import session_has_live_work
 from agent_cli.session.records import is_format_intervention
-from agent_cli.subagent.agent_mail import build_reply_record
+from agent_cli.subagent.agent_mail import build_reply_record, run_error_line
 from agent_cli.subagent.agent_modes import tool_agent
 from agent_cli.subagent.agents_live import (
     _DEFAULT_MAX_AGENTS,
@@ -254,27 +254,23 @@ class TestBuildReplyRecord:
         assert not is_format_intervention(failed)
 
     def test_failure_reply_marked(self):
+        """받는 쪽은 메일의 성공 표시와 본문을 그대로 옮긴다 — 원인 한 줄은 보내는 쪽(`_send_no_reply`)이 단다
+        (v10.177.21; 종전엔 여기서 성공 표시로 달았다)."""
         rec = build_reply_record(self._reply(success=False, output="boom"))
         assert rec["success"] is False
-        assert "(the run ended with an error)\nboom" in rec["content"]
-
-    def test_failure_reply_names_the_engine_cause(self):
-        """v10.143.0: 실패한 런의 사유(``error`` — 턴 상한·provider 오류)가 머리 한 줄에 — 산출물이 비어
-        종전엔 요청자가 원인을 받지 못했다. 여러 줄 사유는 한 줄로 접고 길이를 자른다."""
-        rec = build_reply_record(
-            self._reply(success=False, output="", error="Max turns (40) reached")
-        )
         assert (
-            "(the run ended with an error: Max turns (40) reached)\n" in rec["content"]
+            "run ended with an error" not in rec["content"] and "boom" in rec["content"]
         )
-        long = build_reply_record(
-            self._reply(success=False, output="", error="HTTP 500\n" + "x" * 1000)
+
+    def test_the_cause_line_is_one_line(self):
+        """v10.143.0: 실패한 런의 사유(턴 상한·provider 오류) 한 줄 — 여러 줄 사유는 접고 길이를 자른다."""
+        assert run_error_line("Max turns (40) reached") == (
+            "(the run ended with an error: Max turns (40) reached)"
         )
-        (line,) = [
-            ln for ln in long["content"].splitlines() if ln.startswith("(the run")
-        ]
+        line = run_error_line("HTTP 500\n" + "x" * 1000)
         assert line.startswith("(the run ended with an error: HTTP 500 xxx")
         assert len(line) < 340 and line.endswith("…)")
+        assert run_error_line("") == "(the run ended with an error)"
 
     def test_success_reply_ignores_a_stray_error(self):
         rec = build_reply_record(self._reply(error="ignored"))
@@ -579,7 +575,8 @@ class TestRegistryLifecycle:
         replies = absorbed_mail(reg)
         assert len(replies) == 1
         r = replies[0]
-        assert r["key"] == key and r["success"]
+        # 답 없음 회신 — 하니스가 요청을 닫은 회신이라 성공이 아니다(v10.177.21, 런은 성공)
+        assert r["key"] == key and r["success"] is False
         assert _noted(r["output"]) == "hello"
         assert not reg.arrived_for(
             "main", waking_only=False, words=False
@@ -681,7 +678,7 @@ class TestRegistryLifecycle:
             lambda: reg.arrived_for("main", waking_only=False, words=False)
         )
         r = absorbed_mail(reg)[0]
-        assert not r["success"] and "boom" in r["error"]
+        assert not r["success"] and "error" not in r  # 원인은 본문 머리 한 줄로(아래)
         # 받는 쪽 레코드: 원인 한 줄 + 답 없음 문장(런의 결과는 싣지 않는다)
         content = build_reply_record(r)["content"]
         assert (
