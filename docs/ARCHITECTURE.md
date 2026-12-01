@@ -702,7 +702,7 @@ run 은 레지스트리의 에이전트다(값 `ends_after_task`, docs/agent-eng
 결과는 그 에이전트의 회신이다 — 답은 `reply` 하나, 없이 끝나면 런 끝 정리가 "답하지 않았다" 는 사실 문장으로 그 요청을 닫는다(런의 결과는 가지 않는다). 런이 `complete` 로 끝나면 워커가 내려온다(dead, 채널은 회색) — 받아들여진 `wait` 는 그 자리에서 기다렸다 깨어 계속하고(닫지 않은 것도 깨울 것도 없는 `wait` 는 런을 끝내 내려온다), 런 중간의 `reply` 는 끝이 아니다.
 깊이·순환은 호출자(`loop.kind.Caller`)의 것으로 센다 — 에이전트가 띄운 에이전트는 한 단계 깊다(`AgentInstance.caller_runtime`).
 정지(docs/agent-engine/DESIGN.md §2.3): 에이전트마다 런의 정지(■ — `AgentRegistry.stop_run`, `ResidentLoop.start` 가 런마다
-`agent_stop.LinkedStop` 을 세운다)와 평생 정지(✕ — `kill`, 세션 종료)가 따로다. 부른 런의 정지에는 묶이지 않는다(방 ■·Ctrl+C 한 번은 main 만).
+`agent_stop.LinkedStop` 을 세운다 — 평생 정지와 세션 종료(main 상자의 닫힘)도 본다)와 평생 정지(✕ — `kill`, 세션 종료)가 따로다. 부른 런의 정지에는 묶이지 않는다(방 ■·Ctrl+C 한 번은 main 만).
 사람·모델이 멈추면 그 에이전트가 빚진 상대 모두에게 stopped/removed 회신이 간다 — 무엇을 누구에게는 `agent_stop.STOP_RULES` 한 장,
 보내는 것은 레지스트리(`answer_debts_as_stopped` — 런의 정리에서, `_answer_after_stop` — 워커가 죽을 때).
 
