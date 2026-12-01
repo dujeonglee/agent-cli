@@ -328,7 +328,7 @@ function renderNoReplyRow(blk, d) {
   var rest = lines.slice(1).join("\n").trim();
   var body = rest ? elHtml("div", ["md"], escapeAndFormat(text)) : null;
   var tail = el("span", ["peer"], peerLabel(d.to));
-  var row = makeRow("⚠", "Fallback", "ended without a reply — the harness told the requester so", body, ["no-reply"], tail);
+  var row = makeRow("⚠", "No reply", "ended without a reply — the harness told the requester so", body, ["no-reply"], tail);
   var card = el("div", ["card", "card-no-reply"]);
   card.appendChild(row);
   stampCard(card, d.ts);

@@ -517,7 +517,8 @@ class TestRunBlock:
         )
         fb = blk.locator(".run-body .card-no-reply .row.no-reply")
         assert _wait(lambda: fb.count() == 1)
-        assert fb.locator(".k").inner_text().strip() == "Fallback"
+        # 머리표는 같은 줄의 설명과 같은 말(v10.177.26 — 종전 "Fallback")
+        assert fb.locator(".k").inner_text().strip() == "No reply"
         # 하니스는 런의 결과를 보내지 않았다 — 요청자에게 답이 없었다는 사실을 알렸다(v10.177.8)
         assert "the harness told the requester so" in fb.inner_text()
         assert "main" in fb.locator(".peer").inner_text()
