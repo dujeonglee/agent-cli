@@ -777,7 +777,8 @@ class TestWaitAndScope:
         reg.request(key, "job")
         assert wait_until(lambda: bool(renderer.named("end_agent_work")))
         end = renderer.named("end_agent_work")[0][1]
-        assert (end["success"], end["stopped"], end["error"]) == (False, False, "")
+        assert (end["success"], end["stopped"]) == (False, False)
+        assert end["error"] == "Max turns (3) reached"
         reg.shutdown_all()
 
     def test_format_status(self, tmp_path, renderer):

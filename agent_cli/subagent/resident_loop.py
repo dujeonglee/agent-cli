@@ -246,18 +246,14 @@ class ResidentLoop(LoopKind):
     def close_scope(self, renderer, finished, secs: float) -> None:
         result, duration = finished if finished is not None else (None, 0.0)
         success = bool(result is not None and result.success)
-        output = (
-            result.output
-            if result is not None and result.output is not None
-            else "(agent did not complete the request)"
-        )
         run_stop = self._run_stop
         renderer.end_agent_work(
             key=self.tm.key,
             item=self._item["id"],
             success=success,
             duration_s=duration,
-            error="" if success else output[:200],
+            # 실패의 사유 — 웹 런 블록 꼬리가 그린다(비면 꼬리가 "the run failed")
+            error="" if success or result is None else (result.error or "")[:200],
             # 정지로 끝난 런(■·✕·세션 종료) — 실패가 아니라 정지로 그린다 (v10.142.0)
             stopped=bool(run_stop is not None and run_stop.is_set() and not success),
         )

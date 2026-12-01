@@ -534,7 +534,7 @@ class TestRunBlock:
         assert "killed" in foot.locator(".s").inner_text()
 
     def test_stopped_run_foot(self, stack, page):
-        """정지로 끝난 런(■·✕·세션 종료 — scope_end 의 `stopped`)의 꼬리."""
+        """정지로 끝난 런(■·✕·세션 종료 — scope_end 의 `stopped`)의 꼬리는 중립 ■ — 멈춘 것은 실패가 아니다."""
         self._open(stack, page)
         self._begin(stack, item="u-1")
         stack.renderer.end_agent_work(
@@ -543,20 +543,16 @@ class TestRunBlock:
         blk = page.locator(f'.card-run[data-task-id="{AGT}#u-1"]')
         foot = blk.locator(".row.run-foot")
         assert _wait(lambda: foot.count() == 1)
-        assert "run-fail" in blk.get_attribute("class")
-        assert "bad" in foot.get_attribute("class")
-        assert foot.inner_text().split() == [
-            "✗",
-            "Failed",
-            "stopped",
-            "before",
-            "the",
-            "run",
-            "ended",
-            "(3.2s)",
-        ]
+        cls = blk.get_attribute("class").split()
+        assert "run-stopped" in cls and "run-fail" not in cls
+        foot_cls = foot.get_attribute("class").split()
+        assert "bad" not in foot_cls and "ok" not in foot_cls
+        assert foot.locator(".ic").inner_text() == "■"
+        assert foot.locator(".k").inner_text() == "Stopped"
+        assert foot.locator(".s").inner_text() == "the run was stopped (3.2s)"
 
     def test_failed_run_without_a_cause_foot(self, stack, page):
+        """사유가 빈 실패는 "the run failed" — 멈춤의 문장으로 떨어지지 않는다."""
         self._open(stack, page)
         self._begin(stack, item="u-1")
         stack.renderer.end_agent_work(
@@ -564,16 +560,10 @@ class TestRunBlock:
         )
         foot = page.locator(f'.card-run[data-task-id="{AGT}#u-1"] .row.run-foot')
         assert _wait(lambda: foot.count() == 1)
-        assert foot.inner_text().split() == [
-            "✗",
-            "Failed",
-            "stopped",
-            "before",
-            "the",
-            "run",
-            "ended",
-            "(3.2s)",
-        ]
+        assert "bad" in foot.get_attribute("class").split()
+        assert foot.locator(".ic").inner_text() == "✗"
+        assert foot.locator(".k").inner_text() == "Failed"
+        assert foot.locator(".s").inner_text() == "the run failed (3.2s)"
 
     def test_send_tool_row_has_arrow_peer_and_no_jump(self, stack, page):
         """`message` 도구 줄이 발신이다: 아이콘 →, 본문이 요약, 꼬리에 상대.
