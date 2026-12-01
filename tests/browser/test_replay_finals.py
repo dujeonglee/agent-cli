@@ -26,12 +26,10 @@ class _Ctx:
         return self._msgs
 
 
-@pytest.mark.parametrize(
-    ("scene", "cards"),
-    [("batch-accepted", 2), ("batch-held", 2), ("single", 1), ("single-nagged", 2)],
-)
-def test_resume_final_cards(stack, page, scene, cards):
-    records, _live = SCENES[scene]
+@pytest.mark.parametrize("scene", sorted(SCENES))
+def test_resume_final_cards(stack, page, scene):
+    """종전: 묶음 끝 `complete`(받아들여짐·미룸) 장면이 카드 2 — 라이브는 1."""
+    records, cards = SCENES[scene]
     stack.emit_ready()
     stack.renderer.replay_from_history(_Ctx(records))
     page.goto(stack.url)

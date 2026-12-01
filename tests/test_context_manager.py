@@ -741,7 +741,8 @@ class TestIterRecordOps:
             ],
         }
         kind, tools, _ = _classify_record(rec)
-        assert kind == "final"  # complete present
+        # 여러 호출 응답 안의 `complete` 은 최종 답의 기록이 아니다 — 종결 레코드(ops 가 `complete` 하나)만 (v10.177.28)
+        assert kind == "action"
         assert [a for a, _ in iter_record_ops(rec)] == tools == ["shell", "complete"]
 
 
