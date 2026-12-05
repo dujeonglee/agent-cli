@@ -1250,6 +1250,8 @@ System prompt에 자동으로 prompt cache(`cache_control: ephemeral`)가 적용
 
 `supports_vision`(v10.59.0) — 모델이 이미지를 보는가. 키가 **없으면** 미확인으로 두고, 이미지를 처음 보낼 때(또는 `run --image` 부팅 때) 두 색 이미지를 보내 답을 검사하는 프로브를 **프로세스당 한 번** 돌린다. **판정이 나면 그 값을 엔트리의 빠진 키에 적는다**(v10.68.0, `config.fill_model_entry` — 사용자가 적은 값은 건드리지 않고, 없는 키만). 답이 돌아왔거나 서버가 4xx 로 이미지를 거부한 경우가 판정이고, 연결 실패·타임아웃·5xx 는 그 프로세스에서만 `false` 다(장애 순간의 결과를 파일에 박지 않는다). 첫 실행 감지(자동 등록)는 이 값을 함께 적는다.
 
+`video_input`·`separate_media` (v10.180.0) — 영상을 받는가와 그 모양, 한 호출에 한 종류만 싣는가. **탐지하지 않는다** — 사용자(또는 보드)가 적는다. `video_input` 은 `"video_url"`(데이터 URI — **oMLX 로 확인**) · `"file"`(LiteLLM 의 Gemini·Vertex 문서의 모양) · `"input_video"`(llama.cpp 서버 문서의 모양, base64 원문을 `data` 하나로) 중 하나입니다. `"file"`·`"input_video"` 는 각 서버의 문서에서 가져온 모양이고 **살아 있는 서버로 확인하지 않았습니다**. 키가 없으면 영상을 못 받는 모델이고, 모르는 값이면 부팅이 `models.json: video_input "<값>" is not one of video_url, file, input_video` 로 끝납니다(종료 2). `separate_media: true` 는 서버가 그림과 영상을 한 요청에 받지 못할 때 적습니다(oMLX 의 Qwen3.6: `Video input cannot be combined with image or audio input in the same request.`).
+
 ### 파일 위치 및 정책
 
 | 우선순위 | 위치 | 역할 | 자동 저장 |
@@ -2079,6 +2081,17 @@ python -m agent_cli.prompts.inventory --html inventory.html   # 훑어보는 페
 - **명령에 붙인 이미지 (v10.149.3)** — 사람의 말에 딸린 이미지는 그 말이 가는 곳으로 갑니다. main 입력창에서 📎 와 함께 보낸 `@agt-<key> 글`·`@<profile>-spawn 과제`·`@<profile> 과제`·`/<skill> …` 은 그 에이전트·스킬 런의 시작 메시지에 이미지가 실립니다(에이전트 채널과 같은 모양). 종전엔 펌프가 연 차례·런 도중·제자리 대기 모두 이미지를 버렸습니다. 말이 갈 곳 없는 명령(`@agt-<key>` 상태·`@`·`@agents`·`/skills`·`/stop`·`/help`·`/compact`·`/sh`)은 그대로 돌고 `This command does not take images — the attachment was not sent` 한 줄이 섭니다.
 - **main 입력창 `@agt-…` 의 작성자 (v10.149.4)** — main 입력창에서 보낸 `@agt-<key> 글`·`@<profile>-spawn 과제` 는 에이전트 채널에 쓴 것과 같은 작성자(`user:<별명>`)로 갑니다 — 에이전트가 받는 시작 글이 `[user:<별명>]: …` 입니다(종전엔 늘 `[user]:`). 별명이 없는 `run` 의 argv 질의·터미널 줄은 `user` 그대로. 회신은 종전대로 그 에이전트의 채널 창으로 갑니다. 예약 발화도 같은 규칙입니다 — 예약이 낸 `@agt-<key> 글` 은 그 예약의 별명(기본 `Scheduler-<이름>`)으로 `[user:Scheduler-<이름>]: 글` 이 되고, 회신은 같은 채널 창으로 갑니다.
 - **표시** — CLI 는 `🖼 shot.png (1280×720)` 한 줄(주입된 메시지의 이미지도 같은 줄).
+
+### 영상 입력 (v10.180.0)
+
+> 설계: `docs/vision/DESIGN.md` §16
+
+- **보여 주기** — `agent-cli run "이 영상에서 마지막에 나오는 문장은?" --video demo.mp4`(반복 가능, MP4·MOV·WebM·MKV — 파일 머리로 판정, 확장자는 보지 않습니다). 모델 엔트리에 `video_input` 이 있어야 합니다 — 없으면 `--video: model '<m>' takes no video input (models.json video_input is not set).` 로 바로 끝납니다. `--image` 와 함께 주면 그림들 다음에 영상들이 실립니다. 웹 첨부는 아직 그림만입니다.
+- **원본 그대로** — 하니스는 프레임을 뽑거나 줄이지 않고, 크기 상한도 두지 않습니다(서버의 상한은 서버의 거절로 옵니다). 기록에는 경로·mime·바이트·sha256 만, 글에는 `[video: demo.mp4 (4.1 MB)]` 자리표시가 남고 보관소(`.agent-cli/media/`)에 사본이 남습니다. 영상의 base64 는 메모리에 남기지 않고 호출마다 읽습니다(그림은 지금처럼 기억합니다). 토큰은 영상 하나 12,000 으로 셉니다(압축 시점만).
+- **못 받는 모델** — 영상 대신 `(video demo.mp4 not shown: this model takes no video input)` 한 줄. Anthropic 공급자는 영상 조각이 없어 언제나 이 줄입니다.
+- **그림과 영상** — 기본은 기록대로 함께 싣습니다. `separate_media: true` 인 모델은 호출마다 가장 나중에 들어온 종류만 싣고, 다른 종류는 `(image a.png not shown: this model takes video and images in separate requests, and video came later)`(또는 `… and images came later`) 한 줄이 됩니다.
+- **서버의 거절** — 영상이 실린 호출이 400 이고 오류 문장에 `video` 가 있으면 영상 탓으로 봅니다. 먼저 이전 영상을 빼고 다시 보내고(`Server rejected a video — retrying without the earlier videos`), 그래도 거절이면 새 영상을 빼고 다시 보냅니다(`… without the new videos`). 성공한 쪽의 뺀 영상만 기록에 막음으로 적혀 그 뒤로는 `(video demo.mp4 not shown: the server rejected it — <서버의 문장>)` 한 줄로 갑니다(새 런·`--resume` 에도). 둘 다 실패하면 아무것도 적지 않고 오류로 끝납니다. `separate_media` 를 적지 않은 모델에서 그림이 든 대화에 새 영상을 보내면 서버의 섞임 거절로 그 영상이 막힐 수 있습니다 — 그 모델에 `separate_media: true` 를 적으세요.
+- **압축** — 영상은 그림처럼 압축이 그 기록을 내보낼 때까지 남습니다. 내보낼 때 요약기에 붙지 않고 `## Images viewed in earlier turns` 목록에도 없습니다.
 
 ### 세션 & 컨텍스트 관리 시스템
 

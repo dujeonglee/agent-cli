@@ -98,7 +98,10 @@ class AnthropicProvider:
                     self.credentials,
                 )
             ),
-            parts={"image": _images.anthropic_part},
+            parts={
+                "image": _images.anthropic_part
+            },  # 영상 조각이 없다 — 언제나 못 봄 줄
+            one_kind=capabilities.separate_media,
         )
         body: dict = {
             "model": model,

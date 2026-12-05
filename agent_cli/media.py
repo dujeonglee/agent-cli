@@ -29,14 +29,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from agent_cli import images, paths
+from agent_cli import images, paths, video
 from agent_cli.paths import display_path
 
 #: 사용자가 건넨 파일(CLI ``--image`` 의 워크스페이스 밖 파일, 웹 업로드)을 들여오는
 #: 자리 — 종류와 무관하게 하나 (세션 재개 때도 남아야 하므로 세션 디렉토리가 아니라 tmp).
 UPLOAD_DIR = ".agent-cli/tmp/uploads"
-#: 알아보는 형식이 아닐 때의 사유 (CLI 오류·웹 400).
-NOT_MEDIA = "not a PNG/JPEG/GIF/WebP image"
+#: 형식 판정에 읽는 파일 머리 — 그림은 앞 16 바이트, 영상(EBML DocType)은 앞쪽 수십 바이트를 본다.
+SNIFF_HEAD = 64
 #: 참조를 만들 때 내용을 ``<sha256>.<ext>`` 로 복사해 두는 보관소 (v10.101.0,
 #: ``paths.media_dir``). 공급자 경계(:func:`encode`)와 웹 썸네일(``/api/workspace/file?v=``)이
 #: 이것부터 읽는다. 워크스페이스 밖에서 본 매체도 사본은 여기(안)로 들어온다. 테스트 seam
@@ -64,14 +64,10 @@ class MediaRef:
         return self.mime.split("/", 1)[0]
 
     def to_dict(self) -> dict:
-        d = {
-            "path": self.path,
-            "mime": self.mime,
-            "width": self.width,
-            "height": self.height,
-            "bytes": self.bytes,
-            "sha256": self.sha256,
-        }
+        d: dict = {"path": self.path, "mime": self.mime}
+        if self.width or self.height:  # 재는 종류(그림)만 — 영상은 재지 않는다
+            d["width"], d["height"] = self.width, self.height
+        d["bytes"], d["sha256"] = self.bytes, self.sha256
         if self.blocked:
             d["blocked"] = self.blocked
         return d
@@ -104,10 +100,12 @@ class MediaKind:
 
     #: 알아보는 mime → 확장자 (보관본·저장 이름).
     formats: dict[str, str]
-    #: 파일 머리 → mime, 이 종류가 아니면 None.
+    #: 알아보는 형식의 이름 — 사유 문장 ``not a …`` 의 뒤.
+    noun: str
+    #: 파일 머리(:data:`SNIFF_HEAD` 바이트) → mime, 이 종류가 아니면 None.
     sniff: Callable[[bytes], str | None]
-    #: 파일 내용 → 참조에 적을 ``(가로, 세로)``. 못 구하면 사유를 담은 ``ValueError``.
-    measure: Callable[[bytes], tuple[int, int]]
+    #: 파일 내용 → 참조에 적을 ``(가로, 세로)``. 못 구하면 사유를 담은 ``ValueError``. 재지 않는 종류는 None.
+    measure: Callable[[bytes], tuple[int, int]] | None
     #: ``content`` 의 자리표시 줄.
     placeholder: Callable[[MediaRef], str]
     #: 추정 토큰 (압축 시점 계산).
@@ -116,19 +114,48 @@ class MediaKind:
     unseen_line: Callable[[MediaRef], str]
     #: 보내기 전 ``(mime, bytes)``. 보낼 수 없으면 사유를 담은 ``ValueError``.
     prepare: Callable[[bytes, str], tuple[str, bytes]]
+    #: 한 호출에 한 종류만 싣는 모델에서 이 종류가 남을 때 밀린 쪽 줄의 ``{later}`` 자리(:data:`MIXED_LINE`).
+    came_later: str
+    #: 인코딩한 base64 를 세션 내내 기억하는가(:func:`encode`). 거짓이면 판정(해시·실패 사유)만 기억하고 호출마다
+    #: 파일을 읽어 인코딩한다 — 영상 하나가 수백 MB 라 메모리에 남기지 않는다(사용자 결정).
+    caches_encoding: bool
 
 
 KINDS: dict[str, MediaKind] = {
     "image": MediaKind(
         formats=images.IMAGE_EXT,
+        noun="PNG/JPEG/GIF/WebP image",
         sniff=images.sniff_image,
         measure=images.measure,
         placeholder=lambda r: images.placeholder_line(r.path, r.width, r.height),
         tokens=lambda r: images.pixel_tokens(r.width, r.height),
         unseen_line=lambda r: images.NOT_SHOWN_TEXT_MODEL,
         prepare=images.prepare_for_sending,
+        came_later="images",
+        caches_encoding=True,
+    ),
+    "video": MediaKind(
+        formats=video.VIDEO_EXT,
+        noun=video.VIDEO_NOUN,
+        sniff=video.sniff_video,
+        measure=None,
+        placeholder=lambda r: video.placeholder_line(r.path, r.bytes),
+        tokens=lambda r: video.VIDEO_TOKENS,
+        unseen_line=lambda r: video.NOT_SHOWN_NO_VIDEO.format(path=r.path),
+        prepare=video.prepare_for_sending,
+        came_later="video",
+        caches_encoding=False,
     ),
 }
+
+#: 한 호출에 한 종류만 싣는 모델(models.json ``separate_media``)에서 밀린 종류의 참조가 남기는 줄 (결정 7).
+MIXED_LINE = (
+    "({kind} {path} not shown: this model takes video and images in separate "
+    "requests, and {later} came later)"
+)
+
+#: 알아보는 형식이 아닐 때의 사유 (CLI 오류·웹 400) — 모든 종류의 이름.
+NOT_MEDIA = "not a " + " or ".join(k.noun for k in KINDS.values())
 
 #: 모든 종류의 mime → 확장자.
 _EXT: dict[str, str] = {m: e for k in KINDS.values() for m, e in k.formats.items()}
@@ -150,11 +177,12 @@ def make_ref(path: str | Path) -> MediaRef:
     내용은 보관소에 사본을 남긴다(:func:`_store`)."""
     p = Path(path)
     data = p.read_bytes()
-    mime = sniff(data[:16])
+    mime = sniff(data[:SNIFF_HEAD])
     if mime is None:
         raise ValueError(f"{path}: {NOT_MEDIA}")
+    measure = KINDS[mime.split("/", 1)[0]].measure
     try:
-        width, height = KINDS[mime.split("/", 1)[0]].measure(data)
+        width, height = measure(data) if measure is not None else (0, 0)
     except ValueError as e:
         raise ValueError(f"{path}: {e}") from None
     sha = hashlib.sha256(data).hexdigest()
@@ -256,7 +284,7 @@ def stage_upload(src: str | Path, workspace: Path | None = None) -> MediaRef:
         raise ValueError(f"{src}: no such file")
     try:
         with open(src_p, "rb") as f:
-            head = f.read(16)
+            head = f.read(SNIFF_HEAD)
     except OSError:
         head = b""
     if sniff(head) is None:
@@ -309,10 +337,10 @@ def messages_media_tokens(messages: list[dict]) -> int:
 
 # ── 공급자 경계 — 파일에서 읽어 조각으로 ─────────────────────────────
 
-#: 세션당 ``(path, size, mtime_ns) → (sha256, mime, b64)`` — 같은 매체가 턴마다
-#: 다시 인코딩·축소되지 않게. 실패 사유(손상본·바이트 상한)도 같은 키로 문자열을
-#: 담는다 (v10.113.0) — 레코드에 남은 손상본을 턴마다 다시 읽고 풀지 않게.
-_encode_cache: dict[tuple[str, int, int], tuple[str, str, str] | str] = {}
+#: 세션당 ``(path, size, mtime_ns) → (sha256, mime, b64 | None)`` — 같은 매체가 턴마다 다시 인코딩·축소되지 않게.
+#: 실패 사유(손상본·바이트 상한)도 같은 키로 문자열을 담는다 (v10.113.0) — 레코드에 남은 손상본을 턴마다 다시
+#: 읽고 풀지 않게. base64 를 기억하지 않는 종류(``caches_encoding`` 거짓 — 영상)는 ``b64`` 가 None 이고 판정만 남는다.
+_encode_cache: dict[tuple[str, int, int], tuple[str, str, str | None] | str] = {}
 
 
 def encode(ref: MediaRef) -> tuple[str, str] | str:
@@ -320,7 +348,8 @@ def encode(ref: MediaRef) -> tuple[str, str] | str:
     종류의 ``prepare`` 가 거절한 사유).
 
     읽는 파일은 :func:`resolve_file` 이 고른다 — 보관본이 있으면 원본이 그 뒤에
-    바뀌었어도 **기록된 내용**이 간다(v10.101.0)."""
+    바뀌었어도 **기록된 내용**이 간다(v10.101.0). 종류가 base64 를 기억하지 않으면(``caches_encoding``)
+    판정이 기억돼 있어도 파일을 다시 읽어 인코딩한다."""
     got = resolve_file(ref)
     if isinstance(got, str):
         return got
@@ -330,27 +359,45 @@ def encode(ref: MediaRef) -> tuple[str, str] | str:
     except OSError:
         return "file missing"
     key = (str(p), st.st_size, st.st_mtime_ns)
+    kind = KINDS[ref.kind]
     hit = _encode_cache.get(key)
+    b64: str | None = None
     if hit is None:
-        try:
-            data = p.read_bytes()
-        except OSError:
-            return "file missing"
-        sha = hashlib.sha256(data).hexdigest()
-        kind = KINDS[ref.kind]
-        mime = kind.sniff(data[:16]) or ref.mime
-        try:
-            mime, data = kind.prepare(data, mime)
-            hit = (sha, mime, base64.b64encode(data).decode("ascii"))
-        except ValueError as e:
-            hit = str(e)
+        got_b64 = _read_and_encode(p, kind, ref.mime)
+        if isinstance(got_b64, str):
+            hit = got_b64
+        else:
+            sha, mime, b64 = got_b64
+            hit = (sha, mime, b64 if kind.caches_encoding else None)
         _encode_cache[key] = hit
     if isinstance(hit, str):  # 캐시된 실패 사유 — 같은 파일이면 같은 사유
         return hit
-    sha, mime, b64 = hit
+    sha, mime, cached = hit
     if sha != ref.sha256:
         return "file changed since it was recorded"
+    if cached is not None:
+        return mime, cached
+    if b64 is None:  # 판정만 기억하는 종류 — 이번 호출의 바이트를 다시 읽는다
+        again = _read_and_encode(p, kind, ref.mime)
+        if isinstance(again, str):
+            return again
+        _sha, mime, b64 = again
     return mime, b64
+
+
+def _read_and_encode(p: Path, kind: MediaKind, mime: str) -> tuple[str, str, str] | str:
+    """파일 하나를 읽어 ``(sha256, 보낼 mime, base64)`` — 못 읽거나 종류의 ``prepare`` 가 거절하면 사유 문자열."""
+    try:
+        data = p.read_bytes()
+    except OSError:
+        return "file missing"
+    sha = hashlib.sha256(data).hexdigest()
+    mime = kind.sniff(data[:SNIFF_HEAD]) or mime
+    try:
+        mime, data = kind.prepare(data, mime)
+    except ValueError as e:
+        return str(e)
+    return sha, mime, base64.b64encode(data).decode("ascii")
 
 
 def expand(
@@ -358,17 +405,21 @@ def expand(
     *,
     seen: Callable[[str], bool],
     parts: dict[str, Callable[[str, str], dict]],
+    one_kind: bool = False,
 ) -> list[dict]:
     """참조를 공급자 조각으로 펼친 요청 메시지 목록.
 
     참조 키는 **항상** 떼어 낸다 — 서버에 모르는 키를 보내지 않는다. 참조마다:
     ① 그 종류를 못 보거나(``seen``) 공급자에 그 종류의 조각(``parts``)이 없으면 종류의
     ``unseen_line`` (한 메시지에서 같은 줄은 한 번) — 모델이 "봤다" 고 착각하지 않게,
-    ② 참조가 막혔으면(``blocked``, 서버가 거절한 매체) 그 사유 줄, ③ 못 읽으면 사유 줄,
-    ④ 아니면 조각. 요청은 메시지(= 기록)만의 함수다.
+    ② 참조가 막혔으면(``blocked``, 서버가 거절한 매체) 그 사유 줄,
+    ③ ``one_kind``(models.json ``separate_media``)이면 이 호출에 남는 종류 — 실릴 참조 가운데 가장 나중의 것의
+    종류(:func:`_later_kind`) — 가 아닌 참조는 :data:`MIXED_LINE`, ④ 못 읽으면 사유 줄, ⑤ 아니면 조각.
+    요청은 메시지(= 기록)만의 함수다 — 판정 단위는 이 호출 하나.
     조각이 있으면 ``content`` 가 ``[{"type":"text",…}, 조각, …]`` 가 되고, 줄은 글 끝에
     붙는다. 레코드는 건드리지 않는다.
     """
+    keep = _later_kind(messages, seen, parts) if one_kind else None
     out: list[dict] = []
     for m in messages:
         refs = m.get("media")
@@ -395,6 +446,13 @@ def expand(
             if ref.blocked:
                 notes.append(f"({ref.kind} {ref.path} not shown: {ref.blocked})")
                 continue
+            if keep is not None and ref.kind != keep:
+                notes.append(
+                    MIXED_LINE.format(
+                        kind=ref.kind, path=ref.path, later=KINDS[keep].came_later
+                    )
+                )
+                continue
             got = encode(ref)
             if isinstance(got, str):
                 notes.append(f"({ref.kind} {ref.path} not shown: {got})")
@@ -408,6 +466,23 @@ def expand(
             m["content"] = text
         out.append(m)
     return out
+
+
+def _later_kind(
+    messages: list[dict],
+    seen: Callable[[str], bool],
+    parts: dict[str, Callable[[str, str], dict]],
+) -> str | None:
+    """실릴 참조(볼 수 있는 종류·조각이 있음·막히지 않음) 가운데 가장 나중의 것의 종류 — 없으면 None."""
+    later = None
+    for m in messages:
+        for r in m.get("media") or []:
+            if not isinstance(r, dict):
+                continue
+            ref = MediaRef.from_dict(r)
+            if not ref.blocked and ref.kind in parts and seen(ref.kind):
+                later = ref.kind
+    return later
 
 
 # ── 서버가 거절한 매체 막기 (docs/vision/DESIGN.md §15) ──────────────────
@@ -435,6 +510,19 @@ def with_blocked(messages: list[dict], reasons: dict[str, str]) -> list[dict]:
         refs = m.get("media")
         blocked = block_refs(refs, reasons) if isinstance(refs, list) else None
         out.append({**m, "media": blocked} if blocked is not None else m)
+    return out
+
+
+def unblocked_media(messages: list[dict]) -> list[MediaRef]:
+    """요청에 실린, 막히지 않은 매체 — 같은 내용(sha256)은 한 번, 처음 본 순서."""
+    out: list[MediaRef] = []
+    for m in messages:
+        for r in m.get("media") or []:
+            if not isinstance(r, dict):
+                continue
+            ref = MediaRef.from_dict(r)
+            if not ref.blocked and ref.sha256 not in {x.sha256 for x in out}:
+                out.append(ref)
     return out
 
 

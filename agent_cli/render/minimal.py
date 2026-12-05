@@ -14,6 +14,7 @@ from rich.markdown import Markdown
 from rich.markup import escape
 from rich.text import Text
 
+from agent_cli import video
 from agent_cli.images import is_placeholder_line
 from agent_cli.render.base import Renderer
 from agent_cli.token_estimator import estimate_tokens
@@ -568,11 +569,7 @@ class MinimalRenderer(Renderer):
         이미지는 `🖼` 줄로 (v10.60.0 — 주입 메시지도 이미지를 실을 수 있다)."""
         self._p(f"  📨 {content}", highlight=False, markup=False)
         for ref in media or []:
-            self._p(
-                f"  🖼 {ref.get('path')} ({ref.get('width')}×{ref.get('height')})",
-                highlight=False,
-                markup=False,
-            )
+            self._p(media_echo_line(ref), highlight=False, markup=False)
 
     def status(self, state: str, message: str, turn: int = 0) -> None:
         it = f"  turn {turn}" if turn else ""
@@ -1085,3 +1082,10 @@ class MinimalRenderer(Renderer):
         if item.detail:
             self.con.print(item.detail, highlight=False, markup=False)
         self.con.print(f"  {item.answer_hint()}", style=_MUTED, markup=False)
+
+
+def media_echo_line(ref: dict) -> str:
+    """콘솔의 매체 한 줄 — 그림 ``  🖼 a.png (1280×720)``, 영상 ``  🎞 demo.mp4 (4.1 MB)`` (v10.180.0)."""
+    if str(ref.get("mime") or "").startswith("video/"):
+        return f"  🎞 {ref.get('path')} ({video.human_size(int(ref.get('bytes') or 0))})"
+    return f"  🖼 {ref.get('path')} ({ref.get('width')}×{ref.get('height')})"

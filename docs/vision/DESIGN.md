@@ -418,3 +418,21 @@ gcode 과제 `-n 1` 40 트라이얼 중 3회(`tb21-glm53flash-oq4-off-n1-{base-8
 - **막힌 참조**는 토큰 추정에 들지 않고(보내지 않는다), 압축 요약기의 첨부 목록에서도 빠진다. 웹 카드에는 썸네일로 보인다.
 - 따로 푸는 길은 없다 — 다시 열거나 다시 붙이면 새 참조다(같은 내용이면 같은 sha256 이라 다음 400 전까지는 보낸다).
 
+## 16. 영상 (v10.180.0, 영상 입력 2단계 — `PROP-media-stage2.md`)
+
+- **종류 줄** `media.KINDS["video"]` — `agent_cli/video.py`: 형식 판정(MP4·MOV 는 `ftyp` 와 브랜드 `qt  `, WebM·MKV 는 EBML DocType;
+  판정에 읽는 머리 64 바이트), 자리표시 `[video: {path} ({size})]`(1024 단위 소수 한 자리 `human_size`), 토큰 12,000 고정, 가로·세로를 재지
+  않아 참조에 그 칸이 없다, 보내기 전 바이트는 원본 그대로, `caches_encoding` 거짓 — base64 를 기억하지 않고 판정(해시·실패 사유)만(사용자
+  결정: 메모리).
+- **models.json** `video_input`(조각 모양 표 `video.VIDEO_PARTS` 의 키 — `video_url` 은 oMLX 로 확인했다, `file`(LiteLLM)·`input_video`(llama.cpp — `data` 만) 는 각 서버의 문서에서 가져온 모양이고 살아 있는 서버로 확인하지 않았다)·`separate_media`.
+  `kind_seen("video")` = `video_input` 이 있다(탐지 없음). 모르는 값은 `ModelEntryError` — 부팅 종료 2, 모델 바꾸기는 그 문장.
+  OpenAI 호환만 영상 조각이 있고 Anthropic 은 언제나 못 봄 줄.
+- **혼합** `expand(one_kind=)` — `separate_media` 모델은 호출마다 실릴 참조(볼 수 있음·조각 있음·막히지 않음) 가운데 가장 나중 것의 종류만.
+  줄의 차례: 못 봄 → 막힘 → 밀림(`MIXED_LINE`) → 읽기 실패 → 조각.
+- **거절 3단계** `LLMCaller._retry_steps` — §15 의 `_leave_out` 에 `(뺄 매체, 상태 줄)` 을 차례로 끼운다. 영상: 400 + 문장에 `video` +
+  요청에 막히지 않은 영상 → ① 이전 영상(새 것이 아닌 영상) ② 새 영상(마지막 assistant 뒤), 없는 쪽은 건너뛴다. 사유는 첫 거절의
+  `the server rejected it — {server_message}`. 그림 디코딩 불가는 같은 꼴의 한 단계(새 그림만). 성공한 단계의 뺌만 기록.
+- **압축** — 그림 자리(요약기 첨부 `_evicted_image_refs`·목록 `_evicted_images`·경계 IMAGES 항목)는 그림만(`_image_refs`).
+- **CLI** `--video`(`_stage_query_media(paths, kind, flag)`, `_require_video`), 콘솔 줄 `media_echo_line` — `🎞 path (size)`.
+- 웹 첨부·썸네일(5단계), `view_video`·`read_file` 바꿔 주기·에이전트 사이(3단계), 설명(4단계)은 아직이다.
+

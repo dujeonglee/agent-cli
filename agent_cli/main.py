@@ -39,12 +39,14 @@ from agent_cli.knobs import knob_options
 from agent_cli.main_input import human_addr
 from agent_cli.providers import (
     Credentials,
+    ModelEntryError,
     UnsupportedModelError,
     create_provider,
     get_capabilities,
 )
 from agent_cli.render import C, console, get_renderer
 from agent_cli.render.base import interactive_lock
+from agent_cli.render.minimal import media_echo_line
 from agent_cli.session_slots import get_agent_registry
 from agent_cli.terminate import CLOSE_WAIT_S, SigTerm, Terminated, wait_left
 from agent_cli.tools.result import ToolResult
@@ -1305,9 +1307,9 @@ def _dispatch_skill(
     return skill_result
 
 
-def _stage_query_images(paths: list[str] | None) -> list[dict]:
-    """`run --image` (v10.59.0): 파일을 확인하고 워크스페이스 밖이면
-    ``.agent-cli/tmp/uploads/`` 로 들여온 참조 목록. 잘못된 경로는 즉시 종료."""
+def _stage_query_media(paths: list[str] | None, kind: str, flag: str) -> list[dict]:
+    """`run --image`·`--video` (v10.59.0·v10.180.0): 파일을 확인하고 워크스페이스 밖이면
+    ``.agent-cli/tmp/uploads/`` 로 들여온 참조 목록 — 그 플래그의 종류만. 잘못된 경로·다른 종류는 즉시 종료."""
     if not paths:
         return []
     from agent_cli import media as _media
@@ -1315,12 +1317,15 @@ def _stage_query_images(paths: list[str] | None) -> list[dict]:
     refs: list[dict] = []
     for p in paths:
         try:
-            refs.append(_media.stage_upload(p).to_dict())
+            ref = _media.stage_upload(p)
+            if ref.kind != kind:
+                raise ValueError(f"{p}: not a {_media.KINDS[kind].noun}")
         except ValueError as e:
             console.print(
-                f"--image: {e}", style=C["error"], markup=False, highlight=False
+                f"{flag}: {e}", style=C["error"], markup=False, highlight=False
             )
             raise typer.Exit(1) from None
+        refs.append(ref.to_dict())
     return refs
 
 
@@ -1334,6 +1339,19 @@ def _require_vision(binding) -> None:
         console.print(
             f"--image: model '{binding.model}' cannot view images "
             f"(supports_vision is false, or the vision probe failed).",
+            style=C["error"],
+            markup=False,
+            highlight=False,
+        )
+        raise typer.Exit(1)
+
+
+def _require_video(binding) -> None:
+    """모델이 영상을 받는지(models.json ``video_input`` — 탐지 없음) — 못 받으면 즉시 종료 (v10.180.0)."""
+    if binding.capabilities.video_input is None or binding.provider_name != "openai":
+        console.print(
+            f"--video: model '{binding.model}' takes no video input "
+            f"(models.json video_input is not set).",
             style=C["error"],
             markup=False,
             highlight=False,
@@ -1671,6 +1689,10 @@ def _setup_provider(
             f"Unsupported model: {e}", style=C["error"], markup=False, highlight=False
         )
         raise typer.Exit(1) from e
+    except ModelEntryError as e:
+        # models.json 에 적은 값을 쓸 수 없다 — 설정 오류(2)
+        console.print(str(e), style=C["error"], markup=False, highlight=False)
+        raise typer.Exit(2) from e
     finally:
         set_progress_callback(None)
 
@@ -1986,6 +2008,13 @@ _IMAGE_OPTION = typer.Option(
     "workspace are copied to .agent-cli/tmp/uploads/. Fails immediately when the "
     "model cannot view images (models.json supports_vision / probe).",
 )
+_VIDEO_OPTION = typer.Option(
+    None,
+    "--video",
+    help="Attach a video to QUERY (MP4/MOV/WebM/MKV, repeatable), sent as is. Files "
+    "outside the workspace are copied to .agent-cli/tmp/uploads/. Fails immediately "
+    "when the model takes no video input (models.json video_input).",
+)
 
 
 @app.command()
@@ -2059,6 +2088,7 @@ def run(
         "file is not created; use the exit code (0 answered, 1 failed or no answer).",
     ),
     image: list[str] | None = _IMAGE_OPTION,
+    video: list[str] | None = _VIDEO_OPTION,
     title: str = _TITLE_OPTION,
     endpoint: str | None = _ENDPOINT_OPTION,
     knob_args: dict | None = None,  # `@knob_options` 가 채운다 (v10.43.0)
@@ -2068,7 +2098,10 @@ def run(
     Exit status: 0 the run succeeded, 1 it failed (LLM error, max turns, failed skill, unknown command), 2 configuration or usage error, 130 interrupted. "/sh <cmd>" exits with the command's own status (124 on timeout).
     """
     _apply_style(style)
-    query_media = _stage_query_images(image)
+    # 그림들 다음 영상들 — 두 플래그 사이의 순서는 typer 가 넘기지 않는다
+    query_media = _stage_query_media(image, "image", "--image") + _stage_query_media(
+        video, "video", "--video"
+    )
     if is_blank_words(query, query_media):
         # 글도 이미지도 없는 질의는 말이 아니다 — 세션을 만들기 전에 끝낸다(main 앞의 문 `MainInput.enqueue` 와 같은 판정)
         console.print("query is empty", style=C["error"], markup=False)
@@ -2101,8 +2134,10 @@ def run(
         endpoint=endpoint,
         recorded_endpoint=session_resumed.endpoint if session_resumed else None,
     )
-    if query_media:
+    if image:
         _require_vision(binding)
+    if video:
+        _require_video(binding)
 
     # MCP servers
     mcp_manager, mcp_tools = _setup_mcp()
@@ -2236,7 +2271,7 @@ def run(
 
         for ref in query_media:
             console.print(
-                f"  🖼 {ref['path']} ({ref['width']}×{ref['height']})",
+                media_echo_line(ref),
                 style=C["muted"],
                 markup=False,
                 highlight=False,

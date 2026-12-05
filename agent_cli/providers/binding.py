@@ -65,7 +65,7 @@ class ModelBinding:
             return ""
         from agent_cli.config import get_model_entry
         from agent_cli.dialects import resolve_dialect
-        from agent_cli.providers.capabilities import _build_from_entry
+        from agent_cli.providers.capabilities import ModelEntryError, _build_from_entry
 
         entry = get_model_entry(model)
         if entry is None:
@@ -89,8 +89,12 @@ class ModelBinding:
                 "(history is rendered per dialect); start a new session or force "
                 "--dialect"
             )
+        try:
+            capabilities = _build_from_entry(entry)
+        except ModelEntryError as exc:
+            return str(exc)
         self.model = model
-        self.capabilities = _build_from_entry(entry)
+        self.capabilities = capabilities
         return ""
 
     def pinned(self, model: str) -> ModelBinding:

@@ -444,23 +444,23 @@ class TestQueueAndRequest:
 
 
 class TestCliStaging:
-    def test_stage_query_images_returns_dicts(self, tmp_path, monkeypatch):
+    def test_stage_query_media_returns_dicts(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
-        from agent_cli.main import _stage_query_images
+        from agent_cli.main import _stage_query_media
 
         make_png(tmp_path / "a.png")
-        refs = _stage_query_images(["a.png"])
+        refs = _stage_query_media(["a.png"], "image", "--image")
         assert refs[0]["path"] == "a.png" and refs[0]["width"] == 64
-        assert _stage_query_images(None) == []
+        assert _stage_query_media(None, "image", "--image") == []
 
-    def test_stage_query_images_bad_path_exits(self, tmp_path, monkeypatch):
+    def test_stage_query_media_bad_path_exits(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         import typer
 
-        from agent_cli.main import _stage_query_images
+        from agent_cli.main import _stage_query_media
 
         with pytest.raises(typer.Exit):
-            _stage_query_images([str(tmp_path / "missing.png")])
+            _stage_query_media([str(tmp_path / "missing.png")], "image", "--image")
 
     def test_require_vision_exits_when_model_cannot_see(self):
         import typer
