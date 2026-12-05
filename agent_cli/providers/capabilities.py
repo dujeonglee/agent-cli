@@ -276,6 +276,21 @@ def vision_support(
     return hit
 
 
+def kind_seen(
+    kind: str,
+    caps: ModelCapabilities,
+    transport_factory,
+    base_url: str,
+    model: str,
+    credentials: Credentials,
+) -> bool:
+    """모델이 그 매체 종류(``media.KINDS`` 의 키)를 보는가 — 매체 종류 표의 능력 칸.
+    판정은 공급자 층의 일이라 표(층 1)가 아니라 여기 있다. 모르는 종류는 못 본다."""
+    if kind == "image":
+        return vision_support(caps, transport_factory, base_url, model, credentials)
+    return False
+
+
 def vision_known(caps: ModelCapabilities, base_url: str, model: str) -> bool | None:
     """지금 **아는** 값만 — 등록값, 없으면 이 프로세스가 이미 프로브한 결과,
     둘 다 없으면 ``None``. 프로브하지 않는다 (v10.60.0): 웹 📎 가 부팅마다

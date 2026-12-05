@@ -89,7 +89,7 @@ class McpTool(Tool):
                 args,
                 stopped=getattr(ctx, "stopped", None),
             )
-            text, images = _extract_mcp_result(
+            text, media = _extract_mcp_result(
                 result, f"{self._server}-{self._tool_name}"
             )
             # 서버가 도구 오류로 답했다(MCP `isError`) — 글은 그대로, 실패로 기록한다.
@@ -98,8 +98,8 @@ class McpTool(Tool):
                 getattr(result, "isError", None) is True
                 or getattr(result, "is_error", None) is True
             ):
-                return ToolResult(False, error=text, images=images)
-            return ToolResult(True, output=text, images=images)
+                return ToolResult(False, error=text, media=media)
+            return ToolResult(True, output=text, media=media)
         except McpCallTimedOut as e:
             return ToolResult(
                 False,
@@ -126,7 +126,7 @@ def _extract_mcp_result(result: Any, label: str = "mcp") -> tuple[str, list[dict
 
     글 조각은 그대로. **이미지 조각**(``type == "image"``, base64 ``data`` +
     ``mimeType``)은 v10.61.0 부터 파일로 둔다 — ``.agent-cli/tmp/mcp/<epoch>-
-    <label>-<n>.<ext>`` — 그리고 글에는 자리표시 줄 + 저장 위치, ``images`` 에
+    <label>-<n>.<ext>`` — 그리고 글에는 자리표시 줄 + 저장 위치, ``media`` 에
     참조(docs/vision/DESIGN.md §5). 종전엔 base64 전체가 글로 들어가 수만
     토큰을 먹고 모델은 보지도 못했다. 보는 형식(PNG/JPEG/GIF/WebP)이 아니거나
     base64 가 깨졌으면 저장만 하거나 사유 한 줄. ``label`` 은 파일 이름용
@@ -138,7 +138,7 @@ def _extract_mcp_result(result: Any, label: str = "mcp") -> tuple[str, list[dict
     # MCP SDK returns CallToolResult with content list
     if hasattr(result, "content"):
         parts: list[str] = []
-        images: list[dict] = []
+        media: list[dict] = []
         n = 0
         for item in result.content:
             if hasattr(item, "text"):
@@ -150,23 +150,24 @@ def _extract_mcp_result(result: Any, label: str = "mcp") -> tuple[str, list[dict
                 text, ref = _save_mcp_image(item, label, n)
                 parts.append(text)
                 if ref is not None:
-                    images.append(ref)
+                    media.append(ref)
             elif hasattr(item, "data"):
                 parts.append(str(item.data))
             else:
                 parts.append(str(item))
-        return ("\n".join(parts) if parts else "(no output)"), images
+        return ("\n".join(parts) if parts else "(no output)"), media
 
     return str(result), []
 
 
 def _save_mcp_image(item: Any, label: str, n: int) -> tuple[str, dict | None]:
-    """이미지 조각 하나를 파일로 — ``(글 한두 줄, ImageRef dict | None)``."""
+    """이미지 조각 하나를 파일로 — ``(글 한두 줄, MediaRef dict | None)``."""
     import base64
     import binascii
     from pathlib import Path
 
     from agent_cli import images as _images
+    from agent_cli import media as _media
 
     # SDK 세대마다 필드 이름이 다르다 — 1.x 는 ``mimeType``, 2.x 는 ``mime_type``
     # (직렬화 별칭만 camelCase). CI(리눅스, 최신 SDK)에서 .bin 으로 떨어진 실측.
@@ -184,12 +185,12 @@ def _save_mcp_image(item: Any, label: str, n: int) -> tuple[str, dict | None]:
         mime.split("/", 1)[1] if "/" in mime else "bin"
     )
     safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", label) or "mcp"
-    dest = _images.fresh_upload_path(
+    dest = _media.fresh_upload_path(
         Path.cwd(), f"{safe}-{n}.{ext}", subdir=_images.MCP_IMAGE_DIR
     )
     dest.write_bytes(data)
     try:
-        ref = _images.make_ref(dest)
+        ref = _media.make_ref(dest)
     except ValueError:
         note = (
             f"(image #{n}: {mime or 'unknown type'}, {len(data):,} bytes — saved to "

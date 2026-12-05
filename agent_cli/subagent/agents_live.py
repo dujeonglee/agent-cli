@@ -1280,7 +1280,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         *,
         author: str = "main",
         expects_reply: bool = True,
-        images: list[dict] | None = None,
+        media: list[dict] | None = None,
         item_id: str = "",
         kind: str = "",
         re: str = "",
@@ -1315,9 +1315,9 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         ``"reply"``·``"answer"``. 봉투는 받는 런이 항목을 읽을 때 그린다
         (:meth:`_model_text`) — 창과 대화 로그에는 본문만 남는다.
 
-        ``images`` (v10.61.0): 사람이 창에서 붙인 이미지 참조(``ImageRef`` dict,
-        웹 `/api/agent/{key}/input` 의 ``images``) — inbox 항목과 🤝 창 메시지에
-        실리고 그 런의 시작 user 레코드 ``images`` 가 된다(docs/vision/DESIGN.md §5).
+        ``media`` (v10.61.0): 사람이 창에서 붙인 매체 참조(``MediaRef`` dict,
+        웹 `/api/agent/{key}/input` 의 ``media``) — inbox 항목과 🤝 창 메시지에
+        실리고 그 런의 시작 user 레코드 ``media`` 가 된다(docs/vision/DESIGN.md §5).
 
         ``expects_reply`` (v5.11): 이 아이템 처리 후 산출물을 발신자에게
         되돌릴지. main/watch/user·peer 요청=True(회신 라우팅), 배달된 peer
@@ -1340,7 +1340,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         if not self._agent_alive(f"agent:{key}"):
             reason = f" ({tm.error})" if tm.error else ""
             return f'agent "{key}" is dead{reason} — spawn a new one'
-        if is_blank_words(message, images):  # 이미지만 든 말도 일감이다
+        if is_blank_words(message, media):  # 이미지만 든 말도 일감이다
             return "empty message"
         # Stamp the request's time BEFORE enqueuing. The worker runs on its own
         # thread and can dequeue + emit ``begin_agent_work`` (scope_start) the
@@ -1385,8 +1385,8 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
             # 런을 열지 않는 항목 (v10.142.0, "Stop everything" 의 정지 회신) — 봉투의 `wakes` 가 거짓이라
             # 워커를 깨우지 않고 줄에 남아 다음 런의 첫 흡수가 읽는다(`Postbox.take_next`). 재시작은 버린다(5c-0).
             item["opens_run"] = False
-        if images:
-            item["images"] = [dict(r) for r in images]
+        if media:
+            item["media"] = [dict(r) for r in media]
         # 답이든 일감이든 **항상** 창·로그·로스터에 남긴다 — 답만 건너뛰면
         # 🤝 창과 conversation.jsonl(=resume 재생 소스)에서 사라진다. 기록은 넣기와 한 구간(`_enqueue`).
         payload = {
@@ -1404,8 +1404,8 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
             "profile": tm.profile_name,
             "instance_name": tm.instance_name,
         }
-        if images:
-            payload["images"] = [dict(r) for r in images]  # 창의 썸네일 (v10.61.0)
+        if media:
+            payload["media"] = [dict(r) for r in media]  # 창의 썸네일 (v10.61.0)
         self._enqueue(
             tm,
             item,
@@ -1540,7 +1540,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                             "id": uid,
                             "author": author,
                             "text": self._model_text(item, bare=True),
-                            "images": item.get("images") or [],
+                            "media": item.get("media") or [],
                         }
                     }
                 )

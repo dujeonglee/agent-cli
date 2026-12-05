@@ -1025,7 +1025,7 @@ class TestMcpImageContent:
         assert r.success
         files = list((tmp_path / ".agent-cli" / "tmp" / "mcp").iterdir())
         assert len(files) == 1 and files[0].name.endswith("-plots-render-1.png")
-        ref = r.images[0]
+        ref = r.media[0]
         assert (ref["width"], ref["height"], ref["mime"]) == (48, 24, "image/png")
         lines = r.output.splitlines()
         assert lines[0] == "chart below"
@@ -1051,7 +1051,7 @@ class TestMcpImageContent:
             ]
         )
         r = McpTool(manager, "s", "t", "T", {}).run({})
-        assert r.success and r.images == []
+        assert r.success and r.media == []
         assert "base64 data was invalid" in r.output
         assert not (tmp_path / ".agent-cli").exists()
 
@@ -1072,7 +1072,7 @@ class TestMcpImageContent:
             content=[ImageContent(type="image", data=svg, mimeType="image/svg+xml")]
         )
         r = McpTool(manager, "s", "t", "T", {}).run({})
-        assert r.success and r.images == []
+        assert r.success and r.media == []
         assert "cannot be shown" in r.output and "saved to" in r.output
         files = list((tmp_path / ".agent-cli" / "tmp" / "mcp").iterdir())
         assert len(files) == 1 and files[0].suffix == ".svg+xml"

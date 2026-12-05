@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import functools
+
 import requests
 
 from agent_cli import images as _images
+from agent_cli import media as _media
 from agent_cli.constants import (
     LLM_API_TIMEOUT,
 )
@@ -19,7 +22,7 @@ from agent_cli.providers.base import (
 from agent_cli.providers.capabilities import (
     ANTHROPIC_THINKING_ON,
     ModelCapabilities,
-    vision_support,
+    kind_seen,
 )
 from agent_cli.providers.credentials import Credentials
 from agent_cli.providers.http import (
@@ -81,21 +84,21 @@ class AnthropicProvider:
         # hits (see system_prompt.py: Date excluded for this reason).
         # Non-Claude endpoints that don't recognize cache_control should
         # ignore the field; behavior on strict proxies is unverified.
-        # 이미지 (v10.59.0): ``images`` 참조를 여기서만 ``image`` 블록으로 펼친다
-        # — openai.py 와 같은 자리·같은 규칙(못 보면 글로 남긴다).
-        enabled = any(
-            isinstance(m.get("images"), list) and m["images"] for m in messages
-        ) and vision_support(
-            capabilities,
-            self.capability_transport,
-            self.base_url,
-            model,
-            self.credentials,
-        )
-        messages = _images.expand(
+        # 매체 (v10.59.0 그림): 참조를 여기서만 조각으로 펼친다 — openai.py 와 같은
+        # 자리·같은 규칙(못 보면 글로 남긴다).
+        messages = _media.expand(
             messages,
-            enabled=enabled,
-            part=_images.anthropic_part,
+            seen=functools.cache(
+                lambda kind: kind_seen(
+                    kind,
+                    capabilities,
+                    self.capability_transport,
+                    self.base_url,
+                    model,
+                    self.credentials,
+                )
+            ),
+            parts={"image": _images.anthropic_part},
             blocked=(kwargs.get("settings") or CallSettings()).blocked_images,
         )
         body: dict = {

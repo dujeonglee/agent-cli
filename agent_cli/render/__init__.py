@@ -105,14 +105,14 @@ def render_step(
     stopped: bool = False,
     requests: list | None = None,
     hidx: int | None = None,
-    images: list[dict] | None = None,
+    media: list[dict] | None = None,
     item: str = "",
 ) -> None:
     # ``item`` (v10.165.0): 작업 구간 도중 흡수된 배달의 id — web 이 그 관찰 카드에 달아 블록 머리 줄에서 찾아간다.
     # ``hidx`` (v10.6.0): 이 카드가 그리는 history 레코드의 서수 — 챗의 모델 시점
     # 경계 판정용. 레코드보다 먼저 그리는 카드는 ``ctx.next_ordinal``, 뒤에 그리는
     # 카드는 ``ctx.last_ordinal`` 을 넘긴다. CLI 는 무시한다.
-    # ``images`` (v10.60.0): 관찰에 딸린 이미지 참조 — web 썸네일.
+    # ``media`` (v10.60.0): 관찰에 딸린 이미지 참조 — web 썸네일.
     if hidx is not None:
         _renderer.note_record(hidx)
     if step_type == "thought":
@@ -130,7 +130,7 @@ def render_step(
                 tool_name,
                 success=success,
                 stopped=stopped,
-                images=images,
+                media=media,
                 item=item,
             )
         elif step_type == "final":

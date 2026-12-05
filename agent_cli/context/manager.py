@@ -44,6 +44,7 @@ from pathlib import Path
 # I/O primitive 는 store 소유. manager 는 캐시 + 압축 정책만.
 from agent_cli import images as _images
 from agent_cli import item_ids
+from agent_cli import media as _media
 from agent_cli.context import store
 from agent_cli.context.render import (
     _estimate_message_tokens,
@@ -566,7 +567,7 @@ class ContextManager:
             return _estimate_message_tokens(message)
         return max(
             1, round(_message_bytes(message) * self._token_ratio)
-        ) + _images.message_image_tokens(message)
+        ) + _media.message_media_tokens(message)
 
     def _sum_tokens(self, messages) -> int:
         return sum(self._scaled_tokens(m) for m in messages)
@@ -1143,7 +1144,7 @@ class ContextManager:
                 f"{content}\n\nThe images from this transcript are attached "
                 f"below, in this order:\n{order}"
             )
-            summary_msg["images"] = refs
+            summary_msg["media"] = refs
         return [summary_msg]
 
     def _boundary_prefix(self, evict_set: list[dict]) -> tuple[list[dict], int] | None:
@@ -1214,7 +1215,7 @@ class ContextManager:
         if built is None:
             return None
         prefix, through = built
-        images = _images.mentions_image(prefix) or any(m.get("images") for m in prefix)
+        images = _images.mentions_image(prefix) or any(m.get("media") for m in prefix)
         instruction = boundary_instruction(
             prior_summary=bool(self._summary), images=images
         )
@@ -1748,7 +1749,7 @@ def _evicted_image_refs(records: list[dict]) -> list[dict]:
     seen: set[tuple[str, str]] = set()
     out: list[dict] = []
     for rec in records:
-        for r in rec.get("images") or []:
+        for r in rec.get("media") or []:
             if not isinstance(r, dict) or not r.get("path"):
                 continue
             key = (str(r.get("path")), str(r.get("sha256") or ""))
@@ -1763,10 +1764,10 @@ def _evicted_images(records: list[dict]) -> list[str]:
     """내보낸 레코드들의 이미지 — ``경로 (W×H)``, 처음 본 순서."""
     out: list[str] = []
     for rec in records:
-        for r in rec.get("images") or []:
+        for r in rec.get("media") or []:
             if not isinstance(r, dict) or not r.get("path"):
                 continue
-            ref = _images.ImageRef.from_dict(r)
+            ref = _media.MediaRef.from_dict(r)
             out.append(f"{ref.path} ({ref.width}×{ref.height})")
     return out
 

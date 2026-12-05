@@ -50,7 +50,7 @@ class WebSurface:
             f"[{nickname}]: {text}",
             author=nickname,
             hidx=hidx,
-            images=item.get("images") or None,  # v10.60.0 말풍선 아래 썸네일
+            media=item.get("media") or None,  # v10.60.0 말풍선 아래 썸네일
         )
 
     def bind_stop(self, event: threading.Event | None) -> None:
@@ -64,7 +64,7 @@ class WebSurface:
         handled = handle_slash_command(
             text, self._renderer, ctx=self._ctx
         ) or self._dispatch(text, self._stop, item)
-        if handled and (item or {}).get("images") and not command_takes_images(text):
+        if handled and (item or {}).get("media") and not command_takes_images(text):
             WebDispatchOutput(self._renderer).agent_dispatch_result(
                 IMAGES_NOT_TAKEN, False
             )
@@ -74,7 +74,7 @@ class WebSurface:
         # 못 보는 모델에 이미지가 왔다 (v10.60.0): 런은 연다(자리표시 줄로 가고
         # 공급자가 사유를 적는다) — 다만 화면에 한 줄 알린다. 프로브 결과는
         # 기억되므로 다음 `/api/images/support` 부터 📎 가 숨는다.
-        if not start.images:
+        if not start.media:
             return
         from agent_cli.providers.capabilities import binding_sees_images
 

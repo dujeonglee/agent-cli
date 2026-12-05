@@ -743,12 +743,12 @@ class WebRenderer(Renderer):
         instance_name: str = "",
         fallback: bool = False,
         absorbed_into: str | None = None,
-        images: list[dict] | None = None,
+        media: list[dict] | None = None,
     ) -> None:
         """P4: teammate 대화 창 메시지 — persistent 라 재접속 replay 로
         창 내용이 복원된다 (버퍼 윈도우 내에서).
 
-        ``images`` (v10.61.0, additive): 사람이 창에서 붙인 이미지 참조 — ⏳
+        ``media`` (v10.61.0, additive): 사람이 창에서 붙인 이미지 참조 — ⏳
         대기 줄·런 머리의 썸네일. ``conversation.jsonl`` 에 그대로 남아 resume
         재생(`_replay_conversation`)도 같은 값을 싣는다.
 
@@ -779,8 +779,8 @@ class WebRenderer(Renderer):
             data["fallback"] = True
         if absorbed_into is not None:
             data["absorbed_into"] = absorbed_into
-        if images:
-            data["images"] = list(images)
+        if media:
+            data["media"] = list(media)
         self._emit("agent_msg", data, persistent=True)
 
     def clear_agent_conversation(self, key: str) -> None:
@@ -986,7 +986,7 @@ class WebRenderer(Renderer):
                     stopped=bool(
                         msg.get("stopped")
                     ),  # 옛 레코드(칸 없음)는 멈춤이 아님 — ✗ 그대로
-                    images=msg.get("images") or None,  # v10.60.0 썸네일 재생
+                    media=msg.get("media") or None,  # v10.60.0 썸네일 재생
                     item=str(msg.get("item") or ""),  # 흡수된 배달의 id (v10.165.0)
                 )
             else:
@@ -1018,9 +1018,9 @@ class WebRenderer(Renderer):
                             "author": author,
                             "text": raw,
                         }
-                    images = msg.get("images") or None  # v10.60.0 썸네일 재생
+                    media = msg.get("media") or None  # v10.60.0 썸네일 재생
                     if author and is_user:
-                        self.push_user_message(content, author=author, images=images)
+                        self.push_user_message(content, author=author, media=media)
                     elif author and not is_user:
                         # 사람이 아닌 발신자 = 에이전트 메일 깨우기. 라이브처럼
                         # 그리지 않는다(v10.51.0) — 그 런의 관찰 줄이 메일이다.
@@ -1028,7 +1028,7 @@ class WebRenderer(Renderer):
                         # 파란 말풍선이 resume 때 되살아났다(그래서 이 분기).
                         pass
                     else:
-                        self.push_user_message(content, images=images)
+                        self.push_user_message(content, media=media)
         elif role == "assistant":
             thought = msg.get("thought", "") or ""
             ops = msg.get("ops")
@@ -1321,7 +1321,7 @@ class WebRenderer(Renderer):
         tool_name: str | None = None,
         success: bool = True,
         stopped: bool = False,
-        images: list[dict] | None = None,
+        media: list[dict] | None = None,
         item: str = "",
     ) -> None:
         payload: dict = {
@@ -1336,10 +1336,10 @@ class WebRenderer(Renderer):
         # ``item`` (v10.165.0, additive): 작업 구간 도중 흡수된 배달의 id — 카드의 ``data-item``. 없으면 키도 없다.
         if item:
             payload["item"] = item
-        # ``images`` (v10.60.0, additive): 관찰 레코드의 ImageRef dict — 카드가
+        # ``media`` (v10.60.0, additive): 관찰 레코드의 MediaRef dict — 카드가
         # `api/workspace/file?path=` 썸네일을 그린다. 없으면 키도 없다.
-        if images:
-            payload["images"] = list(images)
+        if media:
+            payload["media"] = list(media)
         self._emit("observation", payload, persistent=True)
 
     def final(self, content: str, turn: int, requests: list | None = None) -> None:
@@ -2180,7 +2180,7 @@ class WebRenderer(Renderer):
         content: str,
         author: str = "",
         hidx: int | None = None,
-        images: list[dict] | None = None,
+        media: list[dict] | None = None,
     ) -> None:
         """Echo a user-typed chat message into the persistent event
         stream so the frontend renders it as a card.
@@ -2189,7 +2189,7 @@ class WebRenderer(Renderer):
         needs it for the model-view boundary (``ctx_view``). None for UI-only
         echoes that have no record.
 
-        ``images`` (v10.60.0, additive): the message's ``ImageRef`` dicts —
+        ``media`` (v10.60.0, additive): the message's ``MediaRef`` dicts —
         thumbnails under the bubble. Omitted from the payload when empty.
 
         Callers: the worker's run-start echo, the loop's turn-boundary
@@ -2206,8 +2206,8 @@ class WebRenderer(Renderer):
         payload: dict = {"content": content}
         if author:
             payload["author"] = author
-        if images:
-            payload["images"] = list(images)
+        if media:
+            payload["media"] = list(media)
         if hidx is not None:
             self.note_record(hidx)
         self._emit("user_message", payload, persistent=True)

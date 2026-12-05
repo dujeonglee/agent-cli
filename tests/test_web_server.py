@@ -1344,7 +1344,7 @@ class TestStaticUI:
         )
         surface.echo({"text": "hi", "nickname": "dj"})
         renderer.push_user_message.assert_called_once_with(
-            "[dj]: hi", author="dj", hidx=7, images=None
+            "[dj]: hi", author="dj", hidx=7, media=None
         )
 
     def test_agent_conversation_clear_wired(self, server_and_client):
@@ -3204,11 +3204,11 @@ class TestTeammateEndpoints:
             self.requests = []
             self.killed = []
 
-        def request(self, key, message, *, author="main", images=None):
+        def request(self, key, message, *, author="main", media=None):
             if key == "agt-missing":
                 return f"unknown teammate '{key}'"
             self.requests.append((key, message, author))
-            self.images = images
+            self.media = media
             return ""
 
         def kill(self, key):
@@ -3389,7 +3389,7 @@ def _png_bytes(size=(40, 20), color=(0, 160, 0)) -> bytes:
 
 
 class TestImageUpload:
-    """``POST /api/images/upload`` — 📎·붙여넣기·끌어놓기의 공통 입구."""
+    """``POST /api/media/upload`` — 📎·붙여넣기·끌어놓기의 공통 입구."""
 
     def _setup(self, server, tmp_path):
         server.workspace = tmp_path.resolve()
@@ -3398,7 +3398,7 @@ class TestImageUpload:
         server, _, client = server_and_client
         self._setup(server, tmp_path)
         r = client.post(
-            "/api/images/upload?token=testtoken&name=shot.png", content=_png_bytes()
+            "/api/media/upload?token=testtoken&name=shot.png", content=_png_bytes()
         )
         assert r.status_code == 200, r.text
         ref = r.json()
@@ -3415,7 +3415,7 @@ class TestImageUpload:
         server, _, client = server_and_client
         self._setup(server, tmp_path)
         r = client.post(
-            "/api/images/upload?token=testtoken&name=note.png", content=b"hello"
+            "/api/media/upload?token=testtoken&name=note.png", content=b"hello"
         )
         assert r.status_code == 400
         assert "not a PNG/JPEG/GIF/WebP" in r.json()["detail"]
@@ -3427,7 +3427,7 @@ class TestImageUpload:
         self._setup(server, tmp_path)
         for bad in ("a/b.png", "..", "x\\y.png"):
             r = client.post(
-                f"/api/images/upload?token=testtoken&name={bad}", content=_png_bytes()
+                f"/api/media/upload?token=testtoken&name={bad}", content=_png_bytes()
             )
             assert r.status_code == 400, bad
 
@@ -3435,7 +3435,7 @@ class TestImageUpload:
         server, _, client = server_and_client
         self._setup(server, tmp_path)
         r = client.post(
-            "/api/images/upload?token=wrong&name=a.png", content=_png_bytes()
+            "/api/media/upload?token=wrong&name=a.png", content=_png_bytes()
         )
         assert r.status_code == 401
 
@@ -3486,14 +3486,14 @@ class TestWorkspaceFileVersion:
     def test_overwritten_file_serves_the_recorded_copy(
         self, server_and_client, tmp_path
     ):
-        from agent_cli import images
+        from agent_cli import media
 
         server, _, client = server_and_client
         server.workspace = tmp_path.resolve()
         shot = tmp_path / "shot.png"
         shot.write_bytes(_png_bytes(size=(64, 32)))
         old = shot.read_bytes()
-        ref = images.make_ref(shot)
+        ref = media.make_ref(shot)
         shot.write_bytes(_png_bytes(size=(40, 20)))
         url = f"/api/workspace/file?token=testtoken&path=shot.png&v={ref.sha256}"
         r = client.get(url)
@@ -3504,14 +3504,14 @@ class TestWorkspaceFileVersion:
         assert r.content == shot.read_bytes()
 
     def test_changed_without_a_copy_is_404(self, server_and_client, tmp_path):
-        from agent_cli import images
+        from agent_cli import media
 
         server, _, client = server_and_client
         server.workspace = tmp_path.resolve()
         shot = tmp_path / "shot.png"
         shot.write_bytes(_png_bytes(size=(64, 32)))
-        ref = images.make_ref(shot)
-        images.stored_path(ref.sha256, ref.mime).unlink()
+        ref = media.make_ref(shot)
+        media.stored_path(ref.sha256, ref.mime).unlink()
         url = f"/api/workspace/file?token=testtoken&path=shot.png&v={ref.sha256}"
         assert client.get(url).status_code == 200  # 해시가 맞는 원본
         shot.write_bytes(_png_bytes(size=(40, 20)))
@@ -3530,7 +3530,7 @@ class TestWorkspaceFileVersion:
 
 
 class TestChatWithImages:
-    """``POST /api/input {"kind":"chat","images":[path]}`` → 큐 아이템 ``images``."""
+    """``POST /api/input {"kind":"chat","media":[path]}`` → 큐 아이템 ``media``."""
 
     def test_images_become_refs_on_the_queue_item(self, server_and_client, tmp_path):
         server, _, client = server_and_client
@@ -3539,13 +3539,13 @@ class TestChatWithImages:
         full = str((tmp_path / "shot.png").resolve())
         r = client.post(
             "/api/input?token=testtoken",
-            json={"kind": "chat", "content": "what is this?", "images": [full]},
+            json={"kind": "chat", "content": "what is this?", "media": [full]},
         )
         assert r.status_code == 200, r.text
         item = server.main_input.wait_to_open(0)["message"]
         assert item["text"] == "what is this?"
-        assert len(item["images"]) == 1
-        ref = item["images"][0]
+        assert len(item["media"]) == 1
+        ref = item["media"][0]
         assert (ref["width"], ref["height"], ref["mime"]) == (64, 32, "image/png")
         assert "sha256" in ref and "data" not in ref  # 참조뿐, base64 없음
 
@@ -3555,11 +3555,11 @@ class TestChatWithImages:
         (tmp_path / "a.png").write_bytes(_png_bytes())
         r = client.post(
             "/api/input?token=testtoken",
-            json={"kind": "chat", "content": "", "images": [str(tmp_path / "a.png")]},
+            json={"kind": "chat", "content": "", "media": [str(tmp_path / "a.png")]},
         )
         assert r.status_code == 200
         assert (
-            server.main_input.wait_to_open(0)["message"]["images"][0]["mime"]
+            server.main_input.wait_to_open(0)["message"]["media"][0]["mime"]
             == "image/png"
         )
 
@@ -3590,7 +3590,7 @@ class TestChatWithImages:
         for images in cases:
             r = client.post(
                 "/api/input?token=testtoken",
-                json={"kind": "chat", "content": "hi", "images": images},
+                json={"kind": "chat", "content": "hi", "media": images},
             )
             assert r.status_code == 400, images
         assert server.main_input.wait_to_open(0) is None
@@ -3601,7 +3601,7 @@ class TestChatWithImages:
             "/api/input?token=testtoken", json={"kind": "chat", "content": "hi"}
         )
         assert r.status_code == 200
-        assert server.main_input.wait_to_open(0)["message"]["images"] == []
+        assert server.main_input.wait_to_open(0)["message"]["media"] == []
 
 
 class TestImageSupportEndpoint:
@@ -3654,11 +3654,11 @@ class TestAgentInputImages:
         server.agent_registry = reg
         r = client.post(
             f"/api/agent/agt-1/input?token={server.token}",
-            json={"content": "", "images": [str(tmp_path / "a.png")]},
+            json={"content": "", "media": [str(tmp_path / "a.png")]},
         )
         assert r.status_code == 200, r.text
         assert reg.requests[-1][:2] == ("agt-1", "")
-        assert reg.images[0]["mime"] == "image/png"
+        assert reg.media[0]["mime"] == "image/png"
 
     def test_bad_image_is_400_and_answers_take_none(self, server_and_client, tmp_path):
         server, _, client = server_and_client
@@ -3668,7 +3668,7 @@ class TestAgentInputImages:
         server.agent_registry = reg
         r = client.post(
             f"/api/agent/agt-1/input?token={server.token}",
-            json={"content": "x", "images": ["missing.png"]},
+            json={"content": "x", "media": ["missing.png"]},
         )
         assert r.status_code == 400
         assert reg.requests == []

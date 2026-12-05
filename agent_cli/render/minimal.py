@@ -433,10 +433,10 @@ class MinimalRenderer(Renderer):
         tool_name: str | None = None,
         success: bool = True,
         stopped: bool = False,
-        images: list[dict] | None = None,
+        media: list[dict] | None = None,
         item: str = "",
     ) -> None:
-        # ``images`` 는 쓰지 않는다 — 콘솔은 content 의 자리표시 줄을 🖼 로 찍는다. ``item`` 도(웹의 카드 찾기용).
+        # ``media`` 는 쓰지 않는다 — 콘솔은 content 의 자리표시 줄을 🖼 로 찍는다. ``item`` 도(웹의 카드 찾기용).
         self._print_agent_step(tool_name, success, stopped)
         tool_label = f" {tool_name}" if tool_name else ""
         if tool_name == "interrupt":
@@ -560,14 +560,14 @@ class MinimalRenderer(Renderer):
         content: str,
         author: str = "",
         hidx: int | None = None,
-        images: list[dict] | None = None,
+        media: list[dict] | None = None,
     ) -> None:
         """런 도중 합류한 요청(예약 발화 등)의 에코 (v10.33.0) — run 도 web
         처럼 턴 경계에서 큐를 주입하므로, 합류한 사실이 콘솔에도 보여야 한다.
         런 시작 질의는 호출자가 이미 보여 주므로 여기 오지 않는다. 딸린
         이미지는 `🖼` 줄로 (v10.60.0 — 주입 메시지도 이미지를 실을 수 있다)."""
         self._p(f"  📨 {content}", highlight=False, markup=False)
-        for ref in images or []:
+        for ref in media or []:
             self._p(
                 f"  🖼 {ref.get('path')} ({ref.get('width')}×{ref.get('height')})",
                 highlight=False,

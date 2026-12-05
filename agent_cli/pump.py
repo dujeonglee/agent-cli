@@ -136,7 +136,7 @@ class PumpSurface(Protocol):
         """명령을 처리하고 True — 런을 열지 않는다. 들어올 때 명령으로 표시된 말(`MainInput` 항목의 ``command``)만
         온다. 거짓이면 실행이 받지 않았다(문과 실행 사이에 같은 이름의 경로가 생겼다 — `looks_like_slash_command` 의
         규칙 2) — 부르는 쪽은 그 말을 사람의 말로 다룬다. ``item`` 은 그
-        글을 실어 온 사람의 말 항목(``{text, nickname, images, …}``, 없으면 None — 터미널 줄) — 그 말에 딸린 것(이미지)은
+        글을 실어 온 사람의 말 항목(``{text, nickname, media, …}``, 없으면 None — 터미널 줄) — 그 말에 딸린 것(이미지)은
         그 말이 가는 곳으로 간다 (v10.149.3)."""
 
     def run_starting(self, start: Any) -> None:

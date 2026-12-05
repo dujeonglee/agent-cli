@@ -70,7 +70,7 @@ function runItem(d) {
   var sCell = el("span", ["s"], first);
   it.appendChild(sCell);
   it.appendChild(el("span", ["who"], peerLabel(d.author)));
-  var imgs = Array.isArray(d.images) ? d.images : [];
+  var imgs = Array.isArray(d.media) ? d.media : [];
   if (imgs.length) sCell.appendChild(miniThumbs(imgs)); // 접힌 채로도 보인다 (v10.61.3)
   if (text.trim() !== first || imgs.length) {
     var body = elHtml("div", ["run-item-body", "md"], escapeAndFormat(text));
@@ -350,10 +350,10 @@ export function ovOnAgentMsg(d) {
     }
     var card = el("div", ["card", "card-queued"]);
     card.dataset.item = item;
-    var hasImgs = Array.isArray(d.images) && d.images.length > 0;
-    var qRow = makeRow("⏳", "Queued", firstLineOf(d.text), hasImgs ? thumbStrip(d.images) : null,
+    var hasImgs = Array.isArray(d.media) && d.media.length > 0;
+    var qRow = makeRow("⏳", "Queued", firstLineOf(d.text), hasImgs ? thumbStrip(d.media) : null,
                        ["queued"], el("span", ["peer"], peerLabel(d.author)));
-    if (hasImgs) qRow.querySelector(".s").appendChild(miniThumbs(d.images)); // 접힌 채로도 보인다
+    if (hasImgs) qRow.querySelector(".s").appendChild(miniThumbs(d.media)); // 접힌 채로도 보인다
     card.appendChild(qRow);
     // `d.task_id` 는 **보낸 쪽**의 런이다(peer 워커 스레드의 `_emit` 이
     // 붙인다) — 그걸로 배치하면 이 줄이 남의 블록 몸통에 들어간다. 수신

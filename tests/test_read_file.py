@@ -154,7 +154,7 @@ def test_image_file_is_not_a_text_file(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     _png(tmp_path / "shot.png")
     r = _read_one({"path": "shot.png"})
-    assert not r.success and r.images == []
+    assert not r.success and r.media == []
     assert r.error == "read_file: shot.png is not a text file"
 
 

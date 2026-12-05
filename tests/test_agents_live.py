@@ -4325,7 +4325,7 @@ class TestRequestImages:
         seen = []
 
         def runner(kind, start, ctx):
-            seen.append((start.query, start.images))
+            seen.append((start.query, start.media))
             return _FakeLoopResult(output="ok"), 0.01
 
         reg = make_registry(tmp_path, runner=runner)
@@ -4333,22 +4333,22 @@ class TestRequestImages:
         assert wait_until(lambda: reg.get(key).state == "idle")
         with renderer.lock:
             renderer.calls.clear()
-        assert reg.request(key, "see this", author="user:dj", images=[self.REF]) == ""
+        assert reg.request(key, "see this", author="user:dj", media=[self.REF]) == ""
         assert wait_until(lambda: len(seen) == 1)
         assert seen[0] == ("[user:dj]: see this", [self.REF])
         ins = [
             c[1] for c in renderer.named("agent_message") if c[1]["direction"] == "in"
         ]
-        assert ins and ins[0]["images"] == [self.REF]
+        assert ins and ins[0]["media"] == [self.REF]
         conv = (tmp_path / "agents" / key / "conversation.jsonl").read_text()
-        assert '"images"' in conv  # resume 재생 소스에도 남는다
+        assert '"media"' in conv  # resume 재생 소스에도 남는다
         reg.shutdown_all()
 
     def test_without_images_nothing_changes(self, tmp_path, renderer):
         seen = []
 
         def runner(kind, start, ctx):
-            seen.append(start.images)
+            seen.append(start.media)
             return _FakeLoopResult(output="ok"), 0.01
 
         reg = make_registry(tmp_path, runner=runner)
@@ -4360,5 +4360,5 @@ class TestRequestImages:
         ins = [
             c[1] for c in renderer.named("agent_message") if c[1]["direction"] == "in"
         ]
-        assert ins and "images" not in ins[-1]
+        assert ins and "media" not in ins[-1]
         reg.shutdown_all()

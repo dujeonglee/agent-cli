@@ -4638,7 +4638,7 @@ class TestUserMessageRecords:
             def __init__(self):
                 self.pushed = []
 
-            def push_user_message(self, content, author="", hidx=None, images=None):
+            def push_user_message(self, content, author="", hidx=None, media=None):
                 self.pushed.append((content, author))
 
         stub = _Stub()

@@ -3548,25 +3548,25 @@ class TestImagesOnCards:
         r = WebRenderer()
         conn = WebConnection(id="c1")
         r.hub.register(conn)
-        r.push_user_message("[dj]: look", author="dj", images=[self.REF])
+        r.push_user_message("[dj]: look", author="dj", media=[self.REF])
         event, data = conn.queue.get(timeout=0.5)
         assert event == "user_message"
-        assert data["images"] == [self.REF]
+        assert data["media"] == [self.REF]
         r.push_user_message("plain")
         _, data = conn.queue.get(timeout=0.5)
-        assert "images" not in data
+        assert "media" not in data
 
     def test_observation_carries_images(self):
         r = WebRenderer()
         conn = WebConnection(id="c1")
         r.hub.register(conn)
-        r.observation("[image: shot.png (800×400)]", 1, "read_file", images=[self.REF])
+        r.observation("[image: shot.png (800×400)]", 1, "read_file", media=[self.REF])
         event, data = conn.queue.get(timeout=0.5)
         assert event == "observation"
-        assert data["images"] == [self.REF]
+        assert data["media"] == [self.REF]
         r.observation("text", 1, "shell")
         _, data = conn.queue.get(timeout=0.5)
-        assert "images" not in data
+        assert "media" not in data
 
     def test_replay_restores_images_on_both_records(self, tmp_path):
         from agent_cli.context.manager import ContextManager
@@ -3577,7 +3577,7 @@ class TestImagesOnCards:
                 "role": "user",
                 "content": "[dj]: look\n[image: shot.png (800×400)]",
                 "author": "dj",
-                "images": [self.REF],
+                "media": [self.REF],
             }
         )
         ctx.add(
@@ -3586,14 +3586,14 @@ class TestImagesOnCards:
                 "tool": "read_file",
                 "success": True,
                 "content": "Observation: [image: shot.png (800×400)]",
-                "images": [self.REF],
+                "media": [self.REF],
             }
         )
         r = WebRenderer()
         r.replay_from_history(ctx)
         by_event = {e: d for e, d in r.hub.events}
-        assert by_event["user_message"]["images"] == [self.REF]
-        assert by_event["observation"]["images"] == [self.REF]
+        assert by_event["user_message"]["media"] == [self.REF]
+        assert by_event["observation"]["media"] == [self.REF]
 
     def test_agent_message_carries_images(self):
         """v10.61.0: 에이전트 창의 수신 메시지도 썸네일 — 없으면 키도 없다."""
@@ -3606,12 +3606,12 @@ class TestImagesOnCards:
             author="user:dj",
             text="see",
             item="u-1",
-            images=[self.REF],
+            media=[self.REF],
         )
         _, data = conn.queue.get(timeout=0.5)
-        assert data["images"] == [self.REF]
+        assert data["media"] == [self.REF]
         r.agent_message(
             key="agt-1", direction="in", author="user:dj", text="x", item="u-2"
         )
         _, data = conn.queue.get(timeout=0.5)
-        assert "images" not in data
+        assert "media" not in data

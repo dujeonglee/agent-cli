@@ -5,11 +5,13 @@ Covers: OpenAI, vLLM, LM Studio, mlx-lm, and any /v1/chat/completions endpoint.
 
 from __future__ import annotations
 
+import functools
 import json
 
 import requests
 
 from agent_cli import images as _images
+from agent_cli import media as _media
 from agent_cli.constants import (
     LLM_API_TIMEOUT,
     STOP_INCOMPLETE_TOOL_CALL,
@@ -23,7 +25,7 @@ from agent_cli.providers.base import (
     strip_think_blocks,
     thinking_switch,
 )
-from agent_cli.providers.capabilities import ModelCapabilities, vision_support
+from agent_cli.providers.capabilities import ModelCapabilities, kind_seen
 from agent_cli.providers.credentials import Credentials
 from agent_cli.providers.http import (
     StreamEvent,
@@ -32,10 +34,6 @@ from agent_cli.providers.http import (
     run_sse_stream,
     stream_with_reconnect,
 )
-
-
-def _has_images(messages: list[dict]) -> bool:
-    return any(isinstance(m.get("images"), list) and m["images"] for m in messages)
 
 
 class OpenAIProvider:
@@ -70,19 +68,23 @@ class OpenAIProvider:
             **self.credentials.headers("openai"),
         }
 
-        # 이미지 (v10.59.0): 레코드의 ``images`` 참조를 여기서만 ``image_url``
-        # 조각으로 펼친다 — 방언·컨텍스트는 공급자 모양을 모른다. 모델이 못
-        # 보면(등록값·프로브) 조각 없이 그 사실을 글로 남긴다.
-        enabled = _has_images(messages) and vision_support(
-            capabilities,
-            self.capability_transport,
-            self.base_url,
-            model,
-            self.credentials,
-        )
-        blocked = (kwargs.get("settings") or CallSettings()).blocked_images
-        messages = _images.expand(
-            messages, enabled=enabled, part=_images.openai_part, blocked=blocked
+        # 매체 (v10.59.0 그림): 레코드의 참조를 여기서만 공급자 조각으로 펼친다 —
+        # 방언·컨텍스트는 공급자 모양을 모른다. 모델이 그 종류를 못 보면(등록값·
+        # 프로브) 조각 없이 그 사실을 글로 남긴다. 판정은 그 종류가 실렸을 때만.
+        messages = _media.expand(
+            messages,
+            seen=functools.cache(
+                lambda kind: kind_seen(
+                    kind,
+                    capabilities,
+                    self.capability_transport,
+                    self.base_url,
+                    model,
+                    self.credentials,
+                )
+            ),
+            parts={"image": _images.openai_part},
+            blocked=(kwargs.get("settings") or CallSettings()).blocked_images,
         )
         msgs = [{"role": "system", "content": system}] + messages
 

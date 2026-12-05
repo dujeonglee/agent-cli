@@ -3,10 +3,10 @@
 Endpoints (not exhaustive — see the route decorators):
   - ``GET  /api/health`` — liveness probe (no auth)
   - ``GET  /api/stream`` — SSE event stream (auth via ``token`` query)
-  - ``POST /api/input``  — submit a chat message (``images: [path]`` — workspace images, v10.60.0);
+  - ``POST /api/input``  — submit a chat message (``media: [path]`` — workspace images, v10.60.0);
     a confirmation command (``/approve|/allow|/deny <c-N>``) is answered here, not queued (6d)
-  - ``POST /api/images/upload?name=`` — stage one image under
-    ``.agent-cli/tmp/uploads/`` and return its ``ImageRef`` (v10.60.0)
+  - ``POST /api/media/upload?name=`` — stage one image under
+    ``.agent-cli/tmp/uploads/`` and return its ``MediaRef`` (v10.60.0)
   - ``GET  /api/images/support`` — ``{supported: true|false|null}`` without probing
   - ``GET  /api/workspace/file?path=`` — serve one workspace **image** (thumbnails)
   - ``POST /api/stop``   — stop the in-flight chat/skill/agent turn; body ``{"scope"}`` (v10.142.0):
@@ -61,6 +61,7 @@ from sse_starlette.sse import EventSourceResponse
 from starlette.background import BackgroundTask
 
 from agent_cli import images as _images
+from agent_cli import media as _media
 from agent_cli.command_table import IMAGES_NOT_TAKEN, command_kind, web_input_is_command
 from agent_cli.confirm import ACTION_OF, answer_command
 from agent_cli.constants import EMPTY_WORDS, is_blank_words
@@ -266,7 +267,7 @@ class WebServer:
         # main 앞 사람의 말 — 모든 연결이 넣을 수 있다. 펌프가 하나를 꺼내 런을 열고, 도는 런이 턴 경계마다
         # 나머지를 꺼내 주입한다. 창구(`MainInput.post`)는 세션의 것 — 워커 부트가 레지스트리에 같은 창구를 준다.
         # 서버는 닉네임 해석 + 라이브 대기열 브로드캐스트(on_change)만 얹는다.
-        # Items: ``{id, conn_id, nickname, text, images}``.
+        # Items: ``{id, conn_id, nickname, text, media}``.
         #: 미배달 메일의 대기열 줄 공급자 — web 부트가 꽂는다 (v10.51.0)
         self.mail_source = None
         # 뜨고 내는 한 걸음들 — 대기열(`broadcast_queue`)과 노브 상태(`broadcast_knobs`)
@@ -335,16 +336,16 @@ class WebServer:
         return False
 
     def enqueue(
-        self, conn_id: str | None, text: str, *, images: list[dict] | None = None
+        self, conn_id: str | None, text: str, *, media: list[dict] | None = None
     ) -> dict:
         """Add a user message to the pending queue (any connection may).
-        Returns the queued item ``{id, conn_id, nickname, text, images}``.
-        ``images`` (v10.60.0) — ``ImageRef`` dicts from :meth:`image_refs`."""
+        Returns the queued item ``{id, conn_id, nickname, text, media}``.
+        ``media`` (v10.60.0) — ``MediaRef`` dicts from :meth:`media_refs`."""
         nickname = self.renderer.hub.nickname_for(conn_id)
-        return self.main_input.enqueue(conn_id, text, nickname=nickname, images=images)
+        return self.main_input.enqueue(conn_id, text, nickname=nickname, media=media)
 
     def answer_confirm_command(
-        self, conn_id: str | None, text: str, *, images: list[dict]
+        self, conn_id: str | None, text: str, *, media: list[dict]
     ) -> None:
         """입력창에 친 확인 명령 하나를 이 자리에서 답한다 (6d) — 말풍선을 내고(다른 명령처럼 그 사람의 말로), 결과를
         카드 한 줄로. 함수는 터미널·`run` 의 argv 와 같다(`confirm.answer_command`)."""
@@ -354,27 +355,25 @@ class WebServer:
         output.agent_dispatch_result(
             *answer_command(text, self.agent_registry, human_addr(nickname))
         )
-        if images:
+        if media:
             output.agent_dispatch_result(IMAGES_NOT_TAKEN, False)
 
-    def image_refs(self, paths: list) -> list[dict]:
-        """``/api/input`` 의 ``images: [path]`` → ``ImageRef`` dict 목록 (v10.60.0).
+    def media_refs(self, paths: list) -> list[dict]:
+        """``/api/input`` 의 ``media: [path]`` → ``MediaRef`` dict 목록 (v10.60.0).
 
         경로는 워크스페이스 안이어야 하고(``_safe_workspace_path``), 있어야 하며,
         매직 바이트가 이미지여야 한다 — 아니면 400 (docs/vision/DESIGN.md §5).
         확장자나 클라이언트가 보낸 크기는 믿지 않는다: 참조는 서버가 파일에서
         다시 만든다."""
         if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
-            raise HTTPException(
-                status_code=400, detail="images must be a list of paths"
-            )
+            raise HTTPException(status_code=400, detail="media must be a list of paths")
         refs: list[dict] = []
         for rel in paths:
             p = self._safe_workspace_path(rel)
             if not p.is_file():
                 raise HTTPException(status_code=400, detail=f"{rel}: no such file")
             try:
-                refs.append(_images.make_ref(p).to_dict())
+                refs.append(_media.make_ref(p).to_dict())
             except ValueError as e:
                 raise HTTPException(status_code=400, detail=str(e)) from None
         return refs
@@ -1266,25 +1265,25 @@ def create_app(server: WebServer) -> FastAPI:
             }
         )
 
-    @app.post("/api/images/upload")
+    @app.post("/api/media/upload")
     async def image_upload(request: Request, name: str = Query(..., min_length=1)):
         """이미지 하나를 ``.agent-cli/tmp/uploads/<epoch>-<name>`` 에 들여온다
         (v10.60.0, docs/vision/DESIGN.md §5) — 붙여넣기·끌어놓기·📎 가 쓰고,
-        돌려받은 ``path`` 를 ``POST /api/input`` 의 ``images`` 에 싣는다.
+        돌려받은 ``path`` 를 ``POST /api/input`` 의 ``media`` 에 싣는다.
 
         Body = 파일 바이트(``/api/workspace/upload`` 와 같은 스트리밍). ``name``
         은 한 조각(디렉토리 없음) — 자리는 서버가 정한다. 매직 바이트가
         PNG/JPEG/GIF/WebP 가 아니면 파일을 지우고 400: 확장자는 믿지 않는다.
-        응답은 ``ImageRef`` dict(경로·mime·크기·바이트·sha256)."""
+        응답은 ``MediaRef`` dict(경로·mime·크기·바이트·sha256)."""
         if "/" in name or "\\" in name or name in (".", ".."):
             raise HTTPException(status_code=400, detail="invalid filename")
         loop = asyncio.get_event_loop()
         dest = await loop.run_in_executor(
-            None, _images.fresh_upload_path, server.workspace, name
+            None, _media.fresh_upload_path, server.workspace, name
         )
         await _stream_body_to(request, dest)
         try:
-            ref = await loop.run_in_executor(None, _images.make_ref, dest)
+            ref = await loop.run_in_executor(None, _media.make_ref, dest)
         except ValueError as e:
             await loop.run_in_executor(None, dest.unlink)
             raise HTTPException(status_code=400, detail=str(e)) from None
@@ -1317,10 +1316,8 @@ def create_app(server: WebServer) -> FastAPI:
         if v:
             if not _SHA256_RE.fullmatch(v):
                 raise HTTPException(status_code=400, detail="v must be a sha256")
-            ref = _images.ImageRef(
-                path=str(p), mime="", width=0, height=0, bytes=0, sha256=v
-            )
-            got = _images.resolve_file(ref)
+            ref = _media.MediaRef(path=str(p), mime="", bytes=0, sha256=v)
+            got = _media.resolve_file(ref)
             if isinstance(got, str):
                 raise HTTPException(status_code=404, detail=got)
             mime = _images.sniff_file(got)
@@ -1460,13 +1457,13 @@ def create_app(server: WebServer) -> FastAPI:
         content = body.get("content", "")
         if not isinstance(content, str):
             raise HTTPException(status_code=400, detail="content must be a string")
-        # ``images`` (v10.61.0): main 과 같은 모양(`image_refs`). 이미지만 있는 일감도 된다(v10.147.2 — 그 전엔 레지스트리가
+        # ``media`` (v10.61.0): main 과 같은 모양(`media_refs`). 이미지만 있는 일감도 된다(v10.147.2 — 그 전엔 레지스트리가
         # "empty message" 로 거절해 404 였다).
-        images = server.image_refs(body.get("images") or [])
-        if is_blank_words(content, images):
+        media = server.media_refs(body.get("media") or [])
+        if is_blank_words(content, media):
             raise HTTPException(status_code=400, detail=EMPTY_WORDS)
         author = human_addr(server.renderer.hub.nickname_for(body.get("conn_id")))
-        error = registry.request(key, content, author=author, images=images or None)
+        error = registry.request(key, content, author=author, media=media or None)
         if error:
             raise HTTPException(status_code=404, detail=error)
         return JSONResponse({"accepted": True})
@@ -1559,12 +1556,12 @@ def create_app(server: WebServer) -> FastAPI:
 
         Body shape::
 
-            {"kind": "chat", "content": "...", "images": ["path", ...]}
+            {"kind": "chat", "content": "...", "media": ["path", ...]}
 
         Every authenticated connection may send input (no controller gate).
-        ``images`` (v10.60.0, optional): workspace paths — normally the ones
-        ``/api/images/upload`` returned — re-validated and turned into
-        ``ImageRef`` dicts here (:meth:`WebServer.image_refs`); a message may
+        ``media`` (v10.60.0, optional): workspace paths — normally the ones
+        ``/api/media/upload`` returned — re-validated and turned into
+        ``MediaRef`` dicts here (:meth:`WebServer.media_refs`); a message may
         be images only (empty ``content``).
 
         확인 명령(``/approve|/allow|/deny <c-N>``, 6d)은 줄 세우지 않고 이 문에서 바로 답한다 — 기다리는 호출이 막혀
@@ -1577,16 +1574,16 @@ def create_app(server: WebServer) -> FastAPI:
         content = body.get("content", "")
         if not isinstance(content, str):
             raise HTTPException(status_code=400, detail="chat content must be a string")
-        images = server.image_refs(body.get("images") or [])
+        media = server.media_refs(body.get("media") or [])
         if command_kind(content) == "confirm":
-            server.answer_confirm_command(body.get("conn_id"), content, images=images)
+            server.answer_confirm_command(body.get("conn_id"), content, media=media)
             return JSONResponse({"accepted": True})
         # Enqueue (no immediate echo): the message shows in the live queue
         # display until it's dequeued — by the worker to START a run, or by
         # the running loop at a turn boundary to INJECT — at which point it
         # is rendered as a conversation card.
         try:
-            server.enqueue(body.get("conn_id"), content, images=images)
+            server.enqueue(body.get("conn_id"), content, media=media)
         except (
             EmptyWords
         ) as e:  # 글도 이미지도 없다 — 말이 아니다(에이전트 창과 같은 글)

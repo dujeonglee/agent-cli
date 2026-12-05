@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from agent_cli import images as _images
+from agent_cli import media as _media
 from agent_cli.token_estimator import estimate_tokens, utf8_len
 from agent_cli.tools.registry import TOOLS
 
@@ -104,14 +104,14 @@ def _estimate_message_tokens(msg: dict) -> int:
     return (
         4
         + sum(estimate_tokens(t) for t in _message_texts(msg))
-        + _images.message_image_tokens(msg)
+        + _media.message_media_tokens(msg)
     )
 
 
 def _message_bytes(msg: dict) -> int:
     """UTF-8 size of what a record contributes — the unit the measured
     tokens-per-byte ratio is applied to (v10.18.0). 이미지는 글이 아니므로
-    여기 없다 — 바이트×비율 뒤에 :func:`images.message_image_tokens` 를
+    여기 없다 — 바이트×비율 뒤에 :func:`media.message_media_tokens` 를
     따로 더한다 (``ContextManager._scaled_tokens``)."""
     return sum(utf8_len(t) for t in _message_texts(msg))
 
@@ -187,11 +187,11 @@ def render_history_message(
 
 
 def _with_images(message: dict, record: dict) -> dict:
-    """레코드의 ``images`` 참조를 요청 메시지에 싣는다 (v10.59.0) — 아직
+    """레코드의 ``media`` 참조를 요청 메시지에 싣는다 (v10.59.0) — 아직
     참조뿐이고 파일은 안 읽는다(공급자 경계가 읽는다)."""
-    refs = record.get("images")
+    refs = record.get("media")
     if isinstance(refs, list) and refs:
-        message["images"] = list(refs)
+        message["media"] = list(refs)
     return message
 
 
@@ -203,16 +203,16 @@ def _with_observation_images(rendered: list[dict], record: dict) -> list[dict]:
     메시지를 두고 거기에 참조를 싣는다 — 꼬리가 이미 같은 길을 간다
     (``ContextManager.get_messages``, "OpenAI 규격상 허용").
     """
-    refs = record.get("images")
+    refs = record.get("media")
     if not (isinstance(refs, list) and refs):
         return rendered
     if rendered and rendered[-1].get("role") == "user":
         rendered[-1] = _with_images(dict(rendered[-1]), record)
         return rendered
     lines = [
-        _images.ImageRef.from_dict(r).placeholder for r in refs if isinstance(r, dict)
+        _media.MediaRef.from_dict(r).placeholder for r in refs if isinstance(r, dict)
     ]
-    rendered.append({"role": "user", "content": "\n".join(lines), "images": list(refs)})
+    rendered.append({"role": "user", "content": "\n".join(lines), "media": list(refs)})
     return rendered
 
 

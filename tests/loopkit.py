@@ -98,7 +98,7 @@ def _split(
     query_author_is_user: bool = True,
     query_request_id: str = "",
     user_requests: list | None = None,
-    query_images: list[dict] | None = None,
+    query_media: list[dict] | None = None,
     opening: dict | None = None,
     **attrs,
 ) -> tuple[LoopKind, Start]:
@@ -128,7 +128,7 @@ def _split(
             setattr(kind, name, value)
     start = Start(
         query=query,
-        images=list(query_images or []),
+        media=list(query_media or []),
         author=query_author,
         author_is_user=query_author_is_user,
         request_id=query_request_id,

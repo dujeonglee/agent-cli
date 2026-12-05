@@ -105,14 +105,14 @@ def _image_store_root(tmp_path_factory):
 @pytest.fixture(autouse=True)
 def _image_store_in_tmp(monkeypatch, request, _image_store_root):
     """그림 보관소(v10.101.0)를 저장소 루트가 아닌 tmp 로 — ``make_ref`` 가
-    cwd 상대 ``.agent-cli/images/`` 에 사본을 쓰므로, chdir 하지 않는 테스트가
+    cwd 상대 ``.agent-cli/media/`` 에 사본을 쓰므로, chdir 하지 않는 테스트가
     저장소에 파일을 남기지 않게. 테스트마다 다른 자리(쓸 때 만든다)."""
     import hashlib
 
-    from agent_cli import images
+    from agent_cli import media
 
     sub = hashlib.sha1(request.node.nodeid.encode()).hexdigest()[:16]
-    monkeypatch.setattr(images, "_STORE_DIR", _image_store_root / sub)
+    monkeypatch.setattr(media, "_STORE_DIR", _image_store_root / sub)
 
 
 def _forget_endpoint(monkeypatch) -> None:

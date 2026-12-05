@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 from agent_cli import images as _images
+from agent_cli import media as _media
 from agent_cli.tools.base import RunContext, Tool
 from agent_cli.tools.result import ToolResult
 
@@ -114,7 +115,7 @@ class ViewImageTool(Tool):
                     False, error=UNDECODABLE.format(path=path, kind=kind, why=why)
                 )
         try:
-            ref = _images.make_ref(path)
+            ref = _media.make_ref(path)
         except (ValueError, OSError) as e:
             return ToolResult(False, error=f"view_image failed: {e}")
         return ToolResult(
@@ -123,5 +124,5 @@ class ViewImageTool(Tool):
                 f"{ref.placeholder}\n{ref.mime}, {ref.bytes:,} bytes — "
                 "the image is attached to this result."
             ),
-            images=[ref.to_dict()],
+            media=[ref.to_dict()],
         )

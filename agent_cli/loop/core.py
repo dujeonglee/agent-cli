@@ -7,6 +7,7 @@ import sys
 import threading
 
 from agent_cli import item_ids
+from agent_cli import media as _media
 from agent_cli import verbose as _verbose
 from agent_cli.constants import (
     CONTEXT_CLAMP_NOTICE,
@@ -137,7 +138,7 @@ class AgentLoop:
         # does not draw it as a user bubble.
         self.query_author_is_user = start.author_is_user
         #: 시작 메시지에 딸린 이미지 참조 (v10.59.0, `run --image`).
-        self.query_images = list(start.images)
+        self.query_media = list(start.media)
         # 런을 연 요청의 id — 펌프가 main 상자에서 꺼낸 사람의 말의 것(run·web
         # 공통, v10.33.1). 메일 런과 하위 루프는 빈 문자열.
         self.query_request_id = start.request_id
@@ -639,7 +640,7 @@ class AgentLoop:
             self.query_author,
             is_user=self.query_author_is_user,
             request_id=starter_rid,
-            images=self.query_images,
+            media=self.query_media,
         )
 
     def _add_user_message(
@@ -648,11 +649,11 @@ class AgentLoop:
         author: str | None = None,
         is_user: bool = True,
         request_id: str = "",
-        images: list[dict] | None = None,
+        media: list[dict] | None = None,
     ) -> None:
         """Add a user message to the conversation + task log.
 
-        ``images`` (v10.59.0): 메시지에 딸린 이미지 참조 — 레코드의 ``images``
+        ``media`` (v10.59.0): 메시지에 딸린 매체 참조 — 레코드의 ``media``
         필드로 저장되고 ``content`` 끝에 자리표시 줄이 붙는다(이미지가 못 가는
         경로에서도 같은 레코드가 읽히도록, docs/vision/DESIGN.md §3.2).
 
@@ -677,18 +678,16 @@ class AgentLoop:
         """
         labeled = f"[{author}]: {text}" if author else text
         self.task_log.append(labeled)
-        refs = [r for r in (images or []) if isinstance(r, dict)]
+        refs = [r for r in (media or []) if isinstance(r, dict)]
         if refs:
-            from agent_cli.images import ImageRef
-
-            lines = [ImageRef.from_dict(r).placeholder for r in refs]
+            lines = [_media.MediaRef.from_dict(r).placeholder for r in refs]
             labeled = "\n".join([labeled, *lines]) if labeled else "\n".join(lines)
         # ``author`` rides along (when present) so the history enrich can
         # attribute the query + strip the label for the search surface. The
         # cache / LLM path ignores the extra key.
         record = {"role": "user", "content": labeled}
         if refs:
-            record["images"] = refs
+            record["media"] = refs
         if request_id:
             record["request_id"] = request_id
         if author:
@@ -756,14 +755,14 @@ class AgentLoop:
 
         text = item.get("text") or ""
         author = item.get("nickname")
-        images = item.get("images") or None  # v10.60.0: 주입도 이미지를 싣는다
+        media = item.get("media") or None  # v10.60.0: 주입도 이미지를 싣는다
         labeled = f"[{author}]: {text}" if author else text
         # 라우팅 **앞**에 대화 카드로 에코 — 워커의 런 시작 에코와 같다(CLI 기본은 no-op).
         get_renderer().push_user_message(
             labeled,
             author=author or "",
             hidx=getattr(self.ctx, "next_ordinal", None),
-            images=images,
+            media=media,
         )
         if (
             item.get("command")
@@ -780,7 +779,7 @@ class AgentLoop:
         rid = item.get("id") or ""
         if rid:
             self._state.ledger.add_request(rid, author or "", text, turn=self.turn)
-        self._add_user_message(text, author, request_id=rid, images=images)
+        self._add_user_message(text, author, request_id=rid, media=media)
 
     def _inject_mail(self, reply: dict) -> None:
         """레지스트리 회신 한 통을 관찰 레코드로 (teammate P1, D2) — LLM 폴링 없이 하니스가
@@ -850,7 +849,7 @@ class AgentLoop:
                 ur["text"],
                 ur.get("author"),
                 request_id=ur["id"],
-                images=ur.get("images") or None,
+                media=ur.get("media") or None,
             )
             return
         rec = it["record"]

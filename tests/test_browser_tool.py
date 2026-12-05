@@ -1412,7 +1412,7 @@ class TestScreenshot:
         assert r.success, r.error
         files = list((tmp_path / ".agent-cli" / "tmp" / "screenshots").iterdir())
         assert len(files) == 1 and files[0].name.endswith("-shot.png")
-        ref = r.images[0]
+        ref = r.media[0]
         assert (ref["width"], ref["height"], ref["mime"]) == (320, 200, "image/png")
         assert r.output.splitlines()[0] == f"[image: {ref['path']} (320×200)]"
         assert "[screenshot of http://shop.test/]" in r.output

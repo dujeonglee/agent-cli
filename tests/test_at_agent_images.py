@@ -1,7 +1,7 @@
 """main 입력창의 명령에 딸린 이미지 (v10.149.3) — 사람의 말에 딸린 이미지는 그 말이 가는 곳으로 간다.
 
 `@agt-<key> 글`·`@<profile>-spawn 과제`·`@<profile> 과제`·`/<skill> …` 은 말이 에이전트·스킬 런의 시작
-메시지가 되므로 이미지도 함께 간다(에이전트 채널 v10.147.2 와 같은 `Start.images`). 말이 갈 곳 없는 명령(목록·상태·
+메시지가 되므로 이미지도 함께 간다(에이전트 채널 v10.147.2 와 같은 `Start.media`). 말이 갈 곳 없는 명령(목록·상태·
 `/stop`·웹 전용)은 그대로 실행되고 사실 한 줄로 알린다. 종전엔 라우팅이 글만 받아 세 길(펌프가 연 차례·런 도중
 턴 경계·제자리 대기) 모두 이미지를 버렸다.
 """
@@ -15,12 +15,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from agent_cli import media
 from agent_cli.command_table import (
     IMAGES_NOT_TAKEN,
     command_takes_images,
     web_input_is_command,
 )
-from agent_cli.images import ImageRef
 from agent_cli.main import _command_dispatch, _ConsoleSurface
 from agent_cli.main_input import MainInput
 from agent_cli.runtime import MainLoop, wait_for_human_words
@@ -28,7 +28,7 @@ from agent_cli.web.surface import WebSurface
 from tests.test_agents_live import _FakeLoopResult, make_registry
 from tests.test_engine_p2 import wait_until
 
-REF = ImageRef("a.png", "image/png", 10, 10, 1, "").to_dict()
+REF = media.MediaRef("a.png", "image/png", 1, "", 10, 10).to_dict()
 
 
 def _spec():
@@ -49,7 +49,7 @@ def live(tmp_path):
     seen: list = []
 
     def runner(kind, start, ctx):
-        seen.append((start.query, list(start.images)))
+        seen.append((start.query, list(start.media)))
         return _FakeLoopResult(output="ok"), 0.01
 
     reg = make_registry(tmp_path, runner=runner)
@@ -75,13 +75,13 @@ def live(tmp_path):
     reg.shutdown_all()
 
 
-def _item(text, images=(REF,)):
+def _item(text, media=(REF,)):
     """명령인 말의 항목 — 들어오는 문(`MainInput`)이 명령으로 표시한 모양(5b-3)."""
     return {
         "id": "u-1",
         "text": text,
         "nickname": None,
-        "images": list(images),
+        "media": list(media),
         "command": True,
     }
 
@@ -127,7 +127,7 @@ class TestThreeWays:
 
     def test_in_place_wait(self, live):
         mi = MainInput(is_command=web_input_is_command)
-        mi.enqueue("c", f"@{live.key} look at this", images=[REF])
+        mi.enqueue("c", f"@{live.key} look at this", media=[REF])
         assert wait_for_human_words(mi, live.surface)(0) is False
         assert wait_until(lambda: live.seen)
         assert live.seen[-1] == ("[user]: look at this", [REF])
@@ -135,7 +135,7 @@ class TestThreeWays:
 
 def test_same_start_shape_as_the_agent_channel(live):
     """에이전트 채널(사람이 그 채널에 쓴 것, v10.147.2)과 같은 모양 — 시작 글의 라벨 뒤 본문과 이미지 목록."""
-    assert live.reg.request(live.key, "look at this", author="user", images=[REF]) == ""
+    assert live.reg.request(live.key, "look at this", author="user", media=[REF]) == ""
     assert wait_until(lambda: live.seen)
     channel = live.seen[-1]
     live.surface.route(
@@ -149,7 +149,7 @@ def test_spawn_with_a_task_carries_the_images(tmp_path, monkeypatch):
     seen: list = []
 
     def runner(kind, start, ctx):
-        seen.append((start.query, list(start.images)))
+        seen.append((start.query, list(start.media)))
         return _FakeLoopResult(output="ok"), 0.01
 
     reg = make_registry(tmp_path, runner=runner)
@@ -196,7 +196,7 @@ def test_one_shot_run_agent_task_carries_the_images(tmp_path, monkeypatch):
     seen: list = []
 
     def runner(kind, start, ctx):
-        seen.append((start.query, list(start.images)))
+        seen.append((start.query, list(start.media)))
         return _FakeLoopResult(output="done"), 0.01
 
     reg = make_registry(tmp_path, runner=runner)
@@ -230,7 +230,7 @@ def test_one_shot_run_agent_task_carries_the_images(tmp_path, monkeypatch):
             session=None,
             mcp_manager=None,
             agent_registry=reg,
-            images=[REF],
+            media=[REF],
         )
         assert handled is True, out.method_calls
         assert seen and seen[0][1] == [REF], out.method_calls
@@ -252,8 +252,8 @@ def test_skill_run_starts_with_the_images(monkeypatch):
         MagicMock(),
     )
     caller.hooks_config = None
-    start = SkillLoop(skill, "now", caller, images=[REF]).start()
-    assert start.images == [REF] and "now" in start.query
+    start = SkillLoop(skill, "now", caller, media=[REF]).start()
+    assert start.media == [REF] and "now" in start.query
     # 명령 길이 이미지를 스킬 런까지 넘긴다
     made: dict = {}
 
@@ -268,8 +268,8 @@ def test_skill_run_starts_with_the_images(monkeypatch):
     monkeypatch.setattr("agent_cli.skills.load_skills", lambda: {"look": skill})
     from agent_cli.main import _dispatch_skill
 
-    _dispatch_skill("/look now", None, images=[REF], mcp_manager=None)
-    assert made["images"] == [REF] and made["arguments"] == "now"
+    _dispatch_skill("/look now", None, media=[REF], mcp_manager=None)
+    assert made["media"] == [REF] and made["arguments"] == "now"
 
 
 @pytest.mark.parametrize(
@@ -317,7 +317,7 @@ class TestCommandsThatTakeNoImages:
         assert live.seen == []  # 상태만 — 요청은 가지 않았다
 
     def test_no_notice_without_images_or_when_the_command_takes_them(self, live):
-        live.surface.route("@agents", item=_item("@agents", images=()))
+        live.surface.route("@agents", item=_item("@agents", media=()))
         live.surface.route(f"@{live.key} hi", item=_item(f"@{live.key} hi"))
         texts = [c.args[0] for c in live.renderer.observation.call_args_list]
         assert IMAGES_NOT_TAKEN not in texts

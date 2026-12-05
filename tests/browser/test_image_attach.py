@@ -13,6 +13,8 @@ import time
 
 import pytest
 
+from agent_cli import media
+
 
 def _wait(cond, timeout=8.0, step=0.05):
     deadline = time.time() + timeout
@@ -56,8 +58,8 @@ def test_attach_then_send_queues_the_image(stack, page, ws):
     assert _wait(lambda: stack.server.main_input.pending_count() == 1)
     item = stack.server.main_input.wait_to_open(0)["message"]
     assert item["text"] == "what is this?"
-    assert len(item["images"]) == 1
-    assert (item["images"][0]["width"], item["images"][0]["height"]) == (64, 32)
+    assert len(item["media"]) == 1
+    assert (item["media"][0]["width"], item["media"][0]["height"]) == (64, 32)
     assert (ws / ".agent-cli" / "tmp" / "uploads").is_dir()
     # 보낸 뒤 칩은 비워진다 — 서버가 받았다는 응답이 온 뒤다(v10.147.3), 줄에 선 것보다 늦을 수 있다.
     assert _wait(lambda: page.locator("#attach-strip .attach-chip").count() == 0)
@@ -77,14 +79,14 @@ def test_cards_draw_thumbnails_that_load(stack, page, ws):
     page.goto(stack.url)
     page.wait_for_selector("#attach", timeout=8000)
     stack.renderer.push_user_message(
-        "[dj]: look\n[image: shot.png (64×32)]", author="dj", images=[ref]
+        "[dj]: look\n[image: shot.png (64×32)]", author="dj", media=[ref]
     )
     stack.renderer.action("read_file", '{"path": "shot.png"}', 1)
     stack.renderer.observation(
         "[image: shot.png (64×32)]\nimage/png, 1 bytes — attached",
         1,
         "read_file",
-        images=[ref],
+        media=[ref],
     )
     page.wait_for_selector("#messages .card-user .thumbs img", timeout=8000)
     # 관찰의 썸네일은 **접힌 행 안**에 있다(스텝 카드·행 모두 접힘이 기본) —
@@ -156,7 +158,7 @@ def test_main_queue_shows_a_mini_thumbnail_while_waiting(stack, page, ws):
     stack.emit_ready()
     page.goto(stack.url)
     page.wait_for_selector("#input", timeout=8000)
-    stack.server.enqueue(None, "look at this", images=[_ref()])
+    stack.server.enqueue(None, "look at this", media=[_ref()])
     stack.server.broadcast_queue()
     page.wait_for_selector("#queue-list .queue-item .mini-thumbs img", timeout=8000)
     assert _wait(
@@ -180,7 +182,7 @@ def test_agent_waiting_line_shows_a_mini_thumbnail_without_expanding(stack, page
         text="what is in it?",
         item="u-3",
         to="agt-1",
-        images=[_ref()],
+        media=[_ref()],
     )
     page.wait_for_selector(
         ".card-queued .mini-thumbs img", state="attached", timeout=8000
@@ -239,15 +241,14 @@ def test_changed_image_gets_a_fresh_thumbnail(stack, page, ws):
     URL 이 경로뿐이면 덮어쓴 스크린샷이 옛 그림으로 나온다. 참조의 ``sha256``
     을 URL 에 실어 내용이 다르면 주소도 다르게 하고, 서버는 그 해시의 보관본을
     준다 — 새로고침 뒤에도 옛 카드가 지금 파일의 그림으로 바뀌지 않는다."""
-    from agent_cli import images as _images
 
     shot = ws / "shot.png"
     shot.write_bytes(_png_bytes((64, 32)))
-    first = _images.make_ref(shot).to_dict()
+    first = media.make_ref(shot).to_dict()
     stack.emit_ready()
     page.goto(stack.url)
     page.wait_for_selector("#attach", timeout=8000)
-    stack.renderer.push_user_message("[dj]: one", author="dj", images=[first])
+    stack.renderer.push_user_message("[dj]: one", author="dj", media=[first])
     page.wait_for_selector("#messages .card-user .thumbs img", timeout=8000)
     assert _wait(
         lambda: page.evaluate(
@@ -256,9 +257,9 @@ def test_changed_image_gets_a_fresh_thumbnail(stack, page, ws):
         )
     )
     shot.write_bytes(_png_bytes((40, 20)))
-    second = _images.make_ref(shot).to_dict()
+    second = media.make_ref(shot).to_dict()
     assert second["sha256"] != first["sha256"]
-    stack.renderer.push_user_message("[dj]: two", author="dj", images=[second])
+    stack.renderer.push_user_message("[dj]: two", author="dj", media=[second])
     assert _wait(
         lambda: (
             page.evaluate(
@@ -327,7 +328,7 @@ def test_image_only_message_opens_a_run_and_the_worker_lives_on(stack, page, ws)
     ran: list = []
 
     def run_main(req):
-        ran.append((req.query, [i["path"] for i in req.images]))
+        ran.append((req.query, [i["path"] for i in req.media]))
         return SimpleNamespace(output="", success=True, waiting=False)
 
     pump = make_pump(
@@ -387,7 +388,7 @@ def test_image_only_message_in_an_agent_channel_opens_its_run(
     seen: list = []
 
     def runner(kind, start, ctx):
-        seen.append((start.query, [i["path"] for i in start.images]))
+        seen.append((start.query, [i["path"] for i in start.media]))
         stack.renderer.final("looked", 1)
         return SimpleNamespace(success=True, output="looked"), 0.01
 

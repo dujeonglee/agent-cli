@@ -497,7 +497,7 @@ class Renderer(ABC):
         tool_name: str | None = None,
         success: bool = True,
         stopped: bool = False,
-        images: list[dict] | None = None,
+        media: list[dict] | None = None,
         item: str = "",
     ) -> None:
         """Tool result (observation).
@@ -508,7 +508,7 @@ class Renderer(ABC):
         ``stopped`` — a result cut off by the run's stop, v10.177.19), drawn neutral ■ labelled
         `stopped`: stopped is not failed.
 
-        ``images`` (v10.60.0): the observation record's ``ImageRef`` dicts —
+        ``media`` (v10.60.0): the observation record's ``MediaRef`` dicts —
         web draws thumbnails from them; CLI reads the placeholder lines in
         ``content`` instead and ignores this.
 
@@ -608,14 +608,14 @@ class Renderer(ABC):
         content: str,
         author: str = "",
         hidx: int | None = None,
-        images: list[dict] | None = None,
+        media: list[dict] | None = None,
     ) -> None:
         """Echo a user message into the conversation surface (v8.6.0 ABC
         승격 — 종전 web 전용+hasattr 게이트).
 
         ``hidx`` (v10.6.0): 이 메시지의 history 레코드 서수 — 챗의 모델 시점
         (압축 경계) 판정에 쓴다. 레코드가 없는 UI 전용 에코는 None.
-        ``images`` (v10.60.0): 메시지에 딸린 ``ImageRef`` dict — web 은 말풍선
+        ``media`` (v10.60.0): 메시지에 딸린 ``MediaRef`` dict — web 은 말풍선
         아래 썸네일, CLI 는 무시(런 시작 질의는 `🖼` 줄을 호출자가 찍는다).
 
         Web 은 persistent ``user_message`` 이벤트로 override; CLI 는 no-op

@@ -23,9 +23,9 @@ const IMAGE_PLACEHOLDER_RE = /^\[image: .+ \(\d+×\d+\)\]$/;
 function refVersion(ref) {
   return ref && /^[0-9a-f]{64}$/.test(ref.sha256 || "") ? ref.sha256 : "";
 }
-export function thumbStrip(images) {
+export function thumbStrip(media) {
   const strip = el("div", ["thumbs"]);
-  images.forEach(function (ref) {
+  media.forEach(function (ref) {
     if (!ref || !ref.path) return;
     const url = imageUrl(ref.path, refVersion(ref)); // 상대 URL — <base href> 아래로 풀린다
     const a = el("a");
@@ -44,9 +44,9 @@ export function thumbStrip(images) {
 }
 // 작은 썸네일 줄 (v10.61.3): 대기 줄·런 머리처럼 **접힌 채로도** 이미지가 있다는
 // 사실이 보여야 하는 자리. 28px, 캡션 없음(제목에 경로). 펼치면 `thumbStrip`.
-export function miniThumbs(images) {
+export function miniThumbs(media) {
   const strip = el("span", ["mini-thumbs"]);
-  (Array.isArray(images) ? images : []).forEach(function (ref) {
+  (Array.isArray(media) ? media : []).forEach(function (ref) {
     if (!ref || !ref.path) return;
     const img = el("img");
     img.src = imageUrl(ref.path, refVersion(ref));
@@ -66,7 +66,7 @@ function stripImagePlaceholders(text) {
     .replace(/\n+$/, "");
 }
 
-export function renderUserMessage(content, ts, author, hidx, images) {
+export function renderUserMessage(content, ts, author, hidx, media) {
   const card = el("div", ["card", "card-user"]);
   if (hidx != null) card.dataset.hidx = String(hidx);
   let body = content;
@@ -74,7 +74,7 @@ export function renderUserMessage(content, ts, author, hidx, images) {
     const tag = "[" + author + "]: ";
     if (body.startsWith(tag)) body = body.slice(tag.length);
   }
-  const imgs = Array.isArray(images) ? images : [];
+  const imgs = Array.isArray(media) ? media : [];
   if (imgs.length) body = stripImagePlaceholders(body);
   const bubble = elHtml("div", ["bubble"], escapeAndFormat(body));
   if (author) bubble.insertBefore(el("span", ["who"], author), bubble.firstChild);

@@ -1,5 +1,10 @@
 # 이미지 입력 (vision) — 설계
 
+> **이름 (v10.178.0, §14):** 레코드·요청 메시지·도구 결과·웹 입력·SSE·에이전트 채널의 참조 키는 `images` 가 아니라
+> `media`, 참조는 `ImageRef` 가 아니라 `media.MediaRef`, 공용 코드(참조·보관·올리기·`expand`)는 `agent_cli/media.py`,
+> 보관소는 `.agent-cli/media/`, 업로드는 `POST /api/media/upload` 다. 아래 §3~§8 의 옛 이름은 그 이름으로 읽는다
+> (출시 기록은 그때의 이름 그대로 둔다).
+
 > 상태: **P1 출시 (v10.59.0)** · **P2 웹 출시 (v10.60.0)** · **P3 출시 (v10.61.0, 2026-10-21)** — 두 공급자·`read_file`·CLI `--image`·능력 프로브·토큰·살아 있는 수 상한·재개 + 웹 붙여넣기·끌어놓기·📎·썸네일·재생 + browser `screenshot`·MCP 이미지·에이전트 채널 이미지. 남은 것은 §8 의 실측(축소 기본값·keep-N).
 
 ## 1. 왜
@@ -28,7 +33,7 @@ fetch 가 `.agent-cli/tmp/downloads/` 에 받아 둔 이미지, 브라우저가 
    `session.py:216`, `web.py:1145`). 이 가정을 바꾸지 않는다 — 이미지는 **별도 필드**로
    레코드에 실리고, **공급자 경계에서만** 조각(parts)으로 펼친다.
 2. **기록은 참조, 내용은 보관본 (v10.101.0).** history.jsonl 에는 base64 가 아니라 경로·크기·해시만.
-   참조를 만들 때 내용을 `.agent-cli/images/<sha256>.<ext>` 에 복사하고, 보낼 때·웹 썸네일을
+   참조를 만들 때 내용을 `.agent-cli/media/<sha256>.<ext>` 에 복사하고 (v10.178.0 전엔 `.agent-cli/images/`), 보낼 때·웹 썸네일을
    그릴 때 그것부터 읽는다 — 덮어써도 기록된 그림. 보관본이 없으면 해시가 맞는 원본, 그것도
    아니면 글 자리표시(웹은 404). 워크스페이스 밖에서 본 그림(`view_image` 는 밖도 연다)도
    사본이 보관소로 들어와 웹에서 보인다(토큰 게이트 뒤, 워크스페이스 서빙 범위). 종전(~v10.100.1)
@@ -362,4 +367,32 @@ gcode 과제 `-n 1` 40 트라이얼 중 3회(`tb21-glm53flash-oq4-off-n1-{base-8
 - 서버는 어느 그림인지 말하지 않는다 — 이분 탐색이나 전체 그림 제거는 하지 않는다. 마지막 성공 요청 뒤 새로 들어간 그림을 모두 막는다(보통 한 장).
 - Anthropic 공급자의 손상 이미지 오류 문구는 모른다 — F3 는 OpenAI 호환 경로(omlx 실측)의 문구만 알아본다. 지어내지 않는다.
 - `view_image` 에 Pillow 설치 안내를 넣지 않는다.
+
+## 14. 매체 종류 표와 `media` 키 (v10.178.0, 영상 입력 1단계)
+
+영상 입력(설계 `PROP-video-input.md`)의 바탕. 그림 동작은 바뀌지 않는다 — 모델이 읽는 문구도 바이트 그대로다
+(`tests/test_media_wording.py`).
+
+### 14.1 표 하나, 공용 코드
+
+- `agent_cli/media.py` 의 `KINDS: dict[str, MediaKind]` — 종류마다 다른 것만 한 줄에: 알아보는 형식(`formats`, mime →
+  확장자)·매직 바이트 판정(`sniff`)·참조에 적을 크기(`measure`)·자리표시 줄(`placeholder`)·추정 토큰(`tokens`)·못 보는
+  모델에 남기는 줄(`unseen_line`, 한 메시지에서 같은 줄은 한 번)·보내기 전 바이트(`prepare`, 거절은 사유를 담은
+  `ValueError`). 지금은 `"image"` 한 줄이고, 그 칸들은 `images.py` 의 함수를 가리킨다.
+- 표를 도는 공용 코드: `MediaRef`(참조)·`make_ref`·보관소(`stored_path`·`resolve_file`)·`stage_upload`·`fresh_upload_path`·
+  `message_media_tokens`·`encode`·`expand`. 종류는 참조의 mime 앞부분(`image/png` → `image`)이다 — 따로 적지 않는다.
+- 업로드 자리는 종류와 무관하게 하나(`media.UPLOAD_DIR` = `.agent-cli/tmp/uploads`): 웹 업로드는 바이트가 오기 전에
+  자리를 정해야 해 종류를 모른다.
+- **능력 판정은 표에 없다.** 공급자 층(`providers.capabilities.kind_seen(kind, …)`)의 일이고, 공급자가 `expand(seen=…,
+  parts={종류: 조각 함수})` 로 넘긴다. 표는 층 1, 판정(프로브)은 층 4 라서다. 조각 함수가 없는 종류는 못 보는 종류와 같다.
+- `images.py` 에는 그림 고유의 것만 남는다(형식·크기 판정, 자리표시, 축소, 손상본 판정, 공급자 조각 모양, 프로브 그림) —
+  `agent_cli` 를 import 하지 않는다.
+
+### 14.2 `images` → `media`, 호환층 없음
+
+참조 목록이 옮겨 다니는 키·필드·인자는 모두 `media` 다 — history.jsonl user 레코드, 요청 메시지(경계에서 떼어 낸다),
+`ToolResult.media`, 루프 시작 `Start.media`, 사람 말 봉투 `{…, media, …}`, 웹 `POST /api/input`·`/api/agent/{key}/input`
+본문, SSE 페이로드(`user_message`·`observation`·`agent_msg`), 에이전트 inbox·`conversation.jsonl`. 옛 세션의 `images` 키는
+읽지 않는다(사용자 결정: 옛 방의 옛 그림은 안 보인다 — 모델에게는 자리표시 줄만 글로 간다). 그림만 다루는 이름
+(`view_image`·`supports_vision`·`--image`·요약 프롬프트의 `IMAGES` 항목·`## Images viewed in earlier turns`)은 그대로다.
 

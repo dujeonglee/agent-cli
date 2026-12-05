@@ -558,10 +558,10 @@ export function renderObservation(d) {
       : elHtml("pre", ["obs-body"], colorizeDiffBody(escapeHtml(content)));
   // 이미지가 딸린 관찰 (v10.60.0, read_file 의 PNG 등): 본문 아래 썸네일.
   // `makeRow` 가 접힘 클래스를 바깥 상자에 달므로 본문과 썸네일을 한 상자에.
-  if (Array.isArray(d.images) && d.images.length) {
+  if (Array.isArray(d.media) && d.media.length) {
     const wrap = el("div", ["obs-images"]);
     wrap.appendChild(body);
-    wrap.appendChild(thumbStrip(d.images));
+    wrap.appendChild(thumbStrip(d.media));
     body = wrap;
   }
   // 실패도 **접어 둔다**(v10.19.0) — 펼쳐진 실패가 화면을 차지해 바로 옆의
