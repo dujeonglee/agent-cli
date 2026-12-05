@@ -118,3 +118,44 @@ class TestWebRenderer:
         snapshot = r.hub.register(WebConnection(id="c"))
         views = [_bare(d) for e, d in snapshot if e == "media_view"]
         assert views == [{"left_out": {"b" * 64: "images"}, "task_id": "t-1"}]
+
+
+class TestRunStartNotice:
+    """웹 표면의 런 시작 알림 — 질의에 딸린 매체를 모델이 못 볼 때 한 줄."""
+
+    def _notices(self, caps, refs):
+        from types import SimpleNamespace
+
+        from agent_cli.web.surface import WebSurface
+        from tests.binding_support import make_binding
+
+        lines = []
+        renderer = SimpleNamespace(status=lambda state, msg: lines.append((state, msg)))
+        surface = WebSurface(
+            renderer=renderer,
+            server=None,
+            ctx=None,
+            binding=make_binding(
+                provider=SimpleNamespace(capability_transport=None),
+                capabilities=caps,
+                model="m",
+            ),
+            dispatch=lambda *a: True,
+        )
+        surface.run_starting(SimpleNamespace(media=refs))
+        return lines
+
+    def test_notice_follows_images_only(self):
+        from agent_cli.providers.capabilities import ModelCapabilities
+
+        vid = {"path": "v.mp4", "mime": "video/mp4", "bytes": 1, "sha256": "b" * 64}
+        sees_images = ModelCapabilities(1, 1, False, supports_vision=True)
+        blind = ModelCapabilities(1, 1, False, supports_vision=False)
+        assert self._notices(sees_images, [vid]) == []
+        assert self._notices(blind, [vid]) == [
+            (
+                "error",
+                "this model cannot view images — the attachment reaches it as a "
+                "placeholder line only",
+            )
+        ]
