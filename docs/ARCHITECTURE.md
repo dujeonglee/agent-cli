@@ -783,7 +783,7 @@ class LLMProvider(Protocol):
 ```
 
 프로바이더 경계를 건너는 호출별 설정은 `CallSettings`(frozen) 하나에 담는다 — `thinking`·스트림 무진전 타임아웃·재시도 횟수·`max_output_tokens`(클램프)·
-`grammar`·`tools`(native_fc 함수 스키마)·`sampling`·`blocked_images`. 루프가 매 호출 스냅샷을 만들어 넘긴다.
+`grammar`·`tools`(native_fc 함수 스키마)·`sampling`. 루프가 매 호출 스냅샷을 만들어 넘긴다.
 
 ### 7.2 프로바이더별 구현
 

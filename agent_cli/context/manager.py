@@ -1,6 +1,7 @@
 """Context manager with token-budget compaction and history.jsonl persistence.
 
-Stores full conversation in history.jsonl (JSON Lines, append-only).
+Stores full conversation in history.jsonl (JSON Lines, append-only — the one
+in-place change is a media reference's ``blocked`` field, ``record_blocked_media``).
 Maintains an in-memory context cache that fits within a token budget.
 
 Before each LLM call the loop calls ``ensure_within(target)`` (flow 1),
@@ -247,7 +248,9 @@ class CompactResult:
 class ContextManager:
     """Conversation history with token-budget compaction + persistence.
 
-    - history.jsonl: append-only JSON Lines, every message ever added.
+    - history.jsonl: append-only JSON Lines, every message ever added. The one
+      in-place change: ``record_blocked_media`` writes ``blocked`` onto a media
+      reference (line count and order unchanged, ``store.rewrite_records``).
     - In-memory cache: messages within ``max_context_tokens``, refined by
       preventive compaction before each call (flow 1, ``ensure_within``)
       and reactive ``force_fit`` after a server overflow (flow 2).
@@ -1474,7 +1477,7 @@ class ContextManager:
         교정(다음 파싱 성공)의 일회성 재료라, 소비된 뒤에도 남으면 실패
         shape 의 self-reinforcement 재료가 된다(v3.16.1 mimicry 계열 교훈의
         관찰-측 확장 — 단 이것은 **변형이 아니라 제거**라 모델이 가짜 마커를
-        볼 일이 없음). history.jsonl 은 불변(관측·디버그 보존) — 캐시 뷰만.
+        볼 일이 없음). history.jsonl 은 건드리지 않는다(관측·디버그 보존) — 캐시 뷰만.
 
         - ``assume_tail_resolved=True``: live 경로(파싱 성공 직후 — 성공
           레코드가 아직 캐시에 없으므로 꼬리의 개입도 해소로 간주).

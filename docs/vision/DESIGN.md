@@ -360,7 +360,7 @@ gcode 과제 `-n 1` 40 트라이얼 중 3회(`tb21-glm53flash-oq4-off-n1-{base-8
 |---|---|---|---|
 | F1 | `view_image._run` — `make_ref` **전에** `images.decode_check(data)`(`load()`) | 손상본을 도구 오류로: `view_image: <path> is a PNG whose image data cannot be decoded (<Pillow 오류 한 줄>) — the file is damaged or incomplete; regenerate it`. 그림을 붙이지도 보관소에 남기지도 않는다. | 검사 못 함 — 종전대로 헤더만 보고 통과. 문구에 Pillow 설치를 권하지 않는다(이 오류는 Pillow 가 있을 때만 난다). |
 | F2 | 공급자 경계 `_encode_bytes` — 크기와 무관하게 언제나 `im.load()` | 레코드에 이미 들어간 손상본(이전 세션·`run --image`·웹 업로드·MCP 그림)이 조각 대신 `(image <path> not shown: cannot encode (<오류>) — the file is damaged or incomplete; regenerate it)` 사유 줄. 비용은 파일당 한 번(`_encode_cache`). | 해당 없음(원본 그대로) |
-| F3 | `loop/llm.py` except — `images.is_undecodable_image_error(e)` | 두 울타리를 지난 경우의 마지막 그물 | **유일한 보호.** HTTP 400 **상태 코드 게이트** 위에서 본문에 `image_url` 과 `decodable` 이 함께 있을 때만. 마지막 성공 요청에 실리지 않았던 그림(sha256)을 막힌 집합에 넣고 턴을 되돌려 한 번 재시도한다 — 막힌 그림은 `CallSettings.blocked_images` → `images.expand(blocked=)` 로 조각 대신 `(image <path> not shown: the server could not decode it — the file is damaged or incomplete; regenerate it)`. 상태 줄 `Server rejected an image as undecodable — retrying without it`. 새로 들어간 그림이 없으면 재시도 없이 실패, 재시도는 성공 사이에 한 번(두 번째 400 은 실패). 막힌 집합은 루프 상태 — 세션에 저장하지 않고, 레코드는 건드리지 않는다. |
+| F3 | `loop/llm.py` except — `images.is_undecodable_image_error(e)` | 두 울타리를 지난 경우의 마지막 그물 | **유일한 보호.** HTTP 400 **상태 코드 게이트** 위에서 본문에 `image_url` 과 `decodable` 이 함께 있을 때만. **(v10.179.0 부터 §15 — 막음은 기록에)** 마지막 성공 요청에 실리지 않았던 그림(sha256)을 막힌 집합에 넣고 턴을 되돌려 한 번 재시도한다 — 막힌 그림은 `CallSettings.blocked_images` → `images.expand(blocked=)` 로 조각 대신 `(image <path> not shown: the server could not decode it — the file is damaged or incomplete; regenerate it)`. 상태 줄 `Server rejected an image as undecodable — retrying without it`. 새로 들어간 그림이 없으면 재시도 없이 실패, 재시도는 성공 사이에 한 번(두 번째 400 은 실패). 막힌 집합은 루프 상태 — 세션에 저장하지 않고, 레코드는 건드리지 않는다. |
 
 ### 13.3 범위 밖
 
@@ -395,4 +395,26 @@ gcode 과제 `-n 1` 40 트라이얼 중 3회(`tb21-glm53flash-oq4-off-n1-{base-8
 본문, SSE 페이로드(`user_message`·`observation`·`agent_msg`), 에이전트 inbox·`conversation.jsonl`. 옛 세션의 `images` 키는
 읽지 않는다(사용자 결정: 옛 방의 옛 그림은 안 보인다 — 모델에게는 자리표시 줄만 글로 간다). 그림만 다루는 이름
 (`view_image`·`supports_vision`·`--image`·요약 프롬프트의 `IMAGES` 항목·`## Images viewed in earlier turns`)은 그대로다.
+
+## 15. 막음은 기록에 (v10.179.0, 영상 입력 1단계)
+
+§13 F3 의 막음은 루프 상태(`_images_blocked`·`CallSettings.blocked_images`)였다. `LLMCaller` 는 런마다 새로 만들어지므로
+웹 방의 다음 말(새 런)·resume 마다 막음이 사라져 첫 호출이 같은 400 을 다시 받았고, 새 런의 첫 호출에서는 "마지막 성공
+요청에 없던 그림" 이 비어 있어 대화의 **모든** 그림이 막혔다. 이제 막음은 그 매체의 참조(기록)에 적힌다 — 요청은 기록만의
+함수다. 영상의 거절 3단계(2단계)가 같은 장치를 쓴다.
+
+- **칸:** 참조의 `blocked` — 모델에게 갈 사유 문장(그림은 `images.SERVER_UNDECODABLE`). 비거나 없으면 막히지 않았다.
+  `expand` 는 막힌 참조를 조각 대신 `(<종류> <path> not shown: <blocked>)` 로 — 문구는 v10.113.0 과 바이트 같다.
+- **뺄 것 정하기:** 400 + `is_undecodable_image_error` 면 요청의 마지막 `assistant` 메시지 뒤에 실린, 막히지 않은 매체
+  (`media.new_media`) — 마지막으로 성공한 호출 뒤 들어온 것. 성공한 호출의 응답은 assistant 레코드로 남으므로 기록만으로
+  정해진다. 없으면 재시도 없이 실패.
+- **재시도:** 뺄 것은 `LLMCaller._leave_out`(sha256 → 사유)에 담아 재시도 요청의 **사본**에만 얹는다(`media.with_blocked`;
+  본 호출·경계 요약·전사 요약 모두 같게). 기록·캐시는 아직 그대로. 재시도는 한 번 — 대기 중에 다시 400 이면 비우고 실패,
+  **아무것도 적지 않는다**.
+- **적기:** 재시도가 성공한 직후 `ContextManager.record_blocked_media(_leave_out)` — 캐시의 같은 sha256 참조를 모두 막고(렌더
+  캐시·토큰 합 다시 셈) history.jsonl 을 `store.rewrite_records` 로 다시 쓴다: 줄 수·순서 그대로, 바뀐 레코드의 줄만 다시
+  직렬화, 원자 교체. history.jsonl 의 덧붙이기 전용 규칙의 유일한 예외다(사용자 승인 Q1). 덧붙이는 쪽과 같은 스레드(루프)
+  에서만 부른다 — main 컨텍스트에 쓰는 길은 모두 루프 스레드다.
+- **막힌 참조**는 토큰 추정에 들지 않고(보내지 않는다), 압축 요약기의 첨부 목록에서도 빠진다. 웹 카드에는 썸네일로 보인다.
+- 따로 푸는 길은 없다 — 다시 열거나 다시 붙이면 새 참조다(같은 내용이면 같은 sha256 이라 다음 400 전까지는 보낸다).
 
