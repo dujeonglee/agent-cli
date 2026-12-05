@@ -783,6 +783,31 @@ class ContextManager:
         counter / agent registry); ``""`` disables it. Never persisted."""
         self._session_state = text or ""
 
+    def record_blocked_media(self, reasons: dict[str, str]) -> None:
+        """서버가 거절한 매체를 그 참조에 적는다 (docs/vision/DESIGN.md §15) — ``reasons``
+        는 sha256 → 모델에게 갈 사유 문장. 같은 내용의 참조는 어느 레코드에 있든 모두 막는다.
+        루프가 그 매체를 뺀 재시도가 **성공한 뒤에만** 부른다 — 그때부터 요청은 기록만으로
+        그 매체를 사유 줄로 보내고, 새 런·resume 에도 그대로다.
+
+        캐시의 레코드를 고치고(렌더 캐시·토큰 합은 다시 센다) history.jsonl 의 같은 레코드를
+        줄 단위로 다시 쓴다(``store.rewrite_records`` — 줄 수·순서 그대로)."""
+
+        def change(rec: dict) -> dict | None:
+            refs = rec.get("media")
+            blocked = (
+                _media.block_refs(refs, reasons) if isinstance(refs, list) else None
+            )
+            return {**rec, "media": blocked} if blocked is not None else None
+
+        for i, rec in enumerate(self._cache):
+            new = change(rec)
+            if new is not None:
+                self._cache[i] = new
+        self._nl_cache = None
+        self._cache_tokens = self._sum_tokens(self._cache)
+        if self._history_path.is_file():
+            store.rewrite_records(self._history_path, change)
+
     def get_raw_messages(self) -> list[dict]:
         """Return cached messages as raw JSON dicts (no conversion)."""
         return list(self._cache)
@@ -1745,12 +1770,13 @@ def images_block_head(viewer: str | None = None) -> str:
 
 
 def _evicted_image_refs(records: list[dict]) -> list[dict]:
-    """내보낸 레코드들의 이미지 참조 — 같은 경로·내용은 한 번만, 처음 본 순서."""
+    """내보낸 레코드들의 이미지 참조 — 같은 경로·내용은 한 번만, 처음 본 순서. 막힌 참조는
+    뺀다(요약기에 붙지 않으므로 "attached below, in this order" 목록에도 없다)."""
     seen: set[tuple[str, str]] = set()
     out: list[dict] = []
     for rec in records:
         for r in rec.get("media") or []:
-            if not isinstance(r, dict) or not r.get("path"):
+            if not isinstance(r, dict) or not r.get("path") or r.get("blocked"):
                 continue
             key = (str(r.get("path")), str(r.get("sha256") or ""))
             if key in seen:

@@ -1452,10 +1452,9 @@ class TestImagesAtProviderBoundary:
     def test_openai_sends_a_blocked_image_as_a_reason_line(
         self, mock_post, tmp_path, monkeypatch
     ):
-        """v10.113.0: 서버가 디코딩하지 못한 그림(`CallSettings.blocked_images`)은 실제
-        요청 본문에서 조각이 아니라 사유 줄이다 — 조각 수로 확인한다."""
+        """v10.113.0: 서버가 디코딩하지 못해 막힌 참조(``blocked``)는 실제 요청 본문에서
+        조각이 아니라 사유 줄이다 — 조각 수로 확인한다."""
         from agent_cli import images as I
-        from agent_cli.providers.base import CallSettings
 
         monkeypatch.chdir(tmp_path)
         ref = _png_ref(tmp_path)
@@ -1465,12 +1464,15 @@ class TestImagesAtProviderBoundary:
         caps = ModelCapabilities(32768, 4096, False, supports_vision=True)
         OpenAIProvider("http://x/v1", Credentials(api_key="k")).call(
             messages=[
-                {"role": "user", "content": ref.placeholder, "media": [ref.to_dict()]}
+                {
+                    "role": "user",
+                    "content": ref.placeholder,
+                    "media": [{**ref.to_dict(), "blocked": I.SERVER_UNDECODABLE}],
+                }
             ],
             system="s",
             model="m",
             capabilities=caps,
-            settings=CallSettings(blocked_images=frozenset({ref.sha256})),
         )
         user = mock_post.call_args.kwargs["json"]["messages"][1]
         assert isinstance(user["content"], str)  # image_url 조각 0개

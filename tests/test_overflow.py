@@ -207,7 +207,16 @@ class TestUndecodableImageRetry:
             ctx=ContextManager(session_dir=tmp_path),
             max_turns=8,
         )
-        settings = [c.kwargs["settings"] for c in provider.call.call_args_list]
+        # 호출마다 요청에 실린 막힌 참조의 sha256 — 공급자 경계가 사유 줄로 바꾸는 것
+        settings = [
+            {
+                r["sha256"]
+                for m in c.kwargs["messages"]
+                for r in m.get("media") or []
+                if r.get("blocked")
+            }
+            for c in provider.call.call_args_list
+        ]
         return result, settings
 
     @staticmethod
@@ -233,10 +242,10 @@ class TestUndecodableImageRetry:
             ],
         )
         assert result.success and result.output == "done"
-        assert [s.blocked_images for s in settings] == [
-            frozenset(),
-            frozenset(),
-            frozenset({sha}),  # 재시도는 그 그림을 사유 줄로
+        assert settings == [
+            set(),
+            set(),
+            {sha},  # 재시도는 그 그림을 사유 줄로
         ]
 
     def test_a_second_400_fails(self, tmp_path, monkeypatch):

@@ -219,19 +219,6 @@ def is_undecodable_image_error(exc: Exception) -> bool:
     return "image_url" in text and "decodable" in text
 
 
-def image_shas(messages: list[dict]) -> set[str]:
-    """요청 메시지들에 실린 그림 참조의 sha256 집합 (빈 값 제외)."""
-    out: set[str] = set()
-    for m in messages:
-        refs = m.get("media")
-        if not isinstance(refs, list):
-            continue
-        for r in refs:
-            if isinstance(r, dict) and r.get("sha256"):
-                out.add(str(r["sha256"]))
-    return out
-
-
 # ── 살아 있는 수 상한 — 삭제 ─────────────────────────────────────
 #
 # 살아 있는 이미지 수 상한(v10.59.0 ``keep_recent``·``AGENT_CLI_IMAGE_KEEP``)은

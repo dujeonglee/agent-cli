@@ -78,12 +78,11 @@ class LLMCaller:
         # Reactive context-overflow recovery (flow 2) 카운터 — 현재 턴에서
         # 축소-재시도한 횟수. _MAX_OVERFLOW_RETRIES 로 유계.
         self.overflow_retries = 0
-        # 디코딩 불가 그림 (v10.113.0, docs/vision/DESIGN.md §13) — 서버는 어느 그림인지
-        # 말하지 않는다. 마지막 성공 요청에 실린 그림의 sha 를 기억해 두고, 400 이 오면
-        # 그 뒤 새로 들어간 그림만 막고 한 번 재시도한다. 세션에 저장하지 않는다.
-        self._images_sent: set[str] = set()
-        self._images_blocked: set[str] = set()
-        self._image_retry_used = False
+        # 서버가 거절한 매체 (v10.113.0 그림, docs/vision/DESIGN.md §15) — 400 뒤 재시도가
+        # 뺄 매체(sha256 → 사유). 재시도 요청에만 얹고(``media.with_blocked``), 그 호출이
+        # 성공하면 기록에 적고(``ctx.record_blocked_media``) 비운다. 재시도도 실패하면 아무것도
+        # 적지 않고 비운다. 비어 있지 않은 동안은 재시도 중이다(재시도는 한 번).
+        self._leave_out: dict[str, str] = {}
         # Size of the last session-state block, reserved from the next turn's
         # compaction budget (see _call_llm).
         self._state_tokens = 0
@@ -413,7 +412,7 @@ class LLMCaller:
         started = time.monotonic()
         try:
             response = self.provider.call(
-                messages=self.state.messages,
+                messages=_media.with_blocked(self.state.messages, self._leave_out),
                 system=system,
                 model=self.cfg.model,
                 capabilities=self.cfg.capabilities,
@@ -459,7 +458,9 @@ class LLMCaller:
                     request_bytes=utf8_len(self.prompt.system)
                     + request_bytes(self.state.messages, self._function_schemas()),
                     outside_bytes=utf8_len(outside_text) + self._state_bytes,
-                    image_tokens=_media.messages_media_tokens(self.state.messages),
+                    image_tokens=_media.messages_media_tokens(
+                        _media.with_blocked(self.state.messages, self._leave_out)
+                    ),
                 )
                 self.last_input_split = self._input_split(
                     response.usage.total_input_tokens
@@ -468,8 +469,10 @@ class LLMCaller:
             # turn — reset the counter so a later turn gets a fresh budget
             # of shrink-and-retry attempts.
             self.overflow_retries = 0
-            self._images_sent = _images.image_shas(self.state.messages)
-            self._image_retry_used = False
+            if self._leave_out and self.ctx:
+                # 뺀 재시도가 성공했다 — 이제야 기록에 적는다.
+                self.ctx.record_blocked_media(self._leave_out)
+            self._leave_out = {}
             return response
         except Exception as e:
             overflow_amounts = classify_overflow(e)
@@ -502,24 +505,24 @@ class LLMCaller:
             if (
                 _images.is_undecodable_image_error(e)
                 and self.ctx
-                and not self._image_retry_used
+                and not self._leave_out
             ):
-                # 서버가 그림을 디코딩하지 못했다 — 마지막 성공 요청 뒤 새로 들어간 그림만
-                # 막고(사유 줄로) 한 번 재시도한다. 막을 새 그림이 없으면 아래 실패로.
-                fresh = (
-                    _images.image_shas(self.state.messages)
-                    - self._images_sent
-                    - self._images_blocked
-                )
+                # 서버가 그림을 디코딩하지 못했다 — 어느 그림인지는 말하지 않는다. 마지막 성공
+                # 호출 뒤 들어온 매체(``media.new_media``)를 빼고 한 번 재시도한다. 기록은 그
+                # 재시도가 성공한 뒤에. 뺄 새 매체가 없으면 아래 실패로.
+                fresh = _media.new_media(self.state.messages)
                 if fresh:
-                    self._images_blocked |= fresh
-                    self._image_retry_used = True
+                    self._leave_out = {
+                        ref.sha256: _images.SERVER_UNDECODABLE for ref in fresh
+                    }
                     render_status(
                         "running",
                         "Server rejected an image as undecodable — retrying without it",
                     )
                     self.state.turn -= 1
                     return _RETRY
+            # 뺀 재시도도 실패했으면 아무것도 기록하지 않는다.
+            self._leave_out = {}
             _debug_log(
                 f"LLM call failed: model={self.cfg.model} iter={self.state.turn} skill={self.cfg.kind.skill_name} error={e}"
             )
@@ -546,13 +549,11 @@ class LLMCaller:
 
     def _request_head(self) -> tuple[str, dict]:
         """본 호출과 경계 요약 호출이 **같이 쓰는** 요청 머리 (v10.123.0) —
-        ``system`` 과 ``CallSettings`` 의 공통 필드(tools·샘플링·무진전 노브·막은
-        그림). 두 요청이 따로 만들면 접두가 어긋나 접두(KV) 캐시가 깨진다.
+        ``system`` 과 ``CallSettings`` 의 공통 필드(tools·샘플링·무진전 노브). 두 요청이 따로 만들면 접두가 어긋나 접두(KV) 캐시가 깨진다.
 
         - ``tools``: native_fc 의 함수 스키마(요청 ``tools[]``) — 텍스트 방언은 None.
         - ``sampling``: 🎲 (v10.69.0) — 세션이 정한 키만; 나머지는 프로바이더가 모델
           엔트리에서(resolve_sampling).
-        - ``blocked_images``: 디코딩 못 한 그림(v10.113.0) — 사유 줄로 바뀐 모양도 같게.
         """
         ctx = self.ctx
         return self.prompt.system, {
@@ -564,7 +565,6 @@ class LLMCaller:
             ),
             "tools": self._function_schemas(),
             "sampling": ctx.sampling if ctx else None,
-            "blocked_images": frozenset(self._images_blocked),
         }
 
     def _boundary_room(self) -> int:
@@ -646,7 +646,7 @@ class LLMCaller:
         # 결과). 본 호출과 같은 ``stream_with_reconnect`` 경로·같은 무진전 노브를
         # 탄다. 요약 글은 화면에 그리지 않는다 — 콜백은 no-op, 결과는 응답에서.
         response = self.provider.call(
-            messages=messages,
+            messages=_media.with_blocked(messages, self._leave_out),
             system=summarisation_prompt,
             model=self.cfg.model,
             capabilities=caps,
@@ -677,7 +677,7 @@ class LLMCaller:
         caps = self.cfg.capabilities
         system, shared = self._request_head()
         return self.provider.call(
-            messages=messages,
+            messages=_media.with_blocked(messages, self._leave_out),
             system=system,
             model=self.cfg.model,
             capabilities=caps,
