@@ -125,6 +125,9 @@ class CallMetrics:
     llm_ms: int
     output_chars: int
     thinking_chars: int
+    #: 이 본 호출 앞에서 한 설명 호출들 (영상 입력 4단계, §18) — ``[종류, sha256 앞 16자, 결과, ms, 입력 토큰,
+    #: 출력 토큰]``, 결과는 "ok"·"failed"·"stopped". 경로·글은 싣지 않는다.
+    describes: tuple = ()
 
 
 #: ``classify_output_cap`` 이 내는 값 전부 — ``agent-cli stats`` 의 ``stop_detail``
@@ -245,6 +248,8 @@ class TurnRecorder:
             row["llm_ms"] = call.llm_ms
             row["output_chars"] = call.output_chars
             row["thinking_chars"] = call.thinking_chars
+            if call.describes:
+                row["describes"] = [list(d) for d in call.describes]
         if tool_ms is not None:
             row["tool_ms"] = tool_ms
         if tools:

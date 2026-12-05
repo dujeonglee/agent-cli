@@ -513,17 +513,22 @@ class TestVideoRejection:
         }
 
 
-class TestCompactionKeepsToImages:
-    """압축의 그림 자리는 그림만 (Q4) — 영상은 요약기에 붙지 않고 그림 목록에도 없다."""
+class TestCompactionMediaList:
+    """압축 목록은 매체 — 그림·영상과 그 설명 (v10.182.0 W9a; 2단계에서는 그림만이었다). 볼 수 없는 종류·막힌 것은 빠진다."""
 
-    def test_evicted_lists(self, tmp_path, monkeypatch):
-        from agent_cli.context.manager import _evicted_image_refs, _evicted_images
+    def test_evicted_media(self, tmp_path, monkeypatch):
+        from agent_cli.context.manager import _evicted_media
 
         monkeypatch.chdir(tmp_path)
         v, img = _video_and_png(tmp_path)
-        recs = [{"media": [v.to_dict(), img.to_dict()]}]
-        assert _evicted_image_refs(recs) == [img.to_dict()]
-        assert _evicted_images(recs) == ["a.png (8×4)"]
+        recs = [{"media": [{**v.to_dict(), "description": "D"}, img.to_dict()]}]
+        assert _evicted_media(recs, lambda _k: True) == [
+            "v.mp4 (96 B) — D",
+            "a.png (8×4)",
+        ]
+        assert _evicted_media(recs, lambda k: k == "image") == ["a.png (8×4)"]
+        blocked = [{"media": [{**img.to_dict(), "blocked": "R"}]}]
+        assert _evicted_media(blocked, lambda _k: True) == []
 
 
 class TestCliVideo:

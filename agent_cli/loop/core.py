@@ -34,6 +34,7 @@ from agent_cli.loop.prompt import SystemPromptSvc
 from agent_cli.loop.state import _CONTINUE, _RETRY, LoopConfig, LoopState
 from agent_cli.loop.tool_bridge import ToolBridge
 from agent_cli.memory import consume_memory_reload
+from agent_cli.providers.capabilities import binding_sees_kind
 from agent_cli.recovery.failures import record_failure
 from agent_cli.recovery.observability import (
     FAILURE_NO_OUTPUT,
@@ -195,11 +196,7 @@ class AgentLoop:
             else True,
             # ``view_video`` (v10.181.0) — 영상을 받는 모델(models.json ``video_input``)이고 공급자가 영상 조각을
             # 가질 때(OpenAI 호환)만. 영상에는 "모름" 이 없다(탐지하지 않는다).
-            "video": True
-            if binding.capabilities is not None
-            and binding.capabilities.video_input is not None
-            and binding.provider_name == "openai"
-            else None,
+            "video": True if binding_sees_kind(binding, "video") else None,
         }
 
         def gate(tool_name, tool, tools_list):
@@ -311,10 +308,16 @@ class AgentLoop:
             # 미답 요청의 원문은 압축·FIFO 에서 핀 (v10.41.0) — 라이브로 읽는다:
             # 런 도중 흡수된 요청도, 답해서 빠진 요청도 다음 압축에 바로 반영.
             self.ctx.set_open_requests(self._state.ledger.pin_ids)
-            # 압축 뒤 이미지 목록이 다시 보는 도구를 이름으로 대게 (v10.77.0) —
+            # 압축이 내보낼 매체의 설명 (영상 입력 4단계 (b)) — 본 호출 앞의 설명과 같은 장치
+            self.ctx.set_describer(self._llm.describe_media)
+            # 압축 뒤 매체 목록이 다시 보는 도구를 이름으로 대게 (v10.77.0 그림, v10.182.0 매체) —
             # 그 도구가 이 루프에 있을 때만.
-            self.ctx.set_image_viewer(
-                "view_image" if "view_image" in self._config.tools_list else None
+            self.ctx.set_media_viewers(
+                [
+                    t
+                    for t in ("view_image", "view_video")
+                    if t in self._config.tools_list
+                ]
             )
 
     # ── property 브리지 ──────────────────────────────────────────

@@ -28,6 +28,12 @@ OVER_CAP_LINE = (
     "a video counts as {n:,} tokens whatever its length, so this model's context is "
     "too small to view one]"
 )
+#: 설명 지침 (설계 §6·측정 그대로) — 영상 하나만 실은 따로 호출의 끝 메시지.
+DESCRIBE_INSTRUCTION = (
+    "Write a description of the video above for later reference: it will be replaced "
+    "by this description in later turns. Cover what happens in order with approximate "
+    "times, and copy every visible text, number and name exactly. Up to 200 words."
+)
 #: 영상을 못 받는 모델(models.json ``video_input`` 없음)에 남기는 줄.
 NOT_SHOWN_NO_VIDEO = "(video {path} not shown: this model takes no video input)"
 

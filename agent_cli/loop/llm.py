@@ -22,6 +22,7 @@ from agent_cli.loop.state import _RETRY, LoopConfig, LoopState
 from agent_cli.prompts.compaction import SUMMARY_HEADINGS, SUMMARY_IMAGES_LINE
 from agent_cli.prompts.session_state import COMPACTION_NOTICE_STEPS
 from agent_cli.providers.base import CallSettings, thinking_switch
+from agent_cli.providers.capabilities import binding_sees_kind
 from agent_cli.recovery.observability import CallMetrics
 from agent_cli.render import (
     render_spinner_start,
@@ -86,13 +87,17 @@ class LLMCaller:
         # 축소-재시도한 횟수. _MAX_OVERFLOW_RETRIES 로 유계.
         self.overflow_retries = 0
         # 서버가 거절한 매체 (v10.113.0 그림, docs/vision/DESIGN.md §15) — 400 뒤 재시도가
-        # 뺄 매체(sha256 → 사유). 재시도 요청에만 얹고(``media.with_blocked``), 그 호출이
-        # 성공하면 기록에 적고(``ctx.record_blocked_media``) 비운다. 재시도도 실패하면 아무것도
+        # 뺄 매체(sha256 → 사유). 재시도 요청에만 얹고(``media.with_marks``), 그 호출이
+        # 성공하면 기록에 적고(``ctx.record_on_media``) 비운다. 재시도도 실패하면 아무것도
         # 적지 않고 비운다. 비어 있지 않은 동안은 재시도 중이다.
         self._leave_out: dict[str, str] = {}
         # 그 뒤에 남은 재시도 단계 — ``(뺄 매체, 상태 줄)``. 그림 디코딩 불가는 단계가 하나, 영상 거절은 둘까지
         # (결정 11: 이전 영상을 뺀다 → 새 영상을 뺀다). 재시도가 같은 종류의 거절로 실패하면 다음 단계로.
         self._retry_steps: list[tuple[dict[str, str], str]] = []
+        # 설명 (영상 입력 4단계, docs/vision/DESIGN.md §18) — 이 본 호출 앞에서 한 설명 호출의 기록(turns.jsonl 의
+        # ``describes``)과, 이 루프에서 설명에 실패한 sha256(같은 루프 안에서는 다시 시도하지 않는다 — 다음 런·resume 에서).
+        self._describes: list[tuple] = []
+        self._describe_failed: set[str] = set()
         # Size of the last session-state block, reserved from the next turn's
         # compaction budget (see _call_llm).
         self._state_tokens = 0
@@ -298,6 +303,7 @@ class LLMCaller:
 
     def _call_llm(self):
         """LLM call with overflow retry and streaming. Returns response or sentinel."""
+        self._describes = []
         # flow 1 — preventive compaction before the call. The threshold
         # uses the live system-prompt size and the model's window, so it
         # reflects real headroom (not a fixed budget). ``sys_tokens`` is
@@ -332,6 +338,10 @@ class LLMCaller:
             self._state_bytes = utf8_len(state)
             self.ctx.set_session_state(state)
             self.state.messages = self.ctx.get_messages()
+            if self._describe_pushed_out():
+                self.state.messages = (
+                    self.ctx.get_messages()
+                )  # 줄에 설명이 실린 모양으로
             # 요청 max_tokens 를 남은 창에 맞춰 클램프 (모듈 상수 주석 참조)
             prompt_est = (
                 sys_tokens + self._state_tokens + self.ctx.get_estimated_tokens()
@@ -422,7 +432,9 @@ class LLMCaller:
         started = time.monotonic()
         try:
             response = self.provider.call(
-                messages=_media.with_blocked(self.state.messages, self._leave_out),
+                messages=_media.with_marks(
+                    self.state.messages, "blocked", self._leave_out
+                ),
                 system=system,
                 model=self.cfg.model,
                 capabilities=self.cfg.capabilities,
@@ -455,6 +467,7 @@ class LLMCaller:
                 llm_ms=round((time.monotonic() - started) * 1000),
                 output_chars=len(response.content or ""),
                 thinking_chars=len(response.thinking or ""),
+                describes=tuple(self._describes),
             )
             # flow 1 (part B) — re-anchor the cache to the server's actual
             # input count and refresh the tokens-per-byte ratio from it, so an
@@ -469,7 +482,9 @@ class LLMCaller:
                     + request_bytes(self.state.messages, self._function_schemas()),
                     outside_bytes=utf8_len(outside_text) + self._state_bytes,
                     image_tokens=_media.messages_media_tokens(
-                        _media.with_blocked(self.state.messages, self._leave_out)
+                        _media.with_marks(
+                            self.state.messages, "blocked", self._leave_out
+                        )
                     ),
                 )
                 self.last_input_split = self._input_split(
@@ -481,7 +496,7 @@ class LLMCaller:
             self.overflow_retries = 0
             if self._leave_out and self.ctx:
                 # 뺀 재시도가 성공했다 — 이제야 기록에 적는다.
-                self.ctx.record_blocked_media(self._leave_out)
+                self.ctx.record_on_media("blocked", self._leave_out)
             self._leave_out = {}
             self._retry_steps = []
             return response
@@ -604,6 +619,10 @@ class LLMCaller:
             ),
             "tools": self._function_schemas(),
             "sampling": ctx.sampling if ctx else None,
+            # 밀린 매체의 설명 뒤 "다시 보려면" 안내 — 그 루프에 보는 도구가 있는 종류만 (§18)
+            "media_viewers": frozenset(
+                kind for kind in _media.KINDS if f"view_{kind}" in self.cfg.tools_list
+            ),
         }
 
     def _boundary_room(self) -> int:
@@ -684,15 +703,105 @@ class LLMCaller:
         # 하나도 안 흘러 게이트웨이(LiteLLM)가 504 로 끊었다(5xx 재시도도 같은
         # 결과). 본 호출과 같은 ``stream_with_reconnect`` 경로·같은 무진전 노브를
         # 탄다. 요약 글은 화면에 그리지 않는다 — 콜백은 no-op, 결과는 응답에서.
-        response = self.provider.call(
-            messages=_media.with_blocked(messages, self._leave_out),
-            system=summarisation_prompt,
+        response = self._side_call(
+            summarisation_prompt, messages, summary_max_output_tokens(caps)
+        )
+        return self._summary_text(response)
+
+    def _describe_pushed_out(self) -> bool:
+        """한 호출에 한 종류만 싣는 모델(``separate_media``)에서 이번 본 호출에 처음 밀려 줄이 될 매체에 설명을
+        만든다 (영상 입력 4단계 (a), §18) — 본 호출 **직전**. 밀릴지는 `media.expand` 와 같은 판정
+        (`media.pushed_out` — 볼 수 있는 종류는 `binding_sees_kind`). 설명이 있는 것·이 루프에서 실패한 것은
+        건너뛴다. 하나라도 적었으면 참(요청을 다시 그린다)."""
+        caps = self.cfg.capabilities
+        binding = self.cfg.kind.binding
+        if not (self.ctx and caps is not None and caps.separate_media and binding):
+            return False
+        messages = _media.with_marks(self.state.messages, "blocked", self._leave_out)
+        refs = _media.pushed_out(messages, lambda k: binding_sees_kind(binding, k))
+        return bool(self.describe_media(refs))
+
+    def describe_media(self, refs: list) -> dict[str, str]:
+        """매체마다 설명 호출 하나 — 그 매체 하나와 종류의 지침만(결정 16, `media.describe_request`), 시스템
+        프롬프트 없이, 사고 끔, 출력 :data:`DESCRIBE_MAX_OUTPUT_TOKENS`, 정지를 본다. 성공한 것은 기록에
+        적는다(`ctx.record_on_media("description", …)` — 같은 sha256 의 참조 모두). 돌려주는 것은 적은 sha256 → 설명.
+
+        건너뛰는 것: 설명이 있는 것, 이 루프에서 이미 실패한 것, 같은 sha256 의 두 번째. 실패·빈 글·비정상 종료(설명
+        호출이 영상 400 을 받은 것도)는 아무것도 적지 않고 그 sha256 을 실패로 기억한다 — 막음은 본 호출의 일이다.
+        정지가 서면 남은 것을 하지 않는다."""
+        written: dict[str, str] = {}
+        binding = self.cfg.kind.binding
+        for ref in refs:
+            if ref.description or ref.sha256 in self._describe_failed:
+                continue
+            if binding is None or not binding_sees_kind(binding, ref.kind):
+                continue  # 못 보는 종류는 설명하지 않는다 (결정 17)
+            if ref.sha256 in written:
+                continue
+            if self._interrupt_check():
+                break
+            render_status("running", f"Describing {ref.path} for later turns...")
+            started = time.monotonic()
+            result, text, usage = "failed", "", None
+            try:
+                response = self._side_call(
+                    "",
+                    _media.describe_request(ref),
+                    DESCRIBE_MAX_OUTPUT_TOKENS,
+                    interrupt_check=self._interrupt_check,
+                )
+                usage = response.usage
+                if getattr(response, "stop_reason", None) == "interrupted":
+                    result = "stopped"
+                else:
+                    text = " ".join(self._summary_text(response).split())
+                    result = "ok" if text else "failed"
+            except Exception as e:  # 설명은 덤이다 — 실패해도 본 호출은 간다
+                _debug_log(f"describe failed: {ref.path}: {e}")
+            self._describes.append(
+                (
+                    ref.kind,
+                    ref.sha256[:16],
+                    result,
+                    round((time.monotonic() - started) * 1000),
+                    usage.total_input_tokens if usage else 0,
+                    usage.output_tokens if usage else 0,
+                )
+            )
+            if result == "stopped":
+                break
+            if result == "ok":
+                written[ref.sha256] = text
+            else:
+                self._describe_failed.add(ref.sha256)
+        if written and self.ctx:
+            self.ctx.record_on_media("description", written)
+        return written
+
+    def _side_call(
+        self,
+        system: str,
+        messages: list[dict],
+        max_tokens: int,
+        *,
+        interrupt_check=None,
+    ):
+        """옆 호출 하나 — 본 호출이 아닌 짧은 요청(전사 모양 요약, 매체 설명). 사고는 끄고(명시), 출력은
+        ``max_tokens`` 까지, 도구·문법 없음, 스트리밍(콜백은 버린다 — 글은 응답에서). 세션의 샘플링·무진전
+        노브는 본 호출과 같다. 재시도 대기 중인 뺌(`_leave_out`)도 같이 얹는다.
+
+        ``interrupt_check``: 사람의 정지를 볼지 — 요약은 보지 않고(종전 그대로), 설명은 본다."""
+        caps = self.cfg.capabilities
+        return self.provider.call(
+            messages=_media.with_marks(messages, "blocked", self._leave_out),
+            system=system,
             model=self.cfg.model,
             capabilities=caps,
             on_chunk=_discard_chunk,
+            interrupt_check=interrupt_check,
             settings=CallSettings(
                 thinking=False,
-                max_output_tokens=summary_max_output_tokens(caps),
+                max_output_tokens=max_tokens,
                 sampling=self.ctx.sampling if self.ctx else None,
                 stream_idle_timeout_s=(
                     self.ctx.stream_idle_timeout_s
@@ -704,7 +813,6 @@ class LLMCaller:
                 ),
             ),
         )
-        return self._summary_text(response)
 
     def _boundary_summary_call(self, messages: list[dict]):
         """경계 모양 요청 (v10.123.0) — 본 호출과 같은 머리, 사고 끔, 출력 상한.
@@ -716,7 +824,7 @@ class LLMCaller:
         caps = self.cfg.capabilities
         system, shared = self._request_head()
         return self.provider.call(
-            messages=_media.with_blocked(messages, self._leave_out),
+            messages=_media.with_marks(messages, "blocked", self._leave_out),
             system=system,
             model=self.cfg.model,
             capabilities=caps,
@@ -767,6 +875,10 @@ def summary_max_output_tokens(capabilities) -> int:
 _SUMMARY_ABNORMAL_STOPS = frozenset(
     {STOP_SERVER_ERROR, STOP_INCOMPLETE_TOOL_CALL, "runaway"}
 )
+
+
+#: 설명 호출의 출력 상한 (영상 입력 4단계) — 지침이 200 단어 이하라 그 두 배 남짓.
+DESCRIBE_MAX_OUTPUT_TOKENS = 1_024
 
 
 def _discard_chunk(_text: str) -> None:

@@ -44,6 +44,7 @@ from agent_cli.providers import (
     create_provider,
     get_capabilities,
 )
+from agent_cli.providers.capabilities import binding_sees_kind
 from agent_cli.render import C, console, get_renderer
 from agent_cli.render.base import interactive_lock
 from agent_cli.render.minimal import media_echo_line
@@ -1348,7 +1349,7 @@ def _require_vision(binding) -> None:
 
 def _require_video(binding) -> None:
     """모델이 영상을 받는지(models.json ``video_input`` — 탐지 없음) — 못 받으면 즉시 종료 (v10.180.0)."""
-    if binding.capabilities.video_input is None or binding.provider_name != "openai":
+    if not binding_sees_kind(binding, "video"):
         console.print(
             f"--video: model '{binding.model}' takes no video input "
             f"(models.json video_input is not set).",

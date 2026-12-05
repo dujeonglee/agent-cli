@@ -1997,7 +1997,8 @@ class TestWorkerDeathNotice:
         )
         kinds = {r["kind"] for r in absorbed_mail(reg)}
         assert "died" in kinds
-        assert reg.get(key).state == "dead"
+        # 사망 통지는 아직 살아 있는 동안 가고 "dead" 는 그 뒤 줄 선 회신과 한 구간이다(v10.179.1) — 기다린다
+        assert wait_until(lambda: reg.get(key).state == "dead")
 
     def test_kill_and_shutdown_do_not_notify(self, tmp_path, renderer):
         reg = make_registry(tmp_path)

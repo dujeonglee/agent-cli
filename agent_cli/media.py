@@ -55,8 +55,11 @@ class MediaRef:
     width: int = 0
     height: int = 0
     #: 서버가 거절해 막은 매체의 사유 — 모델에게 가는 문장. 비면 막히지 않았다. 재시도가
-    #: 성공한 뒤에만 기록에 적힌다(:func:`block_refs`, ``ContextManager.record_blocked_media``).
+    #: 성공한 뒤에만 기록에 적힌다(:func:`mark_refs`, ``ContextManager.record_on_media``).
     blocked: str = ""
+    #: 매체가 한 줄로 바뀔 때 줄에 싣는 설명 — 따로 호출(그 매체 하나와 지침)이 쓴 글, 줄바꿈은 공백으로 접혔다.
+    #: 비면 아직 없다. 한 번 적히면 다시 만들지 않는다(:func:`mark_refs`, docs/vision/DESIGN.md §18).
+    description: str = ""
 
     @property
     def kind(self) -> str:
@@ -70,6 +73,8 @@ class MediaRef:
         d["bytes"], d["sha256"] = self.bytes, self.sha256
         if self.blocked:
             d["blocked"] = self.blocked
+        if self.description:
+            d["description"] = self.description
         return d
 
     @classmethod
@@ -82,6 +87,7 @@ class MediaRef:
             width=int(d.get("width") or 0),
             height=int(d.get("height") or 0),
             blocked=str(d.get("blocked") or ""),
+            description=str(d.get("description") or ""),
         )
 
     @property
@@ -108,16 +114,23 @@ class MediaKind:
     measure: Callable[[bytes], tuple[int, int]] | None
     #: ``content`` 의 자리표시 줄.
     placeholder: Callable[[MediaRef], str]
+    #: 압축 목록 한 줄의 앞 — ``경로 (크기)`` (그림은 가로×세로, 영상은 바이트).
+    label: Callable[[MediaRef], str]
     #: 추정 토큰 (압축 시점 계산).
     tokens: Callable[[MediaRef], int]
-    #: 이 종류를 못 보는 모델에 남기는 줄 — 한 메시지에서 같은 줄은 한 번.
+    #: 이 종류를 못 보는 모델에 남기는 줄 — 한 메시지에서 같은 줄은 한 번. 설명이 있는 참조는 대신
+    #: ``({kind} {path} not shown: {unseen_reason} — description: …)`` 를 참조마다 남긴다.
     unseen_line: Callable[[MediaRef], str]
+    #: 못 보는 모델의 사유 — 설명이 있는 참조의 줄에 든다.
+    unseen_reason: str
+    #: 설명 지침 — 이 종류 하나만 실은 따로 호출의 끝 메시지(§18).
+    describe_instruction: str
     #: 보내기 전 ``(mime, bytes)``. 보낼 수 없으면 사유를 담은 ``ValueError``.
     prepare: Callable[[bytes, str], tuple[str, bytes]]
     #: 도구 결과 하나의 상한(창의 1/10)을 이 종류의 매체가 넘겨 붙이지 않을 때 본문 끝 줄 — ``{n}`` 추정 토큰,
     #: ``{cap}`` 상한 (`loop/tool_bridge.py`). 영상은 길이와 무관하게 같은 추정이라 줄여 보라고 하지 않는다.
     over_cap_line: str
-    #: 한 호출에 한 종류만 싣는 모델에서 이 종류가 남을 때 밀린 쪽 줄의 ``{later}`` 자리(:data:`MIXED_LINE`).
+    #: 한 호출에 한 종류만 싣는 모델에서 이 종류가 남을 때 밀린 쪽 줄의 ``{later}`` 자리(:data:`MIXED_REASON`).
     came_later: str
     #: 인코딩한 base64 를 세션 내내 기억하는가(:func:`encode`). 거짓이면 판정(해시·실패 사유)만 기억하고 호출마다
     #: 파일을 읽어 인코딩한다 — 영상 하나가 수백 MB 라 메모리에 남기지 않는다(사용자 결정).
@@ -131,8 +144,11 @@ KINDS: dict[str, MediaKind] = {
         sniff=images.sniff_image,
         measure=images.measure,
         placeholder=lambda r: images.placeholder_line(r.path, r.width, r.height),
+        label=lambda r: f"{r.path} ({r.width}×{r.height})",
         tokens=lambda r: images.pixel_tokens(r.width, r.height),
         unseen_line=lambda r: images.NOT_SHOWN_TEXT_MODEL,
+        unseen_reason="this model cannot view images",
+        describe_instruction=images.DESCRIBE_INSTRUCTION,
         prepare=images.prepare_for_sending,
         over_cap_line=images.OVER_CAP_LINE,
         came_later="images",
@@ -144,8 +160,11 @@ KINDS: dict[str, MediaKind] = {
         sniff=video.sniff_video,
         measure=None,
         placeholder=lambda r: video.placeholder_line(r.path, r.bytes),
+        label=lambda r: f"{r.path} ({video.human_size(r.bytes)})",
         tokens=lambda r: video.VIDEO_TOKENS,
         unseen_line=lambda r: video.NOT_SHOWN_NO_VIDEO.format(path=r.path),
+        unseen_reason="this model takes no video input",
+        describe_instruction=video.DESCRIBE_INSTRUCTION,
         prepare=video.prepare_for_sending,
         over_cap_line=video.OVER_CAP_LINE,
         came_later="video",
@@ -154,9 +173,8 @@ KINDS: dict[str, MediaKind] = {
 }
 
 #: 한 호출에 한 종류만 싣는 모델(models.json ``separate_media``)에서 밀린 종류의 참조가 남기는 줄 (결정 7).
-MIXED_LINE = (
-    "({kind} {path} not shown: this model takes video and images in separate "
-    "requests, and {later} came later)"
+MIXED_REASON = (
+    "this model takes video and images in separate requests, and {later} came later"
 )
 
 #: 알아보는 형식이 아닐 때의 사유 (CLI 오류·웹 400) — 모든 종류의 이름.
@@ -411,6 +429,7 @@ def expand(
     seen: Callable[[str], bool],
     parts: dict[str, Callable[[str, str], dict]],
     one_kind: bool = False,
+    viewers: frozenset[str] = frozenset(),
 ) -> list[dict]:
     """참조를 공급자 조각으로 펼친 요청 메시지 목록.
 
@@ -419,12 +438,15 @@ def expand(
     ``unseen_line`` (한 메시지에서 같은 줄은 한 번) — 모델이 "봤다" 고 착각하지 않게,
     ② 참조가 막혔으면(``blocked``, 서버가 거절한 매체) 그 사유 줄,
     ③ ``one_kind``(models.json ``separate_media``)이면 이 호출에 남는 종류 — 실릴 참조 가운데 가장 나중의 것의
-    종류(:func:`_later_kind`) — 가 아닌 참조는 :data:`MIXED_LINE`, ④ 못 읽으면 사유 줄, ⑤ 아니면 조각.
+    종류(:func:`_later_kind`) — 가 아닌 참조는 :data:`MIXED_REASON` 줄, ④ 못 읽으면 사유 줄, ⑤ 아니면 조각.
+    참조에 설명이 있으면 줄 끝에 ``— description: …`` 를 싣고(§18), 그 종류를 다시 볼 수 있을 때(밀림 —
+    ``viewers`` 는 그 루프에 보는 도구가 있는 종류)는 ``— call `view_<kind>` to see it again`` 을 붙인다.
+    조각만 있고 글이 비면 글 조각을 싣지 않는다(설명 요청 — 매체 다음에 지침).
     요청은 메시지(= 기록)만의 함수다 — 판정 단위는 이 호출 하나.
     조각이 있으면 ``content`` 가 ``[{"type":"text",…}, 조각, …]`` 가 되고, 줄은 글 끝에
     붙는다. 레코드는 건드리지 않는다.
     """
-    keep = _later_kind(messages, seen, parts) if one_kind else None
+    keep = _later_kind(messages, lambda k: k in parts and seen(k)) if one_kind else None
     out: list[dict] = []
     for m in messages:
         refs = m.get("media")
@@ -444,77 +466,115 @@ def expand(
             ref = MediaRef.from_dict(r)
             part = parts.get(ref.kind)
             if part is None or not seen(ref.kind):
+                if ref.description:
+                    notes.append(_line(ref, KINDS[ref.kind].unseen_reason))
+                    continue
                 line = KINDS[ref.kind].unseen_line(ref)
                 if line not in notes:
                     notes.append(line)
                 continue
             if ref.blocked:
-                notes.append(f"({ref.kind} {ref.path} not shown: {ref.blocked})")
+                notes.append(_line(ref, ref.blocked))
                 continue
             if keep is not None and ref.kind != keep:
-                notes.append(
-                    MIXED_LINE.format(
-                        kind=ref.kind, path=ref.path, later=KINDS[keep].came_later
-                    )
-                )
+                reason = MIXED_REASON.format(later=KINDS[keep].came_later)
+                notes.append(_line(ref, reason, again=ref.kind in viewers))
                 continue
             got = encode(ref)
             if isinstance(got, str):
-                notes.append(f"({ref.kind} {ref.path} not shown: {got})")
+                notes.append(_line(ref, got))
                 continue
             pieces.append(part(*got))
         if notes:
             text = "\n".join([text, *notes]).strip()
         if pieces:
-            m["content"] = [{"type": "text", "text": text}, *pieces]
+            head = [{"type": "text", "text": text}] if text else []
+            m["content"] = [*head, *pieces]
         else:
             m["content"] = text
         out.append(m)
     return out
 
 
-def _later_kind(
-    messages: list[dict],
-    seen: Callable[[str], bool],
-    parts: dict[str, Callable[[str, str], dict]],
-) -> str | None:
-    """실릴 참조(볼 수 있는 종류·조각이 있음·막히지 않음) 가운데 가장 나중의 것의 종류 — 없으면 None."""
+def _line(ref: MediaRef, reason: str, *, again: bool = False) -> str:
+    """싣지 않는 참조의 줄 — ``({kind} {path} not shown: {reason})``, 설명이 있으면 ``— description: …`` 와
+    (``again`` — 그 루프에서 다시 볼 수 있을 때) ``— call `view_<kind>` to see it again`` 을 닫는 괄호 앞에."""
+    tail = ""
+    if ref.description:
+        tail = f" — description: {ref.description}"
+        if again:
+            tail += f" — call `view_{ref.kind}` to see it again"
+    return f"({ref.kind} {ref.path} not shown: {reason}{tail})"
+
+
+def _later_kind(messages: list[dict], can_show: Callable[[str], bool]) -> str | None:
+    """실릴 참조(보일 수 있는 종류 — ``can_show`` — 이고 막히지 않음) 가운데 가장 나중의 것의 종류 — 없으면 None."""
     later = None
     for m in messages:
         for r in m.get("media") or []:
             if not isinstance(r, dict):
                 continue
             ref = MediaRef.from_dict(r)
-            if not ref.blocked and ref.kind in parts and seen(ref.kind):
+            if not ref.blocked and can_show(ref.kind):
                 later = ref.kind
     return later
+
+
+def pushed_out(messages: list[dict], can_show: Callable[[str], bool]) -> list[MediaRef]:
+    """한 호출에 한 종류만 싣는 모델에서 이 호출에 밀려 줄이 될 참조 — :func:`expand` 의 ``one_kind`` 와 같은
+    판정(:func:`_later_kind`). 보일 수 있는 종류이고 막히지 않았는데 가장 나중 종류가 아닌 것, 같은 sha256 은 한 번.
+    설명 호출(§18)이 이 목록을 본다."""
+    keep = _later_kind(messages, can_show)
+    out: list[MediaRef] = []
+    for m in messages:
+        for r in m.get("media") or []:
+            if not isinstance(r, dict):
+                continue
+            ref = MediaRef.from_dict(r)
+            if (
+                not ref.blocked
+                and can_show(ref.kind)
+                and ref.kind != keep
+                and ref.sha256 not in {x.sha256 for x in out}
+            ):
+                out.append(ref)
+    return out
+
+
+def describe_request(ref: MediaRef) -> list[dict]:
+    """설명 요청의 메시지 — 그 매체 하나(글 없이) 다음에 종류의 지침(결정 16 — 대화는 싣지 않는다)."""
+    return [
+        {"role": "user", "content": "", "media": [ref.to_dict()]},
+        {"role": "user", "content": KINDS[ref.kind].describe_instruction},
+    ]
 
 
 # ── 서버가 거절한 매체 막기 (docs/vision/DESIGN.md §15) ──────────────────
 
 
-def block_refs(refs: list, reasons: dict[str, str]) -> list | None:
-    """참조 목록에서 ``reasons`` 의 sha256 인 참조에 ``blocked`` 를 얹은 새 목록 —
-    바뀐 것이 없으면 None. 이미 막힌 참조는 그대로 둔다(처음 사유가 남는다)."""
+def mark_refs(refs: list, field: str, values: dict[str, str]) -> list | None:
+    """참조 목록에서 sha256 이 ``values`` 에 있는 참조에 칸 ``field`` 를 얹은 새 목록 — 바뀐 것이 없으면 None.
+    이미 그 칸이 있는 참조는 그대로 둔다(처음 값이 남는다 — 막음의 첫 사유, 한 번 만든 설명). 칸은 ``blocked``
+    (서버가 거절한 사유, §15)와 ``description``(설명, §18)."""
     out, changed = [], False
     for r in refs:
-        if isinstance(r, dict) and not r.get("blocked") and r.get("sha256") in reasons:
-            r = {**r, "blocked": reasons[r["sha256"]]}
+        if isinstance(r, dict) and not r.get(field) and r.get("sha256") in values:
+            r = {**r, field: values[r["sha256"]]}
             changed = True
         out.append(r)
     return out if changed else None
 
 
-def with_blocked(messages: list[dict], reasons: dict[str, str]) -> list[dict]:
-    """요청 메시지의 **사본** — ``reasons`` 의 매체를 막은 모양. 재시도가 아직 기록하지 않은
-    뺌을 요청에만 얹을 때 쓴다(기록·캐시는 그대로). ``reasons`` 가 비면 그대로 돌려준다."""
-    if not reasons:
+def with_marks(messages: list[dict], field: str, values: dict[str, str]) -> list[dict]:
+    """요청 메시지의 **사본** — ``values`` 의 매체에 칸 ``field`` 를 얹은 모양. 재시도가 아직 기록하지 않은
+    뺌(``blocked``)을 요청에만 얹을 때 쓴다(기록·캐시는 그대로). ``values`` 가 비면 그대로 돌려준다."""
+    if not values:
         return messages
     out = []
     for m in messages:
         refs = m.get("media")
-        blocked = block_refs(refs, reasons) if isinstance(refs, list) else None
-        out.append({**m, "media": blocked} if blocked is not None else m)
+        marked = mark_refs(refs, field, values) if isinstance(refs, list) else None
+        out.append({**m, "media": marked} if marked is not None else m)
     return out
 
 

@@ -257,6 +257,22 @@ def binding_sees_images(binding) -> bool:
     )
 
 
+def binding_sees_kind(binding, kind: str) -> bool:
+    """세션 바인딩의 모델이 그 매체 종류를 볼 수 있는가 — 그림은 :func:`binding_sees_images`, 영상은 models.json
+    ``video_input`` 이 있고 공급자가 영상 조각을 가진 OpenAI 호환일 때(탐지 없음). 루프의 도구 광고(`view_video`),
+    `run --video` 의 부트 검사, 설명 호출의 판정이 같이 쓴다."""
+    if kind == "image":
+        return binding_sees_images(binding)
+    if kind == "video":
+        caps = binding.capabilities
+        return (
+            caps is not None
+            and caps.video_input is not None
+            and binding.provider_name == "openai"
+        )
+    return False
+
+
 def vision_support(
     caps: ModelCapabilities,
     transport_factory,
