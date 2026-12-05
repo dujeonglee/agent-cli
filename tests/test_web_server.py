@@ -3530,7 +3530,7 @@ class TestWorkspaceFileVersion:
 
 
 class TestChatWithImages:
-    """``POST /api/input {"kind":"chat","images":[path]}`` → 큐 아이템 ``images``."""
+    """``POST /api/input {"kind":"chat","media":[path]}`` → 큐 아이템 ``media``."""
 
     def test_images_become_refs_on_the_queue_item(self, server_and_client, tmp_path):
         server, _, client = server_and_client
