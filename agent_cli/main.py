@@ -39,6 +39,7 @@ from agent_cli.knobs import knob_options
 from agent_cli.main_input import human_addr
 from agent_cli.providers import (
     Credentials,
+    ModelEntryError,
     UnsupportedModelError,
     create_provider,
     get_capabilities,
@@ -1671,6 +1672,10 @@ def _setup_provider(
             f"Unsupported model: {e}", style=C["error"], markup=False, highlight=False
         )
         raise typer.Exit(1) from e
+    except ModelEntryError as e:
+        # models.json 에 적은 값을 쓸 수 없다 — 설정 오류(2)
+        console.print(str(e), style=C["error"], markup=False, highlight=False)
+        raise typer.Exit(2) from e
     finally:
         set_progress_callback(None)
 

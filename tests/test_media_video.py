@@ -142,3 +142,197 @@ class TestVideoEncoding:
         media.encode(ref)
         ((_sha, _mime, b64),) = media._encode_cache.values()
         assert b64
+
+
+class TestModelsJsonKeys:
+    def test_two_keys_round_trip(self):
+        from agent_cli.providers.capabilities import _build_from_entry, caps_to_entry
+
+        caps = _build_from_entry(
+            {
+                "context_window": 32768,
+                "video_input": "video_url",
+                "separate_media": True,
+            }
+        )
+        assert (caps.video_input, caps.separate_media) == ("video_url", True)
+        entry = caps_to_entry(caps)
+        assert entry["video_input"] == "video_url" and entry["separate_media"] is True
+        plain = caps_to_entry(_build_from_entry({"context_window": 32768}))
+        assert "video_input" not in plain and "separate_media" not in plain
+
+    def test_unknown_value_is_a_boot_error(self):
+        from agent_cli.providers.capabilities import ModelEntryError, _build_from_entry
+
+        with pytest.raises(ModelEntryError) as e:
+            _build_from_entry({"context_window": 32768, "video_input": "mp5"})
+        assert str(e.value) == 'models.json: video_input "mp5" is not one of video_url'
+
+    def test_kind_seen(self):
+        from agent_cli.providers.capabilities import ModelCapabilities, kind_seen
+
+        def caps(**kw):
+            return ModelCapabilities(32768, 4096, False, **kw)
+
+        assert kind_seen("video", caps(video_input="video_url"), None, "", "m", None)
+        assert not kind_seen("video", caps(), None, "", "m", None)
+
+
+def _video_and_png(tmp_path):
+    from PIL import Image
+
+    v = media.make_ref(write(tmp_path / "v.mp4", mp4_bytes()))
+    Image.new("RGB", (8, 4)).save(tmp_path / "a.png", format="PNG")
+    return v, media.make_ref(tmp_path / "a.png")
+
+
+class TestProviderParts:
+    def _call(self, provider_cls, mod, caps, msgs, monkeypatch):
+        from unittest.mock import MagicMock
+
+        from agent_cli.providers.credentials import Credentials
+
+        sent = {}
+
+        def post(url, json=None, **kw):
+            sent["body"] = json
+            r = MagicMock(status_code=200)
+            r.json.return_value = (
+                {"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]}
+                if mod == "openai"
+                else {
+                    "content": [{"type": "text", "text": "ok"}],
+                    "usage": {"input_tokens": 1, "output_tokens": 1},
+                    "stop_reason": "end_turn",
+                }
+            )
+            r.raise_for_status.return_value = None
+            return r
+
+        monkeypatch.setattr(f"agent_cli.providers.{mod}.requests.post", post)
+        provider_cls("http://x/v1", Credentials(api_key="k")).call(
+            messages=msgs, system="s", model="m", capabilities=caps
+        )
+        return sent["body"]["messages"]
+
+    def test_openai_sends_a_video_url_part(self, tmp_path, monkeypatch):
+        from agent_cli.providers.capabilities import ModelCapabilities
+        from agent_cli.providers.openai import OpenAIProvider
+
+        monkeypatch.chdir(tmp_path)
+        v, _png = _video_and_png(tmp_path)
+        caps = ModelCapabilities(32768, 4096, False, video_input="video_url")
+        msgs = self._call(
+            OpenAIProvider,
+            "openai",
+            caps,
+            [{"role": "user", "content": v.placeholder, "media": [v.to_dict()]}],
+            monkeypatch,
+        )
+        text, part = msgs[1]["content"]
+        assert text == {"type": "text", "text": "[video: v.mp4 (96 B)]"}
+        assert part["type"] == "video_url"
+        assert part["video_url"]["url"].startswith("data:video/mp4;base64,")
+
+    def test_anthropic_never_sends_video(self, tmp_path, monkeypatch):
+        from agent_cli.providers.anthropic import AnthropicProvider
+        from agent_cli.providers.capabilities import ModelCapabilities
+
+        monkeypatch.chdir(tmp_path)
+        v, _png = _video_and_png(tmp_path)
+        caps = ModelCapabilities(32768, 4096, False, video_input="video_url")
+        msgs = self._call(
+            AnthropicProvider,
+            "anthropic",
+            caps,
+            [{"role": "user", "content": v.placeholder, "media": [v.to_dict()]}],
+            monkeypatch,
+        )
+        assert msgs[0]["content"] == (
+            "[video: v.mp4 (96 B)]\n(video v.mp4 not shown: this model takes no video input)"
+        )
+
+
+class TestOneKindPerCall:
+    """`separate_media` — 호출마다 가장 나중의 종류만 (결정 7)."""
+
+    @staticmethod
+    def _expand(msgs, one_kind=True):
+        out = media.expand(
+            msgs,
+            seen=lambda _k: True,
+            parts={"image": lambda m, b: {"img": 1}, "video": lambda m, b: {"vid": 1}},
+            one_kind=one_kind,
+        )
+        return [
+            (
+                [p for p in m["content"][1:]] if isinstance(m["content"], list) else [],
+                m["content"][0]["text"]
+                if isinstance(m["content"], list)
+                else m["content"],
+            )
+            for m in out
+        ]
+
+    def test_video_after_image(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        v, img = _video_and_png(tmp_path)
+        got = self._expand(
+            [
+                {"role": "user", "content": "a", "media": [img.to_dict()]},
+                {"role": "user", "content": "b", "media": [v.to_dict()]},
+            ]
+        )
+        assert got == [
+            (
+                [],
+                (
+                    "a\n(image a.png not shown: this model takes video and images in "
+                    "separate requests, and video came later)"
+                ),
+            ),
+            ([{"vid": 1}], "b"),
+        ]
+
+    def test_image_after_video_in_one_message(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        v, img = _video_and_png(tmp_path)
+        got = self._expand(
+            [{"role": "user", "content": "x", "media": [v.to_dict(), img.to_dict()]}]
+        )
+        assert got == [
+            (
+                [{"img": 1}],
+                (
+                    "x\n(video v.mp4 not shown: this model takes video and images in "
+                    "separate requests, and images came later)"
+                ),
+            )
+        ]
+
+    def test_without_the_key_both_go(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        v, img = _video_and_png(tmp_path)
+        got = self._expand(
+            [{"role": "user", "content": "x", "media": [v.to_dict(), img.to_dict()]}],
+            one_kind=False,
+        )
+        assert got == [([{"vid": 1}, {"img": 1}], "x")]
+
+    def test_a_blocked_video_does_not_push_images_out(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        v, img = _video_and_png(tmp_path)
+        got = self._expand(
+            [
+                {"role": "user", "content": "a", "media": [img.to_dict()]},
+                {
+                    "role": "user",
+                    "content": "b",
+                    "media": [{**v.to_dict(), "blocked": "the server rejected it — x"}],
+                },
+            ]
+        )
+        assert got == [
+            ([{"img": 1}], "a"),
+            ([], "b\n(video v.mp4 not shown: the server rejected it — x)"),
+        ]

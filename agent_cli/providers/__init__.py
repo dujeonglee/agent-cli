@@ -15,6 +15,7 @@ import importlib
 
 from agent_cli.providers.base import LLMProvider
 from agent_cli.providers.capabilities import (
+    ModelEntryError,
     UnsupportedModelError,
     get_capabilities,
 )
@@ -23,6 +24,7 @@ from agent_cli.providers.credentials import Credentials
 __all__ = [
     "Credentials",
     "LLMProvider",
+    "ModelEntryError",
     "UnsupportedModelError",
     "available_providers",
     "create_provider",

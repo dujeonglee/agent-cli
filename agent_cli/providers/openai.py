@@ -12,6 +12,7 @@ import requests
 
 from agent_cli import images as _images
 from agent_cli import media as _media
+from agent_cli import video as _video
 from agent_cli.constants import (
     LLM_API_TIMEOUT,
     STOP_INCOMPLETE_TOOL_CALL,
@@ -83,7 +84,15 @@ class OpenAIProvider:
                     self.credentials,
                 )
             ),
-            parts={"image": _images.openai_part},
+            parts={
+                "image": _images.openai_part,
+                **(
+                    {"video": _video.VIDEO_PARTS[capabilities.video_input]}
+                    if capabilities.video_input
+                    else {}
+                ),
+            },
+            one_kind=capabilities.separate_media,
         )
         msgs = [{"role": "system", "content": system}] + messages
 

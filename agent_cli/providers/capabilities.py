@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import requests
 
+from agent_cli import video
 from agent_cli.config import get_model_entry, save_model_entry
 from agent_cli.constants import DETECTION_PROBE_TIMEOUT
 from agent_cli.providers.credentials import Credentials
@@ -64,6 +65,15 @@ class ModelCapabilities:
     #: resolve_sampling`). **프로브는 채우지 않는다** — 사용자·보드만 적는 값이다.
     temperature: float | None = None
     top_p: float | None = None
+    #: 영상을 받는가와 그 조각 모양 (영상 입력 2단계) — models.json ``video_input`` 의 값(`video.VIDEO_PARTS` 의
+    #: 키). None = 영상을 못 받는 모델. **탐지하지 않는다** — 사용자·보드만 적는 값이다.
+    video_input: str | None = None
+    #: 한 호출에 한 종류만 싣는가 — models.json ``separate_media: true`` (영상 입력 2단계 결정 7).
+    separate_media: bool = False
+
+
+class ModelEntryError(ValueError):
+    """models.json 엔트리의 값이 쓸 수 없다 — 문구는 사용자용(영어). 부트가 알리고 끝낸다."""
 
 
 # Fallback for a model we could neither look up (models.json) nor probe
@@ -183,6 +193,10 @@ def caps_to_entry(caps: ModelCapabilities, *, auto_detected: bool = False) -> di
         entry["temperature"] = caps.temperature
     if caps.top_p is not None:
         entry["top_p"] = caps.top_p
+    if caps.video_input is not None:
+        entry["video_input"] = caps.video_input
+    if caps.separate_media:
+        entry["separate_media"] = True
     if auto_detected:
         entry["_auto_detected"] = True
     return entry
@@ -196,6 +210,13 @@ def _auto_save_detected(model: str, caps: ModelCapabilities) -> None:
 def _build_from_entry(entry: dict) -> ModelCapabilities:
     sg = entry.get("supports_grammar")
     sv = entry.get("supports_vision")
+    vi = entry.get("video_input")
+    if vi is not None and vi not in video.VIDEO_PARTS:
+        # 손으로 적은 값의 오타가 "영상을 안 받는다" 로 조용히 바뀌지 않게 (Q5)
+        raise ModelEntryError(
+            f'models.json: video_input "{vi}" is not one of '
+            + ", ".join(video.VIDEO_PARTS)
+        )
     return ModelCapabilities(
         context_window=entry.get("context_window", DEFAULT_CONTEXT_WINDOW),
         max_output_tokens=entry.get("max_output_tokens", 2048),
@@ -204,6 +225,8 @@ def _build_from_entry(entry: dict) -> ModelCapabilities:
         supports_vision=bool(sv) if sv is not None else None,
         temperature=_optional_float(entry.get("temperature")),
         top_p=_optional_float(entry.get("top_p")),
+        video_input=vi,
+        separate_media=bool(entry.get("separate_media")),
     )
 
 
@@ -288,6 +311,8 @@ def kind_seen(
     판정은 공급자 층의 일이라 표(층 1)가 아니라 여기 있다. 모르는 종류는 못 본다."""
     if kind == "image":
         return vision_support(caps, transport_factory, base_url, model, credentials)
+    if kind == "video":
+        return caps.video_input is not None  # 탐지 없음 — models.json 의 키
     return False
 
 

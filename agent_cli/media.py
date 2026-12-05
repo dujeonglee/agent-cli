@@ -114,6 +114,8 @@ class MediaKind:
     unseen_line: Callable[[MediaRef], str]
     #: 보내기 전 ``(mime, bytes)``. 보낼 수 없으면 사유를 담은 ``ValueError``.
     prepare: Callable[[bytes, str], tuple[str, bytes]]
+    #: 한 호출에 한 종류만 싣는 모델에서 이 종류가 남을 때 밀린 쪽 줄의 ``{later}`` 자리(:data:`MIXED_LINE`).
+    came_later: str
     #: 인코딩한 base64 를 세션 내내 기억하는가(:func:`encode`). 거짓이면 판정(해시·실패 사유)만 기억하고 호출마다
     #: 파일을 읽어 인코딩한다 — 영상 하나가 수백 MB 라 메모리에 남기지 않는다(사용자 결정).
     caches_encoding: bool
@@ -129,6 +131,7 @@ KINDS: dict[str, MediaKind] = {
         tokens=lambda r: images.pixel_tokens(r.width, r.height),
         unseen_line=lambda r: images.NOT_SHOWN_TEXT_MODEL,
         prepare=images.prepare_for_sending,
+        came_later="images",
         caches_encoding=True,
     ),
     "video": MediaKind(
@@ -140,9 +143,16 @@ KINDS: dict[str, MediaKind] = {
         tokens=lambda r: video.VIDEO_TOKENS,
         unseen_line=lambda r: video.NOT_SHOWN_NO_VIDEO.format(path=r.path),
         prepare=video.prepare_for_sending,
+        came_later="video",
         caches_encoding=False,
     ),
 }
+
+#: 한 호출에 한 종류만 싣는 모델(models.json ``separate_media``)에서 밀린 종류의 참조가 남기는 줄 (결정 7).
+MIXED_LINE = (
+    "({kind} {path} not shown: this model takes video and images in separate "
+    "requests, and {later} came later)"
+)
 
 #: 알아보는 형식이 아닐 때의 사유 (CLI 오류·웹 400) — 모든 종류의 이름.
 NOT_MEDIA = "not a " + " or ".join(k.noun for k in KINDS.values())
@@ -395,17 +405,21 @@ def expand(
     *,
     seen: Callable[[str], bool],
     parts: dict[str, Callable[[str, str], dict]],
+    one_kind: bool = False,
 ) -> list[dict]:
     """참조를 공급자 조각으로 펼친 요청 메시지 목록.
 
     참조 키는 **항상** 떼어 낸다 — 서버에 모르는 키를 보내지 않는다. 참조마다:
     ① 그 종류를 못 보거나(``seen``) 공급자에 그 종류의 조각(``parts``)이 없으면 종류의
     ``unseen_line`` (한 메시지에서 같은 줄은 한 번) — 모델이 "봤다" 고 착각하지 않게,
-    ② 참조가 막혔으면(``blocked``, 서버가 거절한 매체) 그 사유 줄, ③ 못 읽으면 사유 줄,
-    ④ 아니면 조각. 요청은 메시지(= 기록)만의 함수다.
+    ② 참조가 막혔으면(``blocked``, 서버가 거절한 매체) 그 사유 줄,
+    ③ ``one_kind``(models.json ``separate_media``)이면 이 호출에 남는 종류 — 실릴 참조 가운데 가장 나중의 것의
+    종류(:func:`_later_kind`) — 가 아닌 참조는 :data:`MIXED_LINE`, ④ 못 읽으면 사유 줄, ⑤ 아니면 조각.
+    요청은 메시지(= 기록)만의 함수다 — 판정 단위는 이 호출 하나.
     조각이 있으면 ``content`` 가 ``[{"type":"text",…}, 조각, …]`` 가 되고, 줄은 글 끝에
     붙는다. 레코드는 건드리지 않는다.
     """
+    keep = _later_kind(messages, seen, parts) if one_kind else None
     out: list[dict] = []
     for m in messages:
         refs = m.get("media")
@@ -432,6 +446,13 @@ def expand(
             if ref.blocked:
                 notes.append(f"({ref.kind} {ref.path} not shown: {ref.blocked})")
                 continue
+            if keep is not None and ref.kind != keep:
+                notes.append(
+                    MIXED_LINE.format(
+                        kind=ref.kind, path=ref.path, later=KINDS[keep].came_later
+                    )
+                )
+                continue
             got = encode(ref)
             if isinstance(got, str):
                 notes.append(f"({ref.kind} {ref.path} not shown: {got})")
@@ -445,6 +466,23 @@ def expand(
             m["content"] = text
         out.append(m)
     return out
+
+
+def _later_kind(
+    messages: list[dict],
+    seen: Callable[[str], bool],
+    parts: dict[str, Callable[[str, str], dict]],
+) -> str | None:
+    """실릴 참조(볼 수 있는 종류·조각이 있음·막히지 않음) 가운데 가장 나중의 것의 종류 — 없으면 None."""
+    later = None
+    for m in messages:
+        for r in m.get("media") or []:
+            if not isinstance(r, dict):
+                continue
+            ref = MediaRef.from_dict(r)
+            if not ref.blocked and ref.kind in parts and seen(ref.kind):
+                later = ref.kind
+    return later
 
 
 # ── 서버가 거절한 매체 막기 (docs/vision/DESIGN.md §15) ──────────────────
