@@ -44,8 +44,9 @@ def until(pred, limit=10.0) -> bool:
 
 
 def gone(tm) -> bool:
-    """워커가 완전히 내려갔는가 — ``state == "dead"`` 는 내려가는 정리(회신 보내기·줄 닫기)보다 **먼저** 찍힌다.
-    그 정리의 결과를 단언하려면 워커 스레드가 끝난 것까지 기다린다(상태만 보면 느린 러너에서 회신이 아직 없다)."""
+    """워커가 완전히 내려갔는가 — 내려오는 길의 ``state == "dead"`` 는 줄 선 요청의 회신과 한 구간이지만(v10.179.1)
+    그 뒤의 정리(질문·감시·저장)와 정지 길의 "dead" 는 아직 남았다. 정리의 결과를 단언하려면 워커 스레드가 끝난
+    것까지 기다린다."""
     return tm.state == "dead" and not tm.worker.is_alive()
 
 
@@ -919,12 +920,12 @@ class TestReplyBeforeDeadComingDown:
 
     def test_run_agent_that_finishes(self, reg, stage, monkeypatch):
         seen = self._watch(reg, stage, run=True, tag="GATE81", monkeypatch=monkeypatch)
-        # 지금: "dead" 가 먼저 — 그 순간 회신은 아직 없고 main 의 기다림에서도 빠졌다
-        assert seen == [{"main_reply": False, "peer_reply": False, "main_awaits": []}]
+        # 회신이 먼저 — "dead" 가 된 순간 두 회신이 이미 상자에 있다 (종전: 둘 다 없음 — 기다림에서도 빠졌다)
+        assert seen == [{"main_reply": True, "peer_reply": True, "main_awaits": []}]
 
     def test_worker_that_dies(self, reg, stage, monkeypatch):
         seen = self._watch(reg, stage, run=False, tag="DIE81", monkeypatch=monkeypatch)
-        assert seen == [{"main_reply": False, "peer_reply": False, "main_awaits": []}]
+        assert seen == [{"main_reply": True, "peer_reply": True, "main_awaits": []}]
 
 
 class TestReplyBeforeDeadStopBeforePick:
@@ -957,8 +958,9 @@ class TestReplyBeforeDeadStopBeforePick:
         monkeypatch.setattr(reg._post, "remove_queued", watched)
         assert reg.kill(tm.key) == ""
         assert until(lambda: gone(tm))
-        # 지금: 줄을 먼저 닫는다 — 그 순간 회신이 없어 `take_reply` 는 None 을 돌려줬을 것이다
-        assert seen == [{"main_reply": False, "peer_reply": False, "row_open": False}]
+        # 줄이 닫힌 순간 회신이 이미 상자에 있다 — `take_reply` 는 None 이 아니라 그 정지 회신을 꺼낸다
+        # (종전: 회신 없이 줄만 닫혀 None — 옛 R3 의 "ended without a reply")
+        assert seen == [{"main_reply": True, "peer_reply": True, "row_open": False}]
 
 
 class TestReplyBeforeDeadLateRequest:
@@ -979,6 +981,6 @@ class TestReplyBeforeDeadLateRequest:
 
         monkeypatch.setattr(reg, "_agent_alive", alive)
         err = reg.request(tm.key, "late one", author="main", item_id="r-90")
-        # 지금: 받아들였다 — 죽은 상자에 줄 서고 회신은 영영 없다
-        assert err == ""
-        assert [v.id for v in reg.queued_for(f"agent:{tm.key}")] == ["r-90"]
+        # 넣는 구간에서 다시 보고 거절한다 — 문 앞 거절과 같은 문장 (종전: 받아들여 죽은 상자에 줄 섰다)
+        assert err == f'agent "{tm.key}" is dead — spawn a new one'
+        assert reg.queued_for(f"agent:{tm.key}") == ()

@@ -1323,6 +1323,57 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         되돌릴지. main/watch/user·peer 요청=True(회신 라우팅), 배달된 peer
         회신=False(terminal — 수신자는 소비만, 재라우팅 없음 → 핑퐁 방지).
         """
+        built = self._request_item(
+            key,
+            message,
+            author=author,
+            expects_reply=expects_reply,
+            media=media,
+            item_id=item_id,
+            kind=kind,
+            re=re,
+            todo=todo,
+            ledger=ledger,
+            mark=mark,
+            opens_run=opens_run,
+            lines=lines,
+            success=success,
+            stopped=stopped,
+        )
+        if isinstance(built, str):
+            return built
+        tm, item, lines = built
+        with self._cv:
+            err = self._enqueue_in_section(
+                tm, item, settles=settles, closes_as=closes_as, lines=lines
+            )
+        if err:
+            return err
+        self._lines_after_section(lines)
+        self._notify_roster()
+        return ""
+
+    def _request_item(
+        self,
+        key: str,
+        message: str,
+        *,
+        author: str,
+        expects_reply: bool,
+        media: list[dict] | None,
+        item_id: str,
+        kind: str,
+        re: str,
+        todo: str,
+        ledger: str,
+        mark: str,
+        opens_run: bool,
+        lines,
+        success: bool,
+        stopped: bool,
+    ) -> tuple[AgentInstance, dict, list] | str:
+        """`request` 의 항목과 창 줄을 짓는다 — ``(받는 에이전트, 항목, 이 배달의 창 줄)`` 또는 거절 문장. 넣는 것은
+        부르는 쪽이 ``_cv`` 안에서(`_enqueue_in_section`) — 내려가는 에이전트의 회신은 그 구간 하나에 여러 통이 든다."""
         resolved = self.resolve_key(key)
         tm = self._agents.get(resolved) if resolved else None
         if tm is None:
@@ -1338,8 +1389,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         # 세우는 곳은 그 둘뿐이라(SIGINT 핸들러는 메인 스레드 전용, 웹
         # `/api/stop` 은 main 의 이벤트) 죽지 않는데 서는 경로가 없다.
         if not self._agent_alive(f"agent:{key}"):
-            reason = f" ({tm.error})" if tm.error else ""
-            return f'agent "{key}" is dead{reason} — spawn a new one'
+            return _dead_refusal(tm)
         if is_blank_words(message, media):  # 이미지만 든 말도 일감이다
             return "empty message"
         # Stamp the request's time BEFORE enqueuing. The worker runs on its own
@@ -1406,17 +1456,9 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         }
         if media:
             payload["media"] = [dict(r) for r in media]  # 창의 썸네일 (v10.61.0)
-        self._enqueue(
-            tm,
-            item,
-            settles=settles,
-            closes_as=closes_as,
-            lines=[(tm, payload), *lines],
-        )
-        self._notify_roster()
-        return ""
+        return tm, item, [(tm, payload), *lines]
 
-    def _enqueue(
+    def _enqueue_in_section(
         self,
         tm: AgentInstance,
         item: dict,
@@ -1424,18 +1466,23 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         settles: str = "",
         closes_as: str = "user_answered",
         lines=(),
-    ) -> None:
-        """받은편지함(우편의 그 주소 상자)에 넣는다. 회신을 기다리는 요청이면
+    ) -> str:
+        """받은편지함(우편의 그 주소 상자)에 넣는다 — ``_cv`` 를 쥔 채로 부른다. 회신을 기다리는 요청이면
         그 줄이 보낸 쪽의 "기다리는 회신" 이다(v10.141.0 — 넣는 것과 한 락 구간). ``lines`` 는 이 배달의 대화
-        줄(받는 쪽 in·보낸 쪽 out) — 넣기가 성공한 같은 구간에서 `_lines_in_section`, 그 뒤 `_lines_after_section`."""
-        with self._cv:
-            self._post_deliver(
-                envelope_of_item(item, f"agent:{tm.key}"),
-                settles=settles,
-                closes_as=closes_as,
-            )
-            self._lines_in_section(lines)
-        self._lines_after_section(lines)
+        줄(받는 쪽 in·보낸 쪽 out) — 넣기가 성공한 같은 구간에서 `_lines_in_section`; 구간 뒤의
+        `_lines_after_section` 은 부르는 쪽이 한다.
+
+        받는 쪽이 살아 있는지 이 구간에서 다시 본다(v10.179.1) — `_request_item` 의 판정을 지난 뒤 받는 쪽이
+        내려왔으면(`_come_down` 은 같은 락 구간) 죽은 상자에 줄 서지 않고 같은 거절 문장을 돌려준다."""
+        if not self._agent_alive(f"agent:{tm.key}"):
+            return _dead_refusal(tm)
+        self._post_deliver(
+            envelope_of_item(item, f"agent:{tm.key}"),
+            settles=settles,
+            closes_as=closes_as,
+        )
+        self._lines_in_section(lines)
+        return ""
 
     def _who(self, author: str) -> str:
         """봉투의 ``from`` — 에이전트는 이름표(`format_agent_label`), 사람은
@@ -1648,13 +1695,32 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         closes_as: str = "user_answered",
         lines=(),
     ) -> None:
-        with self._cv:  # 배달 순간의 한가함은 배달 구간에서 읽는다 — 락을 놓으면 펌프가 이 메일로 런을 열 수 있다
-            self._stamp_mail(reply)
-            self._post_deliver(
-                envelope_of_main_mail(reply), settles=settles, closes_as=closes_as
+        with self._cv:
+            idle_at_delivery = self._push_reply_in_section(
+                reply, settles=settles, closes_as=closes_as, lines=lines
             )
-            idle_at_delivery = self._post.idle("main")
-            self._lines_in_section(lines)
+        self._push_reply_after(reply, lines, idle_at_delivery)
+
+    def _push_reply_in_section(
+        self,
+        reply: dict,
+        *,
+        settles: str = "",
+        closes_as: str = "user_answered",
+        lines=(),
+    ) -> bool:
+        """main 메일 한 통을 넣는다 — ``_cv`` 를 쥔 채로 부른다. 배달 순간 main 이 한가했는가를 돌려준다(배달 구간에서
+        읽는다 — 락을 놓으면 펌프가 이 메일로 런을 열 수 있다). 구간 뒤의 일은 `_push_reply_after`."""
+        self._stamp_mail(reply)
+        self._post_deliver(
+            envelope_of_main_mail(reply), settles=settles, closes_as=closes_as
+        )
+        idle_at_delivery = self._post.idle("main")
+        self._lines_in_section(lines)
+        return idle_at_delivery
+
+    def _push_reply_after(self, reply: dict, lines, idle_at_delivery: bool) -> None:
+        """main 메일 한 통의 구간 뒤 일 — 막힐 수 있는 창 줄, 회신 도착 알림, 대기 변화 알림."""
         self._lines_after_section(lines)
         cb = self.on_reply
         if cb is not None:
@@ -2167,7 +2233,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                 tm, d.to, d.id, text, mark, settles=True, stopped=stopped
             )
 
-    def _answer_queued(
+    def _come_down(
         self,
         tm: AgentInstance,
         mark: str,
@@ -2175,29 +2241,36 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         *,
         stopped: bool,
     ) -> None:
-        """시작 안 한 대기 요청(받은편지함 미러의 요청 항목)마다 회신(본문 ``reply_of(key, rid, text)``, 머리
-        표지 ``mark``)을 보내고 미러를 비운다 — 사람·모델의 정지(✕ removed · run 의 ■ stopped)와 스스로 내려간 에이전트의
-        ended·died 가 같은 길. ``stopped``: 정지의 회신인가."""
+        """줄 선 요청(시작 안 한 받은편지함 항목)마다 회신(본문 ``reply_of(key, rid, text)``, 머리 표지 ``mark``)을
+        배달하고, 그 줄을 닫고, 에이전트를 "dead" 로 — **한 ``_cv`` 구간**에서 (v10.179.1, PROP-reply-before-dead).
+        스스로 내려간 에이전트의 ended·died 와 사람·모델의 정지(✕ removed · run 의 ■ stopped)가 같은 길.
+        ``stopped``: 정지의 회신인가.
+
+        배달 먼저, 지우기는 뒤(`awaited_replies`): 구간 밖의 누구도 "받는 쪽이 죽었고(또는 내 줄이 닫혔고) 회신도
+        없다" 를 보지 않는다 — 구간 앞에서는 살아 있고 줄이 열려 있으며, 구간 뒤에서는 회신이 상자에 있다. 구간
+        안에서 하는 것은 배달이 원래 ``_cv`` 안에서 하던 것뿐이고(봉투 넣기·id·대화 파일 줄), 창 줄·알림·명단은
+        구간 뒤에 한다."""
+        afters: list[Callable[[], None]] = []
         with self._cv:
-            queued = self._queued(tm)
+            for it in self._queued(tm):
+                author = str(it.get("author") or "")
+                if it.get("kind") or not it.get("expects_reply", True):
+                    continue  # 회신·통지 — 빚이 아니다
+                if is_human_addr(author):
+                    continue  # 사람의 창 입력 — 창이 곧 배달이다
+                rid = str(it.get("id") or "")
+                text = reply_of(tm.key, rid, str(it.get("text") or ""))
+                afters.append(
+                    self._stop_reply_in_section(
+                        tm, author, rid, text, mark, stopped=stopped
+                    )
+                )
             self._post.remove_queued(
                 f"agent:{tm.key}"
-            )  # 줄은 버림(dropped), 회신은 아래서 배달
-        for it in queued:
-            author = str(it.get("author") or "")
-            if it.get("kind") or not it.get("expects_reply", True):
-                continue  # 회신·통지 — 빚이 아니다
-            if is_human_addr(author):
-                continue  # 사람의 창 입력 — 창이 곧 배달이다
-            text = reply_of(tm.key, str(it.get("id") or ""), str(it.get("text") or ""))
-            self._send_stop_reply(
-                tm,
-                author,
-                str(it.get("id") or ""),
-                text,
-                mark,
-                stopped=stopped,
-            )
+            )  # 줄은 버림(dropped) — 회신이 든 뒤에
+            tm.state = "dead"
+        for after in afters:
+            after()
 
     def _send_stop_reply(
         self,
@@ -2210,44 +2283,85 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         settles: bool = False,
         stopped: bool,
     ) -> None:
-        """정지 회신 한 통 — 요청자가 main 이면 메일함, 에이전트면 그 받은편지함(회신 — 빚 아님). ``settles`` 면 그
-        배달이 빚 ``rid`` 를 갚는다(정지 회신 — 한 락 구간). 시작 전 요청의 회신은 줄이 이미 닫혀 갚지 않는다.
+        """정지 회신 한 통 — 한 구간에 배달하고(`_stop_reply_in_section`) 구간 뒤 일을 한다."""
+        with self._cv:
+            after = self._stop_reply_in_section(
+                tm, to, rid, text, mark, settles=settles, stopped=stopped
+            )
+        after()
+
+    def _stop_reply_in_section(
+        self,
+        tm: AgentInstance,
+        to: str,
+        rid: str,
+        text: str,
+        mark: str,
+        *,
+        settles: bool = False,
+        stopped: bool,
+    ) -> Callable[[], None]:
+        """정지 회신 한 통을 배달한다 — ``_cv`` 를 쥔 채로 부르고, 구간 뒤에 할 일을 돌려준다. 요청자가 main 이면
+        메일함, 에이전트면 그 받은편지함(회신 — 빚 아님). ``settles`` 면 그 배달이 빚 ``rid`` 를 갚는다(정지 회신 —
+        한 락 구간). 시작 전 요청의 회신은 줄이 닫히기 전에 배달되고 갚지 않는다(`_come_down`). 요청자가 이미 죽은
+        에이전트면 버린다(`_deliver_peer_reply` 와 같다).
 
         하니스가 요청을 닫으며 보내는 회신은 모두 성공이 아니다(``success`` 거짓), 그중 정지(■·✕)만 ``stopped`` 참이다
         (v10.177.21 — 도구 결과·작업 통지와 같은 모양, v10.177.19). 받는 쪽의 판정·화면은 이 두 칸만 읽는다."""
+        after: Callable[[], None] = _nothing_after
         if to == "main":
-            self._push_reply(
-                {
-                    "kind": "peer_message",
-                    "key": tm.key,
-                    "profile": tm.profile_name,
-                    "name": tm.instance_name,
-                    "success": False,
-                    **({"stopped": True} if stopped else {}),
-                    "output": text,
-                    "expects_reply": False,
-                    "re": rid,
-                    "mark": mark,
-                    # "Stop everything" 의 회신은 main 을 깨우지 않는다 — 다음 사람 입력 런에 함께 배달된다
-                    **({} if tm.stop_replies_wake else {"wakes_main": False}),
-                },
-                settles=rid if settles else "",
-                lines=self._outbound_line(tm.key, text, to="main"),
+            reply = {
+                "kind": "peer_message",
+                "key": tm.key,
+                "profile": tm.profile_name,
+                "name": tm.instance_name,
+                "success": False,
+                **({"stopped": True} if stopped else {}),
+                "output": text,
+                "expects_reply": False,
+                "re": rid,
+                "mark": mark,
+                # "Stop everything" 의 회신은 main 을 깨우지 않는다 — 다음 사람 입력 런에 함께 배달된다
+                **({} if tm.stop_replies_wake else {"wakes_main": False}),
+            }
+            lines = self._outbound_line(tm.key, text, to="main")
+            idle = self._push_reply_in_section(
+                reply, settles=rid if settles else "", lines=lines
             )
-        elif to.startswith("agent:"):
+            after = partial(self._push_reply_after, reply, lines, idle)
+        elif to.startswith("agent:") and self._agent_alive(to):
             # "Stop everything" 의 회신은 받는 상주의 런을 열지 않는다 — 다음에 일을 받는 런이 함께 읽는다
-            self._deliver_peer_reply(
+            built = self._request_item(
                 to.split(":", 1)[1],
-                tm.key,
                 text,
+                author=f"agent:{tm.key}",
+                expects_reply=False,
+                media=None,
+                item_id="",
+                kind="reply",
                 re=rid,
+                todo="",
+                ledger="",
                 mark=mark,
                 opens_run=tm.stop_replies_wake,
-                settles=rid if settles else "",
+                lines=(),
                 success=False,
                 stopped=stopped,
             )
+            if not isinstance(built, str):
+                peer, item, lines = built
+                err = self._enqueue_in_section(
+                    peer, item, settles=rid if settles else "", lines=lines
+                )
+                if not err:
+                    after = partial(self._enqueue_after, lines)
         tm.stop_notified.append((to.removeprefix("agent:"), rid))
+        return after
+
+    def _enqueue_after(self, lines) -> None:
+        """받은편지함 배달 한 통의 구간 뒤 일 — 막힐 수 있는 창 줄과 명단 알림(`request` 와 같다)."""
+        self._lines_after_section(lines)
+        self._notify_roster()
 
     def _answer_after_stop(self, tm: AgentInstance) -> None:
         """사람(또는 모델)이 끝낸 에이전트의 남은 것을 표(`agent_stop.stop_rule`)대로 정리한다 — 워커가 죽을 때 한 번.
@@ -2258,9 +2372,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         if rule.answers_queued:
             by, cause = tm.stop_by or "user", tm.stop_cause
             reply_of = partial(agent_stop.unstarted_reply, by=by, cause=cause)
-            self._answer_queued(
-                tm, agent_stop.stop_mark(cause, by), reply_of, stopped=True
-            )
+            self._come_down(tm, agent_stop.stop_mark(cause, by), reply_of, stopped=True)
         else:
             kept = len(self._queued(tm))
         self.report_stop(tm, kept=kept)
@@ -2544,7 +2656,10 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
             tm.error = f"{type(e).__name__}: {e}"
             crash = tm.error
         finally:
-            tm.state = "dead"
+            if tm.stop_cause or tm.stop_event.is_set():
+                # 정지 길(✕·■·세션 종료) — "dead" 는 여기서. 줄 선 요청의 회신은 `_answer_after_stop` 의
+                # `_come_down` 구간이 줄 닫기보다 먼저 배달한다(v10.179.1).
+                tm.state = "dead"
             if crash and not tm.stop_event.is_set():
                 # Q4: kill/세션종료(의도된 종료)가 아닌 사망 → main 에 관찰
                 # 통지. 한가한 main 은 펌프가 그 메일로 런을 연다.
@@ -2573,9 +2688,11 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                         stopped=False,
                     )
                     self.run_ended(f"agent:{tm.key}", [], stopped=True)
-                # 스스로 내려갔다(run 의 과제 끝·워커 죽음) — 더는 상자를 읽지 않으니 줄 선 요청에 알린다
+                # 스스로 내려갔다(run 의 과제 끝·워커 죽음) — 더는 상자를 읽지 않으니 줄 선 요청에 알리고,
+                # 회신이 든 같은 구간에서 "dead" 가 된다(`_come_down`, v10.179.1). 사망 통지·집어 든 빚의 회신은
+                # 그 앞에서 — 아직 살아 있는 동안 — 이미 갔다.
                 mark = agent_stop.DIED_MARK if crash else agent_stop.ENDED_MARK
-                self._answer_queued(
+                self._come_down(
                     tm,
                     mark,
                     partial(agent_stop.gone_reply, died=bool(crash)),
@@ -2626,6 +2743,17 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
 # `agent_modes` 에 있다 — 여기는 레지스트리가 직접 짓는 것(`message` 결과·status·중복 거절)이다.
 DELIVERED_NOTICE = 'delivered as notice "{rid}" — nothing is owed back'
 DELIVERED_REQUEST = 'delivered as request "{rid}" — its reply will come marked [{rid}]'
+
+
+def _nothing_after() -> None:
+    """구간 뒤에 할 일이 없는 배달(버린 회신)의 자리."""
+
+
+def _dead_refusal(tm: AgentInstance) -> str:
+    """죽은(또는 멈추는) 에이전트에게 보낸 `request` 의 거절 — 문 앞 판정(`_request_item`)과 넣는 구간의 다시 보기
+    (`_enqueue_in_section`)가 같은 문장을 낸다."""
+    reason = f" ({tm.error})" if tm.error else ""
+    return f'agent "{tm.key}" is dead{reason} — spawn a new one'
 
 
 def delivered_line(rid: str, *, expects_reply: bool) -> str:
