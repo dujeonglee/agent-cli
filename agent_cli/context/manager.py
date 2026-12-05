@@ -402,6 +402,9 @@ class ContextManager:
         # TurnRecorder (or None for headless paths). Both stay optional
         # so unit tests can drive ContextManager without a full loop.
         self._compactor_callback: Callable[..., str] | None = None
+        # 압축이 내보낼 매체의 설명을 만드는 콜백 (영상 입력 4단계 (b), §18) — 루프가 붙인다(`set_describer`).
+        # 없으면(테스트·옛 호출자) 압축은 설명 호출을 하지 않는다.
+        self._describer: Callable[[list], dict] | None = None
         # 경계 모양 (v10.123.0): 요청 머리를 아는 쪽(루프)이 경계 messages 가 쓸 수
         # 있는 토큰을 알려 준다. None 이면 경계 모양을 쓰지 않는다(전사 모양만).
         self._boundary_room: Callable[[], int] | None = None
@@ -423,6 +426,11 @@ class ContextManager:
                 self._restore_cache()
 
     # ── Public API ────────────────────────────────────
+
+    def set_describer(self, callback: Callable[[list], dict] | None) -> None:
+        """압축이 내보낼 매체의 설명을 만드는 콜백 — ``callback(refs)`` 는 `MediaRef` 목록을 받아 설명을 만들고
+        기록에 적는다(`LLMCaller.describe_media`). AgentLoop 가 `set_compactor` 와 함께 붙인다."""
+        self._describer = callback
 
     def set_compactor(
         self,
@@ -1005,6 +1013,7 @@ class ContextManager:
         # 어느 모양으로 요약했는지와 경계 모양을 못 쓴 사유 (v10.123.0) — 기록용.
         shape_info: dict = {"shape": None, "fallback": None}
         try:
+            self._describe_evicted(evict_set)
             new_summary = self._summarize_evicted(evict_set, shape_info)
             new_paths = extract_file_paths(evict_set)
 
@@ -1140,6 +1149,21 @@ class ContextManager:
             return text
         prose = turn.thought or ""
         return prose if looks_like_summary(prose) else text
+
+    def _describe_evicted(self, evict_set: list[dict]) -> None:
+        """압축이 내보낼 매체에 설명을 만든다 (영상 입력 4단계 (b), §18) — 내보내기 **직전**, 요약 전에. 설명이 없고
+        막히지 않은 매체(볼 수 있는지·같은 sha 한 번·실패 기억은 설명 콜백이 판정). 적힌 설명은 레코드에 제자리로
+        들어가(`record_on_media`) 곧이어 짓는 목록 줄(`_evicted_media`)에 실린다."""
+        if self._describer is None:
+            return
+        refs = [
+            _media.MediaRef.from_dict(r)
+            for rec in evict_set
+            for r in rec.get("media") or []
+            if isinstance(r, dict) and not r.get("blocked") and not r.get("description")
+        ]
+        if refs:
+            self._describer(refs)
 
     def _transcript_input(self, evict_set: list[dict]) -> list[dict]:
         """전사 모양의 요약 입력 — 축출 구간을 발췌 전사 한 user 메시지로 (종전 그대로)."""

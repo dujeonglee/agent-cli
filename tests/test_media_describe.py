@@ -314,3 +314,103 @@ def _no_cache():
     media._encode_cache.clear()
     yield
     media._encode_cache.clear()
+
+
+class TestEvicted:
+    """(b) 압축이 내보낼 매체 — 내보내기 직전 설명, 목록 줄에 설명 (Q4 의 떼어 낼 수 있는 커밋)."""
+
+    @staticmethod
+    def _ctx(tmp_path):
+        """그림 둘(a.jpg 를 두 번 본다)과 긴 셸 결과 — 압축이 그림 레코드를 내보낸다."""
+        from agent_cli.context.manager import ContextManager
+        from agent_cli.providers.capabilities import ModelCapabilities
+        from tests.binding_support import make_binding
+
+        caps = ModelCapabilities(100_000, 4096, False, supports_vision=True)
+        ctx = ContextManager(
+            tmp_path / "s",
+            max_context_tokens=100_000,
+            binding=make_binding(capabilities=caps),
+        )
+        ctx.set_compactor(lambda messages: "SUMMARY")
+        ctx.add({"role": "system", "content": "sys"})
+        ctx.add({"role": "user", "content": "read the invoices"})
+        for n, name in enumerate(["a.jpg", "b.jpg", "a.jpg"], 1):
+            ctx.set_turn(n)
+            ctx.add(
+                {
+                    "role": "assistant",
+                    "ops": [{"action": "view_image", "action_input": {"path": name}}],
+                }
+            )
+            ref = {
+                "path": name,
+                "mime": "image/jpeg",
+                "width": 1240,
+                "height": 1754,
+                "bytes": 9,
+                "sha256": f"sha-{name}",
+            }
+            ctx.add(
+                {
+                    "role": "user",
+                    "tool": "view_image",
+                    "success": True,
+                    "content": f"[image: {name} (1240×1754)]",
+                    "media": [ref],
+                }
+            )
+        for n in range(4, 9):
+            ctx.set_turn(n)
+            ctx.add(
+                {"role": "assistant", "ops": [{"action": "shell", "action_input": {}}]}
+            )
+            ctx.add({"role": "user", "tool": "shell", "content": f"out{n} " * 60})
+        return ctx
+
+    def test_compaction_describes_then_lists(self, tmp_path):
+        from tests.test_view_image import _block
+
+        ctx = self._ctx(tmp_path)
+        asked: list = []
+
+        def describer(refs):
+            asked.extend(r.path for r in refs)
+            written = {r.sha256: f"desc of {r.path}" for r in refs}
+            ctx.record_on_media("description", written)
+            return written
+
+        ctx.set_describer(describer)
+        ctx.compact_now()
+        assert asked == [
+            "a.jpg",
+            "b.jpg",
+        ]  # 내보내는 구간의 매체(같은 sha 한 번은 설명 콜백의 일)
+        assert _block(ctx)[0].split("\n\n", 1)[1] == (
+            "- a.jpg (1240×1754) — desc of a.jpg\n- b.jpg (1240×1754) — desc of b.jpg"
+        )
+        refs = [r for rec in history(tmp_path) for r in rec.get("media") or []]
+        assert len(refs) == 3 and all(r.get("description") for r in refs)
+
+    def test_describe_media_skips_kinds_the_model_cannot_see(
+        self, tmp_path, monkeypatch
+    ):
+        from agent_cli.dialects import get as get_dialect
+        from agent_cli.providers.capabilities import ModelCapabilities
+        from tests.loop_ports import TEST_PORTS
+        from tests.loopkit import make_loop
+
+        monkeypatch.chdir(tmp_path)
+        img = media.make_ref(png(tmp_path / "a.png"))
+        vid = media.make_ref(write(tmp_path / "v.mp4", mp4_bytes()))
+        p = FakeProvider(["D"])
+        loop = make_loop(
+            ports=TEST_PORTS,
+            query="Q",
+            provider=p,
+            capabilities=ModelCapabilities(32768, 4096, False, supports_vision=True),
+            model="m",
+            dialect=get_dialect("json_fc"),
+        )
+        assert loop._llm.describe_media([vid, img]) == {img.sha256: "D"}
+        assert len(p.calls) == 1  # 영상을 못 받는 모델 — 영상은 묻지 않는다

@@ -730,9 +730,12 @@ class LLMCaller:
         호출이 영상 400 을 받은 것도)는 아무것도 적지 않고 그 sha256 을 실패로 기억한다 — 막음은 본 호출의 일이다.
         정지가 서면 남은 것을 하지 않는다."""
         written: dict[str, str] = {}
+        binding = self.cfg.kind.binding
         for ref in refs:
             if ref.description or ref.sha256 in self._describe_failed:
                 continue
+            if binding is None or not binding_sees_kind(binding, ref.kind):
+                continue  # 못 보는 종류는 설명하지 않는다 (결정 17)
             if ref.sha256 in written:
                 continue
             if self._interrupt_check():
