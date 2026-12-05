@@ -513,6 +513,19 @@ def with_blocked(messages: list[dict], reasons: dict[str, str]) -> list[dict]:
     return out
 
 
+def unblocked_media(messages: list[dict]) -> list[MediaRef]:
+    """요청에 실린, 막히지 않은 매체 — 같은 내용(sha256)은 한 번, 처음 본 순서."""
+    out: list[MediaRef] = []
+    for m in messages:
+        for r in m.get("media") or []:
+            if not isinstance(r, dict):
+                continue
+            ref = MediaRef.from_dict(r)
+            if not ref.blocked and ref.sha256 not in {x.sha256 for x in out}:
+                out.append(ref)
+    return out
+
+
 def new_media(messages: list[dict]) -> list[MediaRef]:
     """마지막 ``assistant`` 메시지 뒤에 실린, 막히지 않은 매체 — 마지막으로 성공한 호출 뒤에
     들어온 것. 성공한 호출의 응답이 assistant 레코드로 남으므로 기록만으로 정해진다(새 런·

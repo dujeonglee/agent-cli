@@ -405,16 +405,107 @@ def _blocked_in_history(sdir) -> dict[str, str]:
     return out
 
 
-class TestVideoRejectionToday:
-    def test_a_video_400_fails_the_call(self, tmp_path, monkeypatch):
-        """지금: 영상 탓 400 도 다른 400 처럼 바로 실패 — 재시도·기록 없음."""
+DECODE = "Could not decode video input."
+REASON = f"the server rejected it — {DECODE}"
+DONE = {"action": "complete", "result": "done"}
+
+
+def _two_runs(tmp_path, second_replies):
+    """첫 런이 old.mp4 를 보고 성공, 둘째 런의 질의에 new.mp4 — 둘째 런의 (결과, 뺌)."""
+    old = media.make_ref(write(tmp_path / "old.mp4", mp4_bytes()))
+    new = media.make_ref(write(tmp_path / "new.mp4", mp4_bytes(b"mp42")))
+    sdir = tmp_path / "s"
+    r1, _ = _run_video(sdir, [DONE], query_media=[old.to_dict()])
+    assert r1.success
+    return _run_video(sdir, second_replies, query_media=[new.to_dict()], resume=True)
+
+
+class TestVideoRejection:
+    """결정 10·11 — 400·"video" 면 ① 이전 영상을 빼고 ② 새 영상을 빼고, 성공한 단계의 뺌만 기록한다.
+    (종전: 바로 `LLM call failed`, 재시도·기록 없음.)"""
+
+    def test_only_a_new_video(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         v = media.make_ref(write(tmp_path / "new.mp4", mp4_bytes()))
         result, left_out = _run_video(
-            tmp_path / "s",
-            [_400("Could not decode video input.")],
-            query_media=[v.to_dict()],
+            tmp_path / "s", [_400(DECODE), DONE], query_media=[v.to_dict()]
+        )
+        assert result.success
+        assert left_out == [[], ["new.mp4"]]  # ① 은 이전 영상이 없어 건너뛴다
+        assert _blocked_in_history(tmp_path / "s") == {"new.mp4": REASON}
+
+    def test_step_one_succeeds(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        result, left_out = _two_runs(tmp_path, [_400(DECODE), DONE])
+        assert result.success and left_out == [[], ["old.mp4"]]
+        assert _blocked_in_history(tmp_path / "s") == {"old.mp4": REASON}
+
+    def test_step_two_succeeds(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        result, left_out = _two_runs(
+            tmp_path, [_400(DECODE), _400("Video payload is empty."), DONE]
+        )
+        assert result.success and left_out == [[], ["old.mp4"], ["new.mp4"]]
+        # 사유는 첫 거절의 문장 하나
+        assert _blocked_in_history(tmp_path / "s") == {"new.mp4": REASON}
+
+    def test_both_steps_fail_and_nothing_is_written(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        result, left_out = _two_runs(
+            tmp_path, [_400(DECODE), _400(DECODE), _400(DECODE)]
         )
         assert not result.success and "LLM call failed" in result.error
-        assert left_out == [[]]
+        assert left_out == [[], ["old.mp4"], ["new.mp4"]]
         assert _blocked_in_history(tmp_path / "s") == {}
+
+    def test_a_retry_that_fails_otherwise_stops(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        result, left_out = _two_runs(tmp_path, [_400(DECODE), _400("bad request")])
+        assert not result.success and left_out == [[], ["old.mp4"]]
+        assert _blocked_in_history(tmp_path / "s") == {}
+
+    def test_a_400_without_video_is_not_retried(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        v = media.make_ref(write(tmp_path / "new.mp4", mp4_bytes()))
+        result, left_out = _run_video(
+            tmp_path / "s", [_400("bad request")], query_media=[v.to_dict()]
+        )
+        assert not result.success and left_out == [[]]
+
+    def test_the_line_the_model_reads(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        v = media.make_ref(write(tmp_path / "new.mp4", mp4_bytes()))
+        (m,) = media.expand(
+            [
+                {
+                    "role": "user",
+                    "content": "q",
+                    "media": [{**v.to_dict(), "blocked": REASON}],
+                }
+            ],
+            seen=lambda _k: True,
+            parts={"video": lambda m, b: {}},
+        )
+        assert m["content"] == (
+            "q\n(video new.mp4 not shown: the server rejected it — "
+            "Could not decode video input.)"
+        )
+
+    def test_the_mixing_sentence_blocks_the_new_video(self, tmp_path, monkeypatch):
+        """§0.1 (Q1 그대로) — `separate_media` 없는 모델에서 그림이 든 대화의 새 영상: ② 가 성공해 새 영상이 막힌다."""
+        from PIL import Image
+
+        monkeypatch.chdir(tmp_path)
+        Image.new("RGB", (8, 4)).save(tmp_path / "a.png", format="PNG")
+        img = media.make_ref(tmp_path / "a.png")
+        v = media.make_ref(write(tmp_path / "new.mp4", mp4_bytes()))
+        mixed = "Video input cannot be combined with image or audio input in the same request."
+        result, left_out = _run_video(
+            tmp_path / "s",
+            [_400(mixed), DONE],
+            query_media=[img.to_dict(), v.to_dict()],
+        )
+        assert result.success and left_out == [[], ["new.mp4"]]
+        assert _blocked_in_history(tmp_path / "s") == {
+            "new.mp4": f"the server rejected it — {mixed}"
+        }

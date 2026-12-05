@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import json
+
 #: 알아보는 형식 — mime → 확장자.
 VIDEO_EXT = {
     "video/mp4": "mp4",
@@ -67,6 +69,30 @@ def prepare_for_sending(data: bytes, mime: str) -> tuple[str, bytes]:
 def video_url_part(mime: str, b64: str) -> dict:
     """``video_input: "video_url"`` — 데이터 URI (oMLX 실측)."""
     return {"type": "video_url", "video_url": {"url": f"data:{mime};base64,{b64}"}}
+
+
+#: 서버가 거절한 영상의 사유 — 참조의 ``blocked`` 에 적혀 ``(video {path} not shown: …)`` 가 된다 (결정 10·11).
+REJECTED = "the server rejected it — {message}"
+
+
+def is_video_rejection(exc: Exception) -> bool:
+    """영상 탓 거절인가 — HTTP 400 이고 오류 문장에 ``video`` 가 있다(대소문자 무시, 결정 10). 그 요청에 영상이
+    실렸는지는 부르는 쪽이 본다. 그 밖의 400 은 지금처럼 오류다."""
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    return status == 400 and "video" in str(exc).lower()
+
+
+def server_message(exc: Exception) -> str:
+    """거절 본문의 문장 한 줄 — OpenAI 모양 ``{"error": {"message": …}}`` 이면 그 값, 아니면 본문(없으면 예외 글)."""
+    text = getattr(getattr(exc, "response", None), "text", "") or ""
+    message = ""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        data = None
+    if isinstance(data, dict) and isinstance(data.get("error"), dict):
+        message = str(data["error"].get("message") or "")
+    return " ".join((message or text or str(exc)).split())
 
 
 #: models.json ``video_input`` 의 값 → 공급자 조각 함수.

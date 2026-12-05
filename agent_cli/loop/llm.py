@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from agent_cli import images as _images
 from agent_cli import media as _media
 from agent_cli import verbose as _verbose
+from agent_cli import video as _video
 from agent_cli.constants import (
     DEFAULT_STREAM_IDLE_TIMEOUT_S,
     STOP_INCOMPLETE_TOOL_CALL,
@@ -43,6 +44,12 @@ from agent_cli.verbose import debug_log as _debug_log
 # history via ``ContextManager.force_fit``; the bound stops a runaway
 # loop when the cache cannot shrink enough or the server keeps rejecting.
 _MAX_OVERFLOW_RETRIES = 5
+#: 서버가 매체를 거절해 빼고 다시 보낼 때의 상태 줄 (사람용).
+IMAGE_RETRY_STATUS = "Server rejected an image as undecodable — retrying without it"
+VIDEO_RETRY_EARLIER_STATUS = (
+    "Server rejected a video — retrying without the earlier videos"
+)
+VIDEO_RETRY_NEW_STATUS = "Server rejected a video — retrying without the new videos"
 # Compaction ratio: the per-call target is ``context_window × ratio − system −
 # session state − minimum output`` (default 1.0 — the window is the trigger)
 # and compaction runs the moment the cache EXCEEDS that target — there is no
@@ -81,8 +88,11 @@ class LLMCaller:
         # 서버가 거절한 매체 (v10.113.0 그림, docs/vision/DESIGN.md §15) — 400 뒤 재시도가
         # 뺄 매체(sha256 → 사유). 재시도 요청에만 얹고(``media.with_blocked``), 그 호출이
         # 성공하면 기록에 적고(``ctx.record_blocked_media``) 비운다. 재시도도 실패하면 아무것도
-        # 적지 않고 비운다. 비어 있지 않은 동안은 재시도 중이다(재시도는 한 번).
+        # 적지 않고 비운다. 비어 있지 않은 동안은 재시도 중이다.
         self._leave_out: dict[str, str] = {}
+        # 그 뒤에 남은 재시도 단계 — ``(뺄 매체, 상태 줄)``. 그림 디코딩 불가는 단계가 하나, 영상 거절은 둘까지
+        # (결정 11: 이전 영상을 뺀다 → 새 영상을 뺀다). 재시도가 같은 종류의 거절로 실패하면 다음 단계로.
+        self._retry_steps: list[tuple[dict[str, str], str]] = []
         # Size of the last session-state block, reserved from the next turn's
         # compaction budget (see _call_llm).
         self._state_tokens = 0
@@ -473,6 +483,7 @@ class LLMCaller:
                 # 뺀 재시도가 성공했다 — 이제야 기록에 적는다.
                 self.ctx.record_blocked_media(self._leave_out)
             self._leave_out = {}
+            self._retry_steps = []
             return response
         except Exception as e:
             overflow_amounts = classify_overflow(e)
@@ -502,27 +513,16 @@ class LLMCaller:
                     return _RETRY
                 # force_fit could not shrink further (only the anchor
                 # remains) — fall through to a clean failure.
-            if (
-                _images.is_undecodable_image_error(e)
-                and self.ctx
-                and not self._leave_out
-            ):
-                # 서버가 그림을 디코딩하지 못했다 — 어느 그림인지는 말하지 않는다. 마지막 성공
-                # 호출 뒤 들어온 매체(``media.new_media``)를 빼고 한 번 재시도한다. 기록은 그
-                # 재시도가 성공한 뒤에. 뺄 새 매체가 없으면 아래 실패로.
-                fresh = _media.new_media(self.state.messages)
-                if fresh:
-                    self._leave_out = {
-                        ref.sha256: _images.SERVER_UNDECODABLE for ref in fresh
-                    }
-                    render_status(
-                        "running",
-                        "Server rejected an image as undecodable — retrying without it",
-                    )
+            if self.ctx:
+                step = self._next_retry_step(e)
+                if step is not None:
+                    self._leave_out, status = step
+                    render_status("running", status)
                     self.state.turn -= 1
                     return _RETRY
             # 뺀 재시도도 실패했으면 아무것도 기록하지 않는다.
             self._leave_out = {}
+            self._retry_steps = []
             _debug_log(
                 f"LLM call failed: model={self.cfg.model} iter={self.state.turn} skill={self.cfg.kind.skill_name} error={e}"
             )
@@ -546,6 +546,45 @@ class LLMCaller:
                 render_spinner_stop()
             else:
                 render_stream_end()
+
+    def _next_retry_step(self, e: Exception) -> tuple[dict[str, str], str] | None:
+        """서버가 매체를 거절했을 때 다음 재시도 — ``(뺄 매체, 상태 줄)`` 또는 None(재시도 없음, 실패로).
+
+        재시도 중(뺌이 대기 중)이면 같은 판정의 거절일 때만 남은 단계로 간다. 아니면 새로 단계를 짠다:
+        - 그림 디코딩 불가(v10.113.0): 마지막 성공 호출 뒤 들어온 그림(``media.new_media``)을 뺀다 — 한 단계.
+        - 영상 거절(결정 10·11): 요청에 막히지 않은 영상이 실렸을 때만. ① 이전 영상(새 것이 아닌 영상)을 빼고, 그래도
+          거절이면 ② 새 영상을 뺀다 — 없는 쪽의 단계는 건너뛴다. 사유는 첫 거절의 문장 하나.
+        기록은 성공한 단계의 뺌만(`_call_llm` 의 성공 갈래)."""
+        if self._leave_out:
+            if self._retry_steps and _video.is_video_rejection(e):
+                return self._retry_steps.pop(0)
+            return None
+        messages = self.state.messages
+        new = _media.new_media(messages)
+        if _images.is_undecodable_image_error(e):
+            fresh = {
+                r.sha256: _images.SERVER_UNDECODABLE for r in new if r.kind == "image"
+            }
+            steps = [(fresh, IMAGE_RETRY_STATUS)] if fresh else []
+        elif _video.is_video_rejection(e):
+            reason = _video.REJECTED.format(message=_video.server_message(e))
+            new_v = {r.sha256 for r in new if r.kind == "video"}
+            earlier = {
+                r.sha256: reason
+                for r in _media.unblocked_media(messages)
+                if r.kind == "video" and r.sha256 not in new_v
+            }
+            steps = [
+                (earlier, VIDEO_RETRY_EARLIER_STATUS),
+                ({sha: reason for sha in new_v}, VIDEO_RETRY_NEW_STATUS),
+            ]
+            steps = [s for s in steps if s[0]]
+        else:
+            return None
+        if not steps:
+            return None
+        self._retry_steps = steps[1:]
+        return steps[0]
 
     def _request_head(self) -> tuple[str, dict]:
         """본 호출과 경계 요약 호출이 **같이 쓰는** 요청 머리 (v10.123.0) —
