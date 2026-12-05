@@ -1001,7 +1001,7 @@ class TestReplyBeforeDeadLateRequest:
 class TestAwaitedWhileStopping:
     """정지 창(PROP-stop-window) — ✕·run 의 ■ 로 평생 정지가 선 뒤 워커가 아직 런 안(끝나지 않은 모델 호출)일 때,
     요청자가 보는 것. ``wait`` 판정은 그 에이전트를 "working on your request" 로 센다. 기다리는 회신·장부는 같은
-    순간 같은 요청을 세어야 한다."""
+    순간 같은 요청을 센다 — 줄이 열린 동안."""
 
     def _in_window(self, reg, stage, how):
         p6 = peer(reg)
@@ -1037,12 +1037,13 @@ class TestAwaitedWhileStopping:
             "wait_awaited": [r["id"] for r in on.awaited],
             "tail_lists_r91": "[r-91] (" in ledger.block(),
         }
+        # 회신이 오는 중인 요청은 기다리는 회신이다 — wait 판정과 같은 사실 (종전: 셋 다 비고 꼬리에서 빠졌다)
         assert seen == {
-            "main": [],
-            "peer": [],
+            "main": ["r-91", "r-92"],
+            "peer": ["r-93"],
             "wait_sources": [f"agent:{tm.key} working on your request"],
-            "wait_awaited": [],
-            "tail_lists_r91": False,
+            "wait_awaited": ["r-91", "r-92"],
+            "tail_lists_r91": True,
         }
         stage.absorb["SLOW91"].set()
         assert until(lambda: gone(tm))

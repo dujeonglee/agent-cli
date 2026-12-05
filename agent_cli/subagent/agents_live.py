@@ -502,11 +502,11 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
                 queued=tuple((r.dst, r.src) for r in rows if r.state == "queued"),
                 awaited=frozenset((r.src, r.rid) for r in rows if r.state != "closed"),
                 waiting=self._post.waiting_addresses(),
-                # 받는 쪽이 죽었으면 빼다 — 회신을 보낼 이가 없다(그 죽음은 따로 메일로 온다)
+                # 열린 줄은 모두 — 받는 쪽이 멈추는 중이어도 그 줄은 회신(정지·사망·ended)과 한 구간에서 닫힌다
                 replies=tuple(
                     (r.src, {"id": r.rid, "from": r.dst, "text": r.text})
                     for r in rows
-                    if r.state != "closed" and self._agent_alive(r.dst)
+                    if r.state != "closed"
                 ),
                 asked=tuple((r.src, r.rid) for r in self._post.open_questions()),
             )
@@ -626,7 +626,9 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         갚음·답 없음 회신은 회신을 **배달한 뒤** 지운다: 먼저 지우면 그 틈에 요청자의 `wait` 가 기다릴
         회신도 도착한 메일도 없는 순간을 보고 `wait` 를 거절한다.
         받는 쪽에서 세면(빚 장부 + 받은편지함) 항목이 받은편지함을 떠나 빚으로 적히기까지의
-        틈에 회신 기다림이 사라진다. 받는 쪽이 죽었으면 빼다(`wake_facts` 의 ``replies``). 읽기만 한다."""
+        틈에 회신 기다림이 사라진다. 받는 쪽의 생사는 보지 않는다: 줄은 회신 배달과 한 구간에서만 닫히므로(갚음·답 없음
+        회신·정지 회신·줄 선 요청의 회신 — `_come_down`) 열린 줄은 회신이 오는 중이다 — 받는 쪽이 멈추는 중(평생 정지가
+        섰고 워커가 아직 런 안)이어도 그렇다. 예외는 세션 종료 하나다(회신 없이 끝나고 재시작이 장부를 버린다). 읽기만 한다."""
         if not addr or is_human_addr(addr):
             return []
         return awaited_of(self.wake_facts(), addr)
@@ -663,9 +665,9 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         return addr
 
     def _agent_alive(self, addr: str) -> bool:
-        """이 주소가 아직 말을 주고받을 수 있는가 — main(과 에이전트 아닌 주소)은 언제나, 에이전트는 명단에 있고
-        죽지 않았고 멈추는 중이 아니면. 빚진 쪽이면 "회신을 보낼 수 있다", 요청자면 "회신을 받을 수 있다" 는 같은
-        조건이다(`request` 의 dead 거절과도 같다). 읽기만 한다."""
+        """이 주소가 새 메일을 받을 수 있는가 — main(과 에이전트 아닌 주소)은 언제나, 에이전트는 명단에 있고 죽지
+        않았고 멈추는 중이 아니면. `request` 의 dead 거절과 회신을 받을 요청자의 부재 판정이 쓴다. 기다리는 회신은 이것을
+        보지 않는다(`awaited_replies`). 읽기만 한다."""
         if not addr.startswith("agent:"):
             return True
         tm = self._agents.get(addr.split(":", 1)[1])
