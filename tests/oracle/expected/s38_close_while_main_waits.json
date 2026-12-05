@@ -216,6 +216,15 @@
       },
       "items": [
        {
+        "closer": "",
+        "head": "TASK-C look",
+        "hidx": null,
+        "id": "r-1",
+        "source": "awaiting",
+        "turns": null,
+        "who": "agt-A"
+       },
+       {
         "closer": "complete",
         "head": "MAIN go",
         "hidx": null,

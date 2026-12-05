@@ -16,6 +16,7 @@ import time
 import pytest
 
 from agent_cli.loop.core import mail_item
+from agent_cli.loop.ledger import Ledger
 from agent_cli.providers.capabilities import ModelCapabilities
 from agent_cli.runtime import session_has_live_work
 from agent_cli.session_slots import get_agent_registry, set_agent_registry
@@ -24,6 +25,7 @@ from agent_cli.subagent.agent_mail import build_reply_record
 from agent_cli.subagent.agent_modes import tool_agent
 from agent_cli.subagent.agents_live import AgentInstance, AgentRegistry
 from agent_cli.tools.result import ToolResult
+from agent_cli.wake import Mailbox
 from tests.binding_support import make_binding
 from tests.loop_kinds import make_caller
 from tests.mail_support import absorbed_mail, agent_wake_lines
@@ -61,6 +63,8 @@ class Stage:
       (``absorbed[tag]``), 정지가 설 때까지 막는다. 멈추면 interrupt 결과, 아니면 성공.
     - ``GATE``·``DIE``·``GULP``: 시작을 알리고 ``absorb[tag]`` 를 기다렸다가 성공으로 끝나거나(GATE) 워커를
       죽인다(DIE — 받은편지함은 그대로, GULP — 받은편지함을 이 런으로 흡수한 뒤).
+    - ``SLOW``: 시작을 알리고 정지가 설 때까지 막은 뒤, 정지를 보았다고 알리고(``absorbed[tag]``) ``absorb[tag]`` 가
+      설 때까지 런 안에 더 머문다 — 정지가 선 뒤에도 끝나지 않은 모델 호출(정지 창). 그 뒤 interrupt 결과.
     - 그 밖: 바로 성공(``ran`` 에 표지를 적는다).
     런 기록(호출 둘·생각 하나)을 ctx 에 남겨 회신의 "Last activity"·"Partial notes" 재료로 쓴다."""
 
@@ -76,7 +80,7 @@ class Stage:
         return d.setdefault(tag, threading.Event())
 
     def __call__(self, kind, start, ctx):
-        m = re.search(r"\b(HOLD\d+|GATE\d+|DIE\d+|GULP\d+|NEXT)\b", start.query)
+        m = re.search(r"\b(HOLD\d+|GATE\d+|DIE\d+|GULP\d+|SLOW\d+|NEXT)\b", start.query)
         tag = m.group(1) if m else ""
         if tag.startswith(("GATE", "DIE", "GULP")):
             # 시작을 알리고 ``absorb[tag]`` 가 서면 끝난다 — GATE 는 성공, DIE·GULP 는 워커를 죽인다
@@ -87,6 +91,14 @@ class Stage:
             if tag.startswith(("DIE", "GULP")):
                 raise WorkerDies(tag)
             return ToolResult(True, output=f"{tag} done")
+        if tag.startswith("SLOW"):
+            self._ev(self.started, tag).set()
+            while not start.stop_event.is_set():
+                time.sleep(0.002)
+            self._ev(self.absorbed, tag).set()  # 정지를 보았다 — 그래도 아직 런 안이다
+            self._ev(self.absorb, tag).wait(10)
+            self.stopped.append(tag)
+            return ToolResult(False, error="Interrupted by user")
         if not tag.startswith("HOLD"):
             self.ran.append(tag)
             # 그 런의 첫 흡수가 읽은 것 — 들고 있던 항목(``opens_run`` 거짓)이 여기서 보인다
@@ -984,3 +996,58 @@ class TestReplyBeforeDeadLateRequest:
         # 넣는 구간에서 다시 보고 거절한다 — 문 앞 거절과 같은 문장 (종전: 받아들여 죽은 상자에 줄 섰다)
         assert err == f'agent "{tm.key}" is dead — spawn a new one'
         assert reg.queued_for(f"agent:{tm.key}") == ()
+
+
+class TestAwaitedWhileStopping:
+    """정지 창(PROP-stop-window) — ✕·run 의 ■ 로 평생 정지가 선 뒤 워커가 아직 런 안(끝나지 않은 모델 호출)일 때,
+    요청자가 보는 것. ``wait`` 판정은 그 에이전트를 "working on your request" 로 센다. 기다리는 회신·장부는 같은
+    순간 같은 요청을 센다 — 줄이 열린 동안."""
+
+    def _in_window(self, reg, stage, how):
+        p6 = peer(reg)
+        tm = spawn(reg, run=(how == "stop_run"))
+        busy_with(reg, stage, tm, "SLOW91", "r-91")
+        assert not reg.request(tm.key, "second", author="main", item_id="r-92")
+        assert not reg.request(
+            tm.key, "third", author=f"agent:{p6.key}", item_id="r-93"
+        )
+        if how == "kill":
+            # ✕ 는 워커를 2초까지 기다린다 — 창 안을 보려면 다른 스레드에서 누른다
+            threading.Thread(target=reg.kill, args=(tm.key,), daemon=True).start()
+        else:
+            assert reg.stop_run(tm.key) == ""
+        assert stage._ev(stage.absorbed, "SLOW91").wait(10)
+        assert tm.stop_event.is_set() and tm.state == "busy"
+        return tm, p6
+
+    @pytest.mark.parametrize("how", ["kill", "stop_run"])
+    def test_requesters_still_await_until_the_stop_replies_arrive(
+        self, reg, stage, how
+    ):
+        tm, p6 = self._in_window(reg, stage, how)
+        mailbox = Mailbox(reg, "main")
+        on = mailbox.accept_wait()
+        mailbox.clear_waiting()
+        ledger = Ledger()
+        ledger.bind_questions(reg.question_port(None))
+        seen = {
+            "main": [r["id"] for r in reg.awaited_replies("main")],
+            "peer": [r["id"] for r in reg.awaited_replies(f"agent:{p6.key}")],
+            "wait_sources": on.sources,
+            "wait_awaited": [r["id"] for r in on.awaited],
+            "tail_lists_r91": "[r-91] (" in ledger.block(),
+        }
+        # 회신이 오는 중인 요청은 기다리는 회신이다 — wait 판정과 같은 사실 (종전: 셋 다 비고 꼬리에서 빠졌다)
+        assert seen == {
+            "main": ["r-91", "r-92"],
+            "peer": ["r-93"],
+            "wait_sources": [f"agent:{tm.key} working on your request"],
+            "wait_awaited": ["r-91", "r-92"],
+            "tail_lists_r91": True,
+        }
+        stage.absorb["SLOW91"].set()
+        assert until(lambda: gone(tm))
+        assert [v.re for v in reg.queued_for("main")] == ["r-91", "r-92"]
+        assert [i["re"] for i in peer_replies(p6)] == ["r-93"]
+        assert reg.awaited_replies("main") == []
+        assert reg.awaited_replies(f"agent:{p6.key}") == []

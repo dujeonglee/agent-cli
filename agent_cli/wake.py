@@ -59,7 +59,7 @@ class WakeFacts(NamedTuple):
     """장부와 명단의 사본 — ``agents`` 는 명단 순서, ``owing`` 은 집힌 r 줄의 ``(빚진 쪽, 요청자)`` 장부 순서,
     ``queued`` 는 줄 선(받는 쪽이 아직 집지 않은) r 줄의 ``(받는 쪽, 요청자)`` 장부 순서 — 받는 쪽은 main 일 수도 있다,
     ``awaited`` 는 닫히지 않은 r 줄의 ``(요청자, id)``, ``waiting`` 은 창구의 기다림 표시가 선 주소들
-    (`PostOffice.waiting_addresses` — 받아들여진 `wait` 로 기다리는 쪽). ``replies`` 는 그중 받는 쪽이 살아 있는
+    (`PostOffice.waiting_addresses` — 받아들여진 `wait` 로 기다리는 쪽). ``replies`` 는 닫히지 않은 r
     줄의 ``(요청자, {"id", "from", "text"})`` — 기다리는 회신(`awaited_of`)의 원본이다. ``asked`` 는 열린 질문(q 줄)의
     ``(묻는 쪽, id)`` 연 순서 — 그 답이 묻는 쪽을 깨운다(6a)."""
 

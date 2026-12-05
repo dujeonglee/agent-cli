@@ -65,8 +65,8 @@ tool_bridge._invoke_agent ─▶ agent_modes.tool_agent(args, registry, caller=C
 ### 2.2 결과 = 회신 · 장부 · 제자리 대기
 
 - **보내기.** run 의 과제와 `message` 요청은 받는 쪽 받은편지함에 들어갈 때(`_enqueue_in_section` — 받는 쪽이 살아 있는지 그 구간에서 다시 본다, v10.179.1; main 앞이면 `message_to_main`)
-  보낸 쪽 기록 `_sent[요청자][r-…]` 에 적힌다. 받는 쪽 빚이 끝날 때 지운다(`_close_sent` — `reply` 로 갚음, 요청자에게
-  `message` 로 갚음, 런 끝의 답 없음 회신, 정지로 버림). 받는 쪽이 죽었으면 보이지 않는다.
+  우편 장부에 r 줄로 열린다. 그 줄은 회신 배달과 한 구간에서 닫힌다(`reply` 로 갚음, 요청자에게 `message` 로 갚음, 런 끝의
+  답 없음 회신, 정지·사망·ended 회신). 받는 쪽이 멈추는 중이어도 회신이 줄을 닫을 때까지 보인다(v10.181.1).
 - **장부.** `Ledger.awaited`(질문 포트 `awaited` → `awaited_replies`)가 그것을 읽어 `## Open Items` 의 둘째 절
   "by arrival — `wait`; each reply closes its item when it comes" 에 싣는다(`complete` 절은 셋째로 밀린다).
   남아 있으면 `complete` 를 되돌린다 — 되돌림 예산 8·정책은 장부의 것 그대로. 예산이 다하면 결과 말미에
