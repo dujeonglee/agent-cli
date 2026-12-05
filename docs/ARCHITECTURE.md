@@ -107,7 +107,7 @@ agent_cli/
 │   ├── wait_sentences.py    `wait` 가 모델에게 말하는 문장(이미 도착·서로 기다림·갚지 않은 회신·기다릴 것 없음·깸) — 판정 없이 글만, 의존 없는 잎
 │   ├── tool_bridge.py       `ToolBridge` — 훅·도구 실행(일반·delegate)·`RunContext`·결과→관찰
 │   ├── skill_invoke.py      `run_skill` op 처리 — 이름·인자 검사 뒤 `SkillLoop` 실행
-│   ├── reroute.py           결과가 같다고 보장될 때만 도구 호출을 다른 도구로 바꾸는 층(`read_file` 이미지 → `view_image`)
+│   ├── reroute.py           결과가 같다고 보장될 때만 도구 호출을 다른 도구로 바꾸는 층(`read_file` 매체 → `view_image`·`view_video`, 종류 표 한 번)
 │   └── ledger.py            열린 항목 장부 `Ledger` — 꼬리 `## Open Items` 와 화면용 사본 (docs/ledger/DESIGN.md)
 ├── dialects/                방언 — LLM 응답의 와이어 모양. 스펙(데이터) + 엔진 하나 (docs/dialects/PHASE5.md)
 │   ├── __init__.py          방언 레지스트리·해석(`resolve_dialect`·`dialect_for_model`)·`try_foreign_parse`
@@ -753,7 +753,7 @@ seed: 글자·숫자가 있는 줄 → 0, 없는 줄 → 줄 번호
 - **줄째 붙여 넣은 ref**: `pos`/`end` 가 `67#YB:def f():` 처럼 한 줄 전체면 콜론 앞 `LINE#HASH` 만 취한다(`_parse_ref`).
 - **변이 후 echo**: write_file·edit_file 은 diff 뒤에 바뀐 구간 ±3줄의 새 해시라인을 붙인다(`_change_echo.render_change_echo`, 상한 `_MAX_REGION_LINES`) —
   read_file 왕복 없이 이어서 편집할 수 있다.
-- **이미지**: `read_file` 로 연 이미지는 도구를 바꾸는 층(`loop/reroute.py`)이 `view_image` 호출로 바꾼다.
+- **이미지·영상**: `read_file` 로 연 그림·영상은 도구를 바꾸는 층(`loop/reroute.py`)이 그 종류의 `view_image`·`view_video` 호출로 바꾼다(그 도구가 루프에 있을 때).
 
 ### 6.5 Tool Output 전달 방식
 

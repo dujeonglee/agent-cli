@@ -81,9 +81,24 @@ class TestCapLine:
         )
 
 
-class TestRerouteVideoToday:
-    def test_read_file_of_a_video_is_left_alone(self, tmp_path, monkeypatch):
-        """지금: 영상 파일의 `read_file` 은 바꾸지 않는다 — 도구가 `read_file: … is not a text file` 로 끝난다."""
+class TestRerouteVideo:
+    """영상 파일의 `read_file` 은 `view_video` 로 바뀐다 — 그 도구가 루프에 있을 때 (종전: 바꾸지 않아
+    `read_file: … is not a text file` 로 끝났다)."""
+
+    def test_read_file_of_a_video_becomes_view_video(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        write(tmp_path / "demo.mp4", mp4_bytes() + b"\xff\xfe")
+        op = Op(action="read_file", action_input={"path": "demo.mp4", "search": "x"})
+        assert reroute([op], ["read_file", "view_image", "view_video"]) == [
+            "reroute:read_file>view_video"
+        ]
+        assert (op.action, op.action_input) == ("view_video", {"path": "demo.mp4"})
+        assert op.rewritten_from == {
+            "action": "read_file",
+            "action_input": {"path": "demo.mp4", "search": "x"},
+        }
+
+    def test_without_view_video_it_stays_a_text_read(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         write(tmp_path / "demo.mp4", mp4_bytes() + b"\xff\xfe")
         op = Op(action="read_file", action_input={"path": "demo.mp4"})
