@@ -34,6 +34,11 @@ IMAGE_EXT = {
 }
 
 _PLACEHOLDER_PREFIX = "[image: "
+#: 도구 결과 하나의 상한을 그림이 넘을 때의 줄 (``media.KINDS["image"].over_cap_line``) — ``{n}``·``{cap}``.
+OVER_CAP_LINE = (
+    "[image not attached: ~{n:,} tokens exceeds the {cap:,}-token per-result cap — "
+    "downscale it (e.g. with a script) and view the smaller file]"
+)
 #: 그림을 못 보는 모델에 남기는 줄 (그림 종류의 ``unseen_line``) — 한 메시지에 한 번.
 NOT_SHOWN_TEXT_MODEL = (
     "(image not shown: this model cannot view images — describe it another way, "

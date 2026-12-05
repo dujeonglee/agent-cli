@@ -436,3 +436,19 @@ gcode 과제 `-n 1` 40 트라이얼 중 3회(`tb21-glm53flash-oq4-off-n1-{base-8
 - **CLI** `--video`(`_stage_query_media(paths, kind, flag)`, `_require_video`), 콘솔 줄 `media_echo_line` — `🎞 path (size)`.
 - 웹 첨부·썸네일(5단계), `view_video`·`read_file` 바꿔 주기·에이전트 사이(3단계), 설명(4단계)은 아직이다.
 
+## 17. 모델이 영상을 연다 (v10.181.0, 영상 입력 3단계 — `PROP-media-stage3.md`)
+
+- **한 바탕** `tools/view_media.py` `ViewMediaTool` — 경로 하나 검사 → 민감 경로 게이트 → 파일 머리로 그 도구의 종류(`media.KINDS[kind].sniff`)
+  → 종류의 본문 검사(`check_body` — 그림만, Pillow) → `media.make_ref` → 결과 두 줄 + 매체. `view_image`(문구·본문 검사)와
+  `view_video`(문구)는 하위 클래스다. `view_image` 의 문구·결과·오류는 바이트 그대로.
+- **광고** — `view_video` 는 `requires_handler="video"`: 바인딩의 `video_input` 이 있고 공급자가 OpenAI 호환일 때만. 영상에는 "모름" 이 없다
+  (탐지 없음). 도구 안에서 "이 모델은 못 받는다" 로 거절하는 갈래는 없다 — `view_image` 와 같은 규칙(광고에서 한 번, 경계에서 한 번).
+- **바꿔 주기** `loop/reroute.py` `_read_file_media` — 종류 표를 한 번 돌아 `read_file`(매체 파일) → `view_<종류>`, 그 도구가 루프에 있을 때만.
+  규칙 이름 `read_file>view_image`·`read_file>view_video`.
+- **결과 하나의 상한** — 규칙은 하나(창의 1/10), 문장은 종류 줄의 칸 `over_cap_line`. 영상은 길이와 무관하게 12,000 이라 줄이라는 안내 없이 사실만.
+- **도구 결과의 영상** — 길은 그대로: native_fc 는 `tool` 메시지 뒤 user 메시지(`_with_observation_media`), 텍스트 방언은 관찰 user 메시지.
+  뒤 user 메시지의 자리표시 접두(`[image: `·`[video: `)는 종류 표에서 하니스의 말로(`dialects._FORMAT_AGNOSTIC_USER_PREFIXES`).
+  `separate_media` 에서는 도구 결과의 종류가 그 호출의 남는 종류를 정한다(결정 7 그대로 — 뒤집힐 때마다 그 지점부터 다시 prefill).
+- **에이전트 사이** — 모델에게 매체 인자는 없다(그림과 같다). 사람이 에이전트에게 붙인 매체는 1단계의 공용 키 `media` 로 그대로 간다.
+- 웹 화면(결과 행 썸네일)은 5단계, 압축 때의 영상 설명은 4단계.
+

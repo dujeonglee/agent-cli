@@ -12,31 +12,34 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
-from agent_cli import images as _images
+from agent_cli import media as _media
 
 
-def _read_file_image(op, tools: frozenset[str]) -> bool:
-    """read_file(이미지 파일) → view_image. 판정은 read_file 이 v10.59.0 부터 쓰던
-    매직 바이트 그대로다. 줄 범위·search·stat 은 이미지에 뜻이 없어 버린다 —
-    바뀐 호출이 view_image 스키마에 맞아야 한다(원래 인자는 rewritten_from 에)."""
-    if op.action != "read_file" or "view_image" not in tools:
-        return False
+def _read_file_media(op, tools: frozenset[str]) -> str | None:
+    """read_file(매체 파일) → 그 종류의 보는 도구(`view_image`·`view_video`) — 종류 표(`media.KINDS`)를 한 번 돈다
+    (영상 입력 3단계 — 종전엔 그림 규칙 하나). 판정은 파일 머리(`media.sniff`). 그 도구가 그 루프에 없으면(못 보는
+    모델) 바꾸지 않는다 — read_file 이 텍스트 아님 한 줄로 끝난다. 줄 범위·search·stat 은 매체에 뜻이 없어 버린다 —
+    바뀐 호출이 그 도구의 스키마에 맞아야 한다(원래 인자는 rewritten_from 에). 적용한 규칙 이름을 돌려준다."""
+    if op.action != "read_file":
+        return None
     ai = op.action_input
     path = ai.get("path") if isinstance(ai, dict) else None
     if not isinstance(path, str) or not path:
-        return False
-    if _images.sniff_file(Path(path)) is None:
-        return False
+        return None
+    try:
+        with open(path, "rb") as f:
+            mime = _media.sniff(f.read(_media.SNIFF_HEAD))
+    except OSError:
+        return None
+    if mime is None:
+        return None
+    viewer = f"view_{mime.split('/', 1)[0]}"
+    if viewer not in tools:
+        return None
     op.rewritten_from = {"action": op.action, "action_input": dict(ai)}
-    op.action = "view_image"
+    op.action = viewer
     op.action_input = {"path": path}
-    return True
-
-
-#: (규칙 이름, 판정+변환) — 순서대로 처음 맞는 규칙 하나만 적용한다.
-_RULES = (("read_file>view_image", _read_file_image),)
+    return f"read_file>{viewer}"
 
 
 def reroute(ops, tools) -> list[str]:
@@ -45,8 +48,7 @@ def reroute(ops, tools) -> list[str]:
     available = frozenset(tools)
     applied: list[str] = []
     for op in ops:
-        for name, rule in _RULES:
-            if rule(op, available):
-                applied.append(f"reroute:{name}")
-                break
+        name = _read_file_media(op, available)
+        if name:
+            applied.append(f"reroute:{name}")
     return applied

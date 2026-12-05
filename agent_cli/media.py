@@ -114,6 +114,9 @@ class MediaKind:
     unseen_line: Callable[[MediaRef], str]
     #: 보내기 전 ``(mime, bytes)``. 보낼 수 없으면 사유를 담은 ``ValueError``.
     prepare: Callable[[bytes, str], tuple[str, bytes]]
+    #: 도구 결과 하나의 상한(창의 1/10)을 이 종류의 매체가 넘겨 붙이지 않을 때 본문 끝 줄 — ``{n}`` 추정 토큰,
+    #: ``{cap}`` 상한 (`loop/tool_bridge.py`). 영상은 길이와 무관하게 같은 추정이라 줄여 보라고 하지 않는다.
+    over_cap_line: str
     #: 한 호출에 한 종류만 싣는 모델에서 이 종류가 남을 때 밀린 쪽 줄의 ``{later}`` 자리(:data:`MIXED_LINE`).
     came_later: str
     #: 인코딩한 base64 를 세션 내내 기억하는가(:func:`encode`). 거짓이면 판정(해시·실패 사유)만 기억하고 호출마다
@@ -131,6 +134,7 @@ KINDS: dict[str, MediaKind] = {
         tokens=lambda r: images.pixel_tokens(r.width, r.height),
         unseen_line=lambda r: images.NOT_SHOWN_TEXT_MODEL,
         prepare=images.prepare_for_sending,
+        over_cap_line=images.OVER_CAP_LINE,
         came_later="images",
         caches_encoding=True,
     ),
@@ -143,6 +147,7 @@ KINDS: dict[str, MediaKind] = {
         tokens=lambda r: video.VIDEO_TOKENS,
         unseen_line=lambda r: video.NOT_SHOWN_NO_VIDEO.format(path=r.path),
         prepare=video.prepare_for_sending,
+        over_cap_line=video.OVER_CAP_LINE,
         came_later="video",
         caches_encoding=False,
     ),

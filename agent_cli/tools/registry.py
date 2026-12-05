@@ -28,6 +28,7 @@ from agent_cli.tools.shell import ShellTool
 from agent_cli.tools.snapshot_tool import SnapshotTool
 from agent_cli.tools.tool_help import ToolHelpTool
 from agent_cli.tools.view_image import ViewImageTool
+from agent_cli.tools.view_video import ViewVideoTool
 from agent_cli.tools.virtual import (
     AskTool,
     CompleteTool,
@@ -100,7 +101,7 @@ def extract_file_paths(messages: list[dict[str, Any]]) -> list[str]:
 #
 #   files      read → edit → write (edit is the default way to change a file;
 #              its guide builds on read_file's hashline output) → code_index
-#              (``fetch`` feeds edit_file) → view_image (images, v10.77.0)
+#              (``fetch`` feeds edit_file) → view_image (images, v10.77.0) → view_video (videos, v10.181.0)
 #   execution  shell, fetch, browser (fetch's pair for JavaScript pages),
 #              the two that act later: monitor, schedule — and
 #              snapshot, the way back after shell damaged an input (v10.36.0)
@@ -115,6 +116,8 @@ _ALL_TOOLS: list[Tool] = [
     # 🖼 read_file 의 짝 (v10.77.0): 이미지는 이 도구로 본다. ``requires_handler
     # ="vision"`` — 못 보는 모델이면 광고되지 않는다.
     ViewImageTool(),
+    # 🎞 영상은 이 도구로 (영상 입력 3단계). ``requires_handler="video"`` — 영상을 받는 모델에만 광고된다.
+    ViewVideoTool(),
     ShellTool(),
     FetchTool(),
     # 🌐 fetch 의 짝: JavaScript 가 그리는 페이지·클릭이 필요한 페이지.

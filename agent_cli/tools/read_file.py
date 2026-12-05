@@ -278,9 +278,9 @@ def _read_one(
     if denied is not None:
         return denied
 
-    # 이미지는 ``view_image`` 의 일이다 (v10.77.0) — 모델이 read_file 로 열면
-    # 도구를 바꾸는 층(`loop/reroute.py`)이 여기 오기 전에 바꾼다. 그 도구가
-    # 없는 루프(못 보는 모델 등)의 이미지는 다른 바이너리와 같은 한 줄이다.
+    # 그림·영상은 ``view_image``·``view_video`` 의 일이다 (v10.77.0·v10.181.0) — 모델이 read_file 로
+    # 열면 도구를 바꾸는 층(`loop/reroute.py`)이 여기 오기 전에 바꾼다. 그 도구가 없는 루프(못 보는
+    # 모델 등)의 매체는 다른 바이너리와 같은 한 줄이다.
     try:
         text = Path(path).read_text(encoding="utf-8")
     except UnicodeDecodeError:

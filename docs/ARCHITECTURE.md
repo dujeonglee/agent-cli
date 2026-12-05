@@ -107,7 +107,7 @@ agent_cli/
 │   ├── wait_sentences.py    `wait` 가 모델에게 말하는 문장(이미 도착·서로 기다림·갚지 않은 회신·기다릴 것 없음·깸) — 판정 없이 글만, 의존 없는 잎
 │   ├── tool_bridge.py       `ToolBridge` — 훅·도구 실행(일반·delegate)·`RunContext`·결과→관찰
 │   ├── skill_invoke.py      `run_skill` op 처리 — 이름·인자 검사 뒤 `SkillLoop` 실행
-│   ├── reroute.py           결과가 같다고 보장될 때만 도구 호출을 다른 도구로 바꾸는 층(`read_file` 이미지 → `view_image`)
+│   ├── reroute.py           결과가 같다고 보장될 때만 도구 호출을 다른 도구로 바꾸는 층(`read_file` 매체 → `view_image`·`view_video`, 종류 표 한 번)
 │   └── ledger.py            열린 항목 장부 `Ledger` — 꼬리 `## Open Items` 와 화면용 사본 (docs/ledger/DESIGN.md)
 ├── dialects/                방언 — LLM 응답의 와이어 모양. 스펙(데이터) + 엔진 하나 (docs/dialects/PHASE5.md)
 │   ├── __init__.py          방언 레지스트리·해석(`resolve_dialect`·`dialect_for_model`)·`try_foreign_parse`
@@ -183,7 +183,9 @@ agent_cli/
 │   ├── edit_file.py         `edit_file` — 해시라인 검증 편집, 단일·같은 파일 묶음이 한 적용 코어
 │   ├── _diff.py             write_file·edit_file 공용 unified diff 포맷터
 │   ├── _change_echo.py      write_file·edit_file 공용 변이 후 echo(diff + 바뀐 구간 새 ref)
-│   ├── view_image.py        `view_image` — 이미지 파일을 모델에게
+│   ├── view_media.py        `view_image`·`view_video` 의 한 바탕 `ViewMediaTool` — 경로 검사·게이트·종류 판정·참조·결과 두 줄
+│   ├── view_image.py        `view_image` — 이미지 파일을 모델에게 (문구·그림의 본문 검사)
+│   ├── view_video.py        `view_video` — 영상 파일을 모델에게 (문구)
 │   ├── shell.py             `shell` — 전경 실행·`background` 작업, 위험 명령 확인
 │   ├── _confine.py          워크스페이스 봉쇄 — 밖을 바꾸는 쓰기·셸에 확인
 │   ├── _sensitive.py        민감 경로 사전 — 자격증명 읽기에 확인
@@ -485,7 +487,7 @@ class ParsedTurn:              # 응답 하나
 `tools/registry.py` 가 `_ALL_TOOLS` 를 한 번 인스턴스화해 `TOOLS` 를 만들고, 시스템 프롬프트의 도구 설명·입력 검증·액션 추론을 그 하나에서 파생한다.
 `TOOLS` 의 순서가 프롬프트의 도구 순서다(`effective_tool_names`, MCP 도구는 내장 뒤).
 
-- **광고 조건 `requires_handler`**: 루프에 그 자원이 없으면 도구가 프롬프트에서 빠진다(예: `ask`→`ctx`, `browser`→`browser`, `snapshot`→`snapshot`, `view_image`→`vision`, `run_skill`→`skills`, `wait`→`wake`, `reply`→`questions`).
+- **광고 조건 `requires_handler`**: 루프에 그 자원이 없으면 도구가 프롬프트에서 빠진다(예: `ask`→`ctx`, `browser`→`browser`, `snapshot`→`snapshot`, `view_image`→`vision`, `view_video`→`video`, `run_skill`→`skills`, `wait`→`wake`, `reply`→`questions`).
   세션 자원은 `loop.ports.browser_resource`·`snapshot_resource`·`skills_resource` 가 답한다.
 - **지연 설명 `deferred`**: 지연 도구는 프롬프트에 한 줄 요약과 인자 뼈대만 싣고, 전문은 `tool_help` 가 관찰로 준다 (docs/tool-help/DESIGN.md).
 - **`RunContext`** (frozen): 루프가 도구 호출마다 아는 값(`session_dir`·`oversized_cap` 등)을 한 객체로 넘긴다. `ToolBridge._run_ctx()` 가 단일 생성점이다.
@@ -663,6 +665,7 @@ fork 모드 서브에이전트는 부모 history.jsonl 을 복사해 이어 쓴�
 | `write_file` | `tools/write_file.py` | 생성·덮어쓰기, 결과는 해시라인 |
 | `code_index` | `tools/code_index.py` | 지연 설명 |
 | `view_image` | `tools/view_image.py` | `vision` — 모델이 이미지를 볼 때만 |
+| `view_video` | `tools/view_video.py` | `video` — 모델이 영상을 받을 때만(models.json `video_input`) |
 | `shell` | `tools/shell.py` | 전경 실행 또는 `background` 작업(`jobs.py`) |
 | `fetch` | `tools/fetch.py` | 지연 설명 |
 | `browser` | `tools/browser_tool.py` | 지연 설명 · `browser` — playwright 가 있을 때만 |
@@ -750,7 +753,7 @@ seed: 글자·숫자가 있는 줄 → 0, 없는 줄 → 줄 번호
 - **줄째 붙여 넣은 ref**: `pos`/`end` 가 `67#YB:def f():` 처럼 한 줄 전체면 콜론 앞 `LINE#HASH` 만 취한다(`_parse_ref`).
 - **변이 후 echo**: write_file·edit_file 은 diff 뒤에 바뀐 구간 ±3줄의 새 해시라인을 붙인다(`_change_echo.render_change_echo`, 상한 `_MAX_REGION_LINES`) —
   read_file 왕복 없이 이어서 편집할 수 있다.
-- **이미지**: `read_file` 로 연 이미지는 도구를 바꾸는 층(`loop/reroute.py`)이 `view_image` 호출로 바꾼다.
+- **이미지·영상**: `read_file` 로 연 그림·영상은 도구를 바꾸는 층(`loop/reroute.py`)이 그 종류의 `view_image`·`view_video` 호출로 바꾼다(그 도구가 루프에 있을 때).
 
 ### 6.5 Tool Output 전달 방식
 
