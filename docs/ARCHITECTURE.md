@@ -183,7 +183,8 @@ agent_cli/
 │   ├── edit_file.py         `edit_file` — 해시라인 검증 편집, 단일·같은 파일 묶음이 한 적용 코어
 │   ├── _diff.py             write_file·edit_file 공용 unified diff 포맷터
 │   ├── _change_echo.py      write_file·edit_file 공용 변이 후 echo(diff + 바뀐 구간 새 ref)
-│   ├── view_image.py        `view_image` — 이미지 파일을 모델에게
+│   ├── view_media.py        `view_image`·`view_video` 의 한 바탕 `ViewMediaTool` — 경로 검사·게이트·종류 판정·참조·결과 두 줄
+│   ├── view_image.py        `view_image` — 이미지 파일을 모델에게 (문구·그림의 본문 검사)
 │   ├── shell.py             `shell` — 전경 실행·`background` 작업, 위험 명령 확인
 │   ├── _confine.py          워크스페이스 봉쇄 — 밖을 바꾸는 쓰기·셸에 확인
 │   ├── _sensitive.py        민감 경로 사전 — 자격증명 읽기에 확인
