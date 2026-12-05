@@ -145,17 +145,33 @@ class TestRunStartNotice:
         surface.run_starting(SimpleNamespace(media=refs))
         return lines
 
-    def test_notice_follows_images_only(self):
+    def test_one_notice_per_kind_the_model_cannot_see(self):
+        """종류마다 그 종류의 능력으로 — 영상만 붙인 질의는 영상 알림만(종전: 그림 능력만 봐서 그림 알림이
+        뜨거나 아무것도 없었다)."""
         from agent_cli.providers.capabilities import ModelCapabilities
 
+        img = {"path": "a.png", "mime": "image/png", "bytes": 1, "sha256": "a" * 64}
         vid = {"path": "v.mp4", "mime": "video/mp4", "bytes": 1, "sha256": "b" * 64}
+        image_line = (
+            "error",
+            (
+                "this model cannot view images — the attachment reaches it as a "
+                "placeholder line only"
+            ),
+        )
+        video_line = (
+            "error",
+            (
+                "this model takes no video input — the attachment reaches it as a "
+                "placeholder line only"
+            ),
+        )
         sees_images = ModelCapabilities(1, 1, False, supports_vision=True)
         blind = ModelCapabilities(1, 1, False, supports_vision=False)
-        assert self._notices(sees_images, [vid]) == []
-        assert self._notices(blind, [vid]) == [
-            (
-                "error",
-                "this model cannot view images — the attachment reaches it as a "
-                "placeholder line only",
-            )
-        ]
+        sees_both = ModelCapabilities(
+            1, 1, False, supports_vision=True, video_input="video_url"
+        )
+        assert self._notices(sees_images, [vid]) == [video_line]
+        assert self._notices(blind, [vid]) == [video_line]
+        assert self._notices(blind, [img, vid, img]) == [image_line, video_line]
+        assert self._notices(sees_both, [img, vid]) == []

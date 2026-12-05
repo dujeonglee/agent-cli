@@ -605,7 +605,7 @@ class TestWebNoVisionNotice:
             ModelCapabilities,
             binding_sees_images,
         )
-        from agent_cli.web.surface import NO_VISION_NOTICE
+        from agent_cli.web.surface import NOT_SEEN_NOTICES
 
         class _Provider:
             @staticmethod
@@ -620,7 +620,7 @@ class TestWebNoVisionNotice:
             credentials = Credentials()
 
         assert binding_sees_images(_Binding()) is False
-        assert "cannot view images" in NO_VISION_NOTICE
+        assert "cannot view images" in NOT_SEEN_NOTICES["image"]
 
 
 # ── Pillow 선택 의존성 (v10.61.1) — 크기·프로브는 표준 라이브러리, 축소만 Pillow ──

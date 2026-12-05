@@ -3691,8 +3691,7 @@ class TestMediaSupportEndpoint:
         caps_mod._vision_probed[key] = True
         try:
             assert (
-                client.get("/api/media/support?token=testtoken").json()["image"]
-                is True
+                client.get("/api/media/support?token=testtoken").json()["image"] is True
             )
         finally:
             caps_mod._vision_probed.pop(key, None)
@@ -3707,9 +3706,7 @@ class TestMediaSupportEndpoint:
         server.binding = make_binding(
             capabilities=caps, model="m", provider_name="anthropic"
         )
-        assert (
-            client.get("/api/media/support?token=testtoken").json()["video"] is False
-        )
+        assert client.get("/api/media/support?token=testtoken").json()["video"] is False
 
     def test_the_image_only_endpoint_is_gone(self, server_and_client):
         _, _, client = server_and_client

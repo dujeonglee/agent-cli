@@ -10,12 +10,20 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
-#: 이미지 딸린 메시지가 못 보는 모델에 갈 때의 알림 (v10.60.0) — run 은
-#: `_require_vision` 으로 즉시 끝내지만 웹은 런을 열어야 다음 메시지를 받는다.
-NO_VISION_NOTICE = (
-    "this model cannot view images — the attachment reaches it as a "
-    "placeholder line only"
-)
+from agent_cli.providers.capabilities import binding_sees_kind
+
+#: 매체 딸린 메시지가 그 종류를 못 보는 모델에 갈 때의 알림 — 종류마다 (그림 v10.60.0, 영상 5단계). run 은
+#: 부트 검사로 즉시 끝내지만 웹은 런을 열어야 다음 메시지를 받는다.
+NOT_SEEN_NOTICES = {
+    "image": (
+        "this model cannot view images — the attachment reaches it as a "
+        "placeholder line only"
+    ),
+    "video": (
+        "this model takes no video input — the attachment reaches it as a "
+        "placeholder line only"
+    ),
+}
 
 
 class WebSurface:
@@ -71,15 +79,14 @@ class WebSurface:
         return handled
 
     def run_starting(self, start) -> None:
-        # 못 보는 모델에 이미지가 왔다 (v10.60.0): 런은 연다(자리표시 줄로 가고
-        # 공급자가 사유를 적는다) — 다만 화면에 한 줄 알린다. 프로브 결과는
-        # 기억되므로 다음 `/api/media/support` 부터 그림 첨부가 막힌다.
-        if not start.media:
-            return
-        from agent_cli.providers.capabilities import binding_sees_images
-
-        if not binding_sees_images(self._binding):
-            self._renderer.status("error", NO_VISION_NOTICE)
+        # 못 보는 모델에 매체가 왔다: 런은 연다(자리표시 줄로 가고 공급자가 사유를 적는다) — 다만 화면에
+        # 종류마다 한 줄 알린다. 그림 프로브 결과는 기억되므로 다음 `/api/media/support` 부터 그림 첨부가 막힌다.
+        kinds = dict.fromkeys(
+            str(r.get("mime", "")).split("/", 1)[0] for r in start.media or []
+        )
+        for kind in kinds:
+            if kind in NOT_SEEN_NOTICES and not binding_sees_kind(self._binding, kind):
+                self._renderer.status("error", NOT_SEEN_NOTICES[kind])
 
     def run_ended(self, result) -> None:
         pass  # 화면이 결과다
