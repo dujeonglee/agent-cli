@@ -522,3 +522,59 @@ class TestCompactionKeepsToImages:
         recs = [{"media": [v.to_dict(), img.to_dict()]}]
         assert _evicted_image_refs(recs) == [img.to_dict()]
         assert _evicted_images(recs) == ["a.png (8×4)"]
+
+
+class TestCliVideo:
+    def test_stage_and_kind_check(self, tmp_path, monkeypatch, capsys):
+        import typer
+
+        from agent_cli.main import _stage_query_media
+
+        monkeypatch.chdir(tmp_path)
+        write(tmp_path / "demo.mp4", mp4_bytes())
+        (ref,) = _stage_query_media(["demo.mp4"], "video", "--video")
+        assert ref["mime"] == "video/mp4" and "width" not in ref
+        with pytest.raises(typer.Exit):
+            _stage_query_media(["demo.mp4"], "image", "--image")
+        assert (
+            "--image: demo.mp4: not a PNG/JPEG/GIF/WebP image"
+            in capsys.readouterr().out
+        )
+
+    def test_require_video(self, capsys):
+        import typer
+
+        from agent_cli.main import _require_video
+        from agent_cli.providers.capabilities import ModelCapabilities
+
+        class _Binding:
+            capabilities = ModelCapabilities(10_000, 100, False)
+            provider_name = "openai"
+            model = "m"
+
+        with pytest.raises(typer.Exit):
+            _require_video(_Binding())
+        assert (
+            "--video: model 'm' takes no video input (models.json video_input is not set)."
+            in capsys.readouterr().out
+        )
+        _Binding.capabilities = ModelCapabilities(
+            10_000, 100, False, video_input="video_url"
+        )
+        _require_video(_Binding())  # 통과
+        _Binding.provider_name = "anthropic"  # 영상 조각이 없는 공급자
+        with pytest.raises(typer.Exit):
+            _require_video(_Binding())
+
+    def test_echo_lines(self):
+        from agent_cli.render.minimal import media_echo_line
+
+        assert media_echo_line(
+            {"path": "demo.mp4", "mime": "video/mp4", "bytes": 4260297}
+        ) == ("  🎞 demo.mp4 (4.1 MB)")
+        assert (
+            media_echo_line(
+                {"path": "a.png", "mime": "image/png", "width": 8, "height": 4}
+            )
+            == "  🖼 a.png (8×4)"
+        )
