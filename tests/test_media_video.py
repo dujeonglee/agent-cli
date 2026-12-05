@@ -509,3 +509,16 @@ class TestVideoRejection:
         assert _blocked_in_history(tmp_path / "s") == {
             "new.mp4": f"the server rejected it — {mixed}"
         }
+
+
+class TestCompactionKeepsToImages:
+    """압축의 그림 자리는 그림만 (Q4) — 영상은 요약기에 붙지 않고 그림 목록에도 없다."""
+
+    def test_evicted_lists(self, tmp_path, monkeypatch):
+        from agent_cli.context.manager import _evicted_image_refs, _evicted_images
+
+        monkeypatch.chdir(tmp_path)
+        v, img = _video_and_png(tmp_path)
+        recs = [{"media": [v.to_dict(), img.to_dict()]}]
+        assert _evicted_image_refs(recs) == [img.to_dict()]
+        assert _evicted_images(recs) == ["a.png (8×4)"]

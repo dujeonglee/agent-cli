@@ -1243,7 +1243,7 @@ class ContextManager:
         if built is None:
             return None
         prefix, through = built
-        images = _images.mentions_image(prefix) or any(m.get("media") for m in prefix)
+        images = _images.mentions_image(prefix) or any(_image_refs(m) for m in prefix)
         instruction = boundary_instruction(
             prior_summary=bool(self._summary), images=images
         )
@@ -1772,14 +1772,24 @@ def images_block_head(viewer: str | None = None) -> str:
     return f"{head}; viewing one again with {viewer} shows it" if viewer else head
 
 
+def _image_refs(rec: dict) -> list[dict]:
+    """레코드(또는 요청 메시지)의 매체 참조 가운데 그림 — 압축의 그림 자리(요약기 첨부·그림 목록·IMAGES 항목)는
+    그림만 다룬다. 영상은 압축과 함께 말없이 나간다(설명은 영상 입력 4단계)."""
+    return [
+        r
+        for r in rec.get("media") or []
+        if isinstance(r, dict) and _media.MediaRef.from_dict(r).kind == "image"
+    ]
+
+
 def _evicted_image_refs(records: list[dict]) -> list[dict]:
     """내보낸 레코드들의 이미지 참조 — 같은 경로·내용은 한 번만, 처음 본 순서. 막힌 참조는
     뺀다(요약기에 붙지 않으므로 "attached below, in this order" 목록에도 없다)."""
     seen: set[tuple[str, str]] = set()
     out: list[dict] = []
     for rec in records:
-        for r in rec.get("media") or []:
-            if not isinstance(r, dict) or not r.get("path") or r.get("blocked"):
+        for r in _image_refs(rec):
+            if not r.get("path") or r.get("blocked"):
                 continue
             key = (str(r.get("path")), str(r.get("sha256") or ""))
             if key in seen:
@@ -1793,8 +1803,8 @@ def _evicted_images(records: list[dict]) -> list[str]:
     """내보낸 레코드들의 이미지 — ``경로 (W×H)``, 처음 본 순서."""
     out: list[str] = []
     for rec in records:
-        for r in rec.get("media") or []:
-            if not isinstance(r, dict) or not r.get("path"):
+        for r in _image_refs(rec):
+            if not r.get("path"):
                 continue
             ref = _media.MediaRef.from_dict(r)
             out.append(f"{ref.path} ({ref.width}×{ref.height})")
