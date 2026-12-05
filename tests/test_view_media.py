@@ -68,16 +68,17 @@ class TestCapLine:
             "— downscale it (e.g. with a script) and view the smaller file]"
         )
 
-    def test_video_today(self):
-        """지금: 영상도 그림 문장 — "image"·"downscale" 둘 다 영상에 거짓."""
+    def test_video(self):
+        """영상은 영상 문장 — 따를 수 없는 안내 없이 (종전: 그림 문장 — "image"·"downscale" 둘 다 거짓)."""
         ref = {"path": "v.mp4", "mime": "video/mp4", "bytes": 1, "sha256": "x"}
         bridge = _bridge(100_000)  # 상한 10,000 < 영상 12,000
         body, kept = bridge.observe(
             "view_image", ToolResult(True, output="x", media=[ref]), {}
         )
         assert kept == [] and body == (
-            "x\n[image not attached: ~12,000 tokens exceeds the 10,000-token per-result cap "
-            "— downscale it (e.g. with a script) and view the smaller file]"
+            "x\n[video not attached: ~12,000 tokens exceeds the 10,000-token per-result cap "
+            "— a video counts as 12,000 tokens whatever its length, so this model's context "
+            "is too small to view one]"
         )
 
 

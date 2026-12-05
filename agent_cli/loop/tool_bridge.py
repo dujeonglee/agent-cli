@@ -540,12 +540,13 @@ class ToolBridge:
 
         image_tokens = _media.message_media_tokens({"media": media})
         if media and image_tokens > self._oversized_cap:
-            # 이미지만으로 캡을 넘는다 — 글은 작으니 그대로 두고 이미지만 뺀다.
-            body = (
-                f"{body}\n[image not attached: ~{image_tokens:,} tokens exceeds the "
-                f"{self._oversized_cap:,}-token per-result cap — downscale it "
-                f"(e.g. with a script) and view the smaller file]"
+            # 매체만으로 캡을 넘는다 — 글은 작으니 그대로 두고 매체만 뺀다. 결과 하나의 매체는 한 종류다(보는 도구는
+            # 하나를, MCP 는 그림을 낸다) — 그 종류의 줄(`media.KINDS[…].over_cap_line`).
+            kind = _media.MediaRef.from_dict(media[0]).kind
+            line = _media.KINDS[kind].over_cap_line.format(
+                n=image_tokens, cap=self._oversized_cap
             )
+            body = f"{body}\n{line}"
             media, image_tokens = [], 0
         tokens = estimate_tokens(body) + image_tokens
         if tokens > self._oversized_cap:

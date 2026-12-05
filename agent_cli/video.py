@@ -21,6 +21,13 @@ VIDEO_EXT = {
 VIDEO_NOUN = "MP4/MOV/WebM/MKV video"
 #: 추정 토큰 — 영상 하나 고정 (실측 720p 30초·5분 모두 약 12,000). 압축 시점 계산에만 쓴다.
 VIDEO_TOKENS = 12_000
+#: 도구 결과 하나의 상한을 영상이 넘을 때의 줄 (``media.KINDS["video"].over_cap_line``) — ``{n}``·``{cap}``. 영상은
+#: 길이와 무관하게 같은 추정이라 따를 수 없는 안내(줄여 보라) 없이 사실만.
+OVER_CAP_LINE = (
+    "[video not attached: ~{n:,} tokens exceeds the {cap:,}-token per-result cap — "
+    "a video counts as {n:,} tokens whatever its length, so this model's context is "
+    "too small to view one]"
+)
 #: 영상을 못 받는 모델(models.json ``video_input`` 없음)에 남기는 줄.
 NOT_SHOWN_NO_VIDEO = "(video {path} not shown: this model takes no video input)"
 
