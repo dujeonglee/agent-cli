@@ -124,7 +124,7 @@ class CallSettings:
     #: 해석은 :func:`resolve_sampling` 한 곳.
     sampling: dict | None = None
     #: v10.113.0 — 서버가 디코딩하지 못해 막은 그림의 sha256 (루프 상태, 세션에 저장
-    #: 안 함). 공급자 경계 ``images.expand(blocked=)`` 가 조각 대신 사유 줄로 바꾼다.
+    #: 안 함). 공급자 경계 ``media.expand(blocked=)`` 가 조각 대신 사유 줄로 바꾼다.
     blocked_images: frozenset[str] = frozenset()
 
 

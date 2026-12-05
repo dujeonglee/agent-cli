@@ -49,10 +49,10 @@ class TestTool:
         assert r.success
         assert r.output.splitlines() == [
             "[image: shot.png (80×40)]",
-            "image/png, " + f"{r.images[0]['bytes']:,}"
+            "image/png, " + f"{r.media[0]['bytes']:,}"
             " bytes — the image is attached to this result.",
         ]
-        assert r.images[0]["path"] == "shot.png"
+        assert r.media[0]["path"] == "shot.png"
 
     def test_text_file_says_not_an_image_and_points_to_read_file(self, tmp_path):
         p = tmp_path / "notes.txt"
@@ -98,7 +98,7 @@ class TestUndecodable:
 
         p = bad_png(tmp_path / "cut.png")
         r = TOOLS["view_image"].run({"path": str(p)})
-        assert not r.success and not r.images
+        assert not r.success and not r.media
         assert r.error.startswith(
             f"view_image: {p} is a PNG whose image data cannot be decoded ("
         )
@@ -120,11 +120,11 @@ class TestUndecodable:
         monkeypatch.setattr(images, "has_pillow", lambda: False)
         p = bad_png(tmp_path / "cut.png")
         r = TOOLS["view_image"].run({"path": str(p)})
-        assert r.success and r.images  # 헤더만 본다 — 공급자 경계(F3)가 남은 울타리
+        assert r.success and r.media  # 헤더만 본다 — 공급자 경계(F3)가 남은 울타리
 
     def test_a_good_png_still_attaches(self, shot):
         r = TOOLS["view_image"].run({"path": shot})
-        assert r.success and r.images
+        assert r.success and r.media
 
 
 class TestAdvertised:
@@ -210,8 +210,8 @@ class TestReroute:
                 },
             }
         ]
-        obs = next(r for r in recs if r.get("role") == "user" and r.get("images"))
-        assert obs["images"][0]["path"] == shot
+        obs = next(r for r in recs if r.get("role") == "user" and r.get("media"))
+        assert obs["media"][0]["path"] == shot
         # 결과에 알림 줄은 없다
         assert "read_file" not in obs["content"]
         # 모델이 보는 기록: 바뀐 호출만, rewritten_from 은 그리지 않는다
@@ -264,7 +264,7 @@ def _ctx(tmp_path, *, vision=None, seen=None):
                 "tool": "view_image",
                 "success": True,
                 "content": f"[image: {name} (1240×1754)]\nimage/jpeg, 9 bytes",
-                "images": [_ref(name)],
+                "media": [_ref(name)],
             }
         )
     for n in range(4, 9):
@@ -342,7 +342,7 @@ class TestCompaction:
         ctx.compact_now()
         (msg,) = seen[-1]
         # a.jpg 를 두 번 봤어도 같은 그림은 한 번
-        assert [r["path"] for r in msg["images"]] == ["a.jpg", "b.jpg"]
+        assert [r["path"] for r in msg["media"]] == ["a.jpg", "b.jpg"]
         assert msg["content"].endswith(
             "The images from this transcript are attached below, in this order:"
             "\n1. a.jpg\n2. b.jpg"
@@ -353,7 +353,7 @@ class TestCompaction:
         ctx = _ctx(tmp_path, vision=False, seen=seen)
         ctx.compact_now()
         (msg,) = seen[-1]
-        assert "images" not in msg and "attached below" not in msg["content"]
+        assert "media" not in msg and "attached below" not in msg["content"]
 
     def test_list_survives_resume(self, tmp_path):
         ctx = _ctx(tmp_path)
@@ -393,8 +393,8 @@ class TestCompaction:
         assert "what it shows" in SUMMARY_IMAGES_LINE
         # 요약기에 그림이 그대로 간다 (공급자 경계가 펼친다)
         refs = [{"path": "a.png", "width": 2, "height": 2}]
-        loop._llm._llm_compact_summarize([{**with_image[0], "images": refs}])
-        assert provider.call.call_args.kwargs["messages"][0]["images"] == refs
+        loop._llm._llm_compact_summarize([{**with_image[0], "media": refs}])
+        assert provider.call.call_args.kwargs["messages"][0]["media"] == refs
         loop._llm._llm_compact_summarize([{"role": "user", "content": "plain"}])
         system = provider.call.call_args.kwargs["system"]
         assert "IMAGES" not in system

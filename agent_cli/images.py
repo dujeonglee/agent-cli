@@ -223,7 +223,7 @@ def image_shas(messages: list[dict]) -> set[str]:
     """요청 메시지들에 실린 그림 참조의 sha256 집합 (빈 값 제외)."""
     out: set[str] = set()
     for m in messages:
-        refs = m.get("images")
+        refs = m.get("media")
         if not isinstance(refs, list):
             continue
         for r in refs:

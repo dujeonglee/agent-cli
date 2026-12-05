@@ -194,7 +194,7 @@ es.addEventListener("token_usage", function (e) {
 
 es.addEventListener("user_message", function (e) {
   const d = JSON.parse(e.data);
-  renderUserMessage(d.content, d.ts, d.author || "", d.hidx, d.images);
+  renderUserMessage(d.content, d.ts, d.author || "", d.hidx, d.media);
   // ``author`` (a user's nickname) puts the message on the swimlane's
   // multiplexed user lane; author-less messages (🤝 starter) are card-only.
   qOnUserMsg(d); // 큐: 이 메시지가 큐서 주입된 것이면 ✓ 영수증

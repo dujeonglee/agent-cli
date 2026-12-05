@@ -54,24 +54,24 @@ def _image_records(messages) -> list[dict]:
     return [
         {**m, "content": str(m["content"]).split("\n\n── end of message", 1)[0]}
         for m in messages
-        if m.get("role") == "user" and m.get("images")
+        if m.get("role") == "user" and m.get("media")
     ]
 
 
 def test_image_only_request_opens_a_run_with_the_image(registry):
     p = Provider({"MAIN": []})
     reg, key = registry(p)
-    assert reg.request(key, "", author="user:dj", images=[REF]) == ""
+    assert reg.request(key, "", author="user:dj", media=[REF]) == ""
     assert wait_until(lambda: p.calls["MAIN"])
     recs = _image_records(p.calls["MAIN"][0])
     assert [r["content"] for r in recs] == ["[user:dj]: \n[image: a.png (8×4)]"]
-    assert recs[0]["images"] == [REF]
+    assert recs[0]["media"] == [REF]
 
 
 def test_neither_text_nor_image_is_refused(registry):
     reg, key = registry(Provider({"MAIN": []}))
     assert reg.request(key, "", author="user:dj") == "empty message"
-    assert reg.request(key, "  ", author="user:dj", images=[]) == "empty message"
+    assert reg.request(key, "  ", author="user:dj", media=[]) == "empty message"
 
 
 @pytest.mark.parametrize("text", ["", "and this"])
@@ -88,9 +88,9 @@ def test_image_absorbed_mid_run_reaches_the_injected_record(registry, text):
     reg, key = registry(p)
     assert reg.request(key, "start", author="user:dj") == ""
     assert inside.wait(10)
-    assert reg.request(key, text, author="user:dj", images=[REF]) == ""
+    assert reg.request(key, text, author="user:dj", media=[REF]) == ""
     gate.set()
     assert wait_until(lambda: len(p.calls["MAIN"]) >= 2)
     recs = _image_records(p.calls["MAIN"][1])
     assert [r["content"] for r in recs] == [f"[user:dj]: {text}\n[image: a.png (8×4)]"]
-    assert recs[0]["images"] == [REF]
+    assert recs[0]["media"] == [REF]

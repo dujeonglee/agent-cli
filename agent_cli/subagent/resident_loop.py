@@ -203,7 +203,7 @@ class ResidentLoop(LoopKind):
         reg._notify_roster()
         return Start(
             query=reg._model_text(item),
-            images=list(item.get("images") or []),
+            media=list(item.get("media") or []),
             author_is_user=human,
             # 시작 항목의 장부 id — 그 레코드가 열려 있는 동안 핀된다
             request_id=item["id"] if human or expects else "",

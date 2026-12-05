@@ -163,7 +163,7 @@ function qRender() {
     const txt = el("span", ["queue-text"]);
     txt.textContent = "⏳ [" + it.nickname + "] " + it.text;
     row.appendChild(txt);
-    if (Array.isArray(it.images) && it.images.length) row.appendChild(miniThumbs(it.images));
+    if (Array.isArray(it.media) && it.media.length) row.appendChild(miniThumbs(it.media));
     if (!it.mail && it.conn_id === session.connId) {
       const x = el("button", ["queue-cancel"]);
       x.type = "button";
@@ -189,7 +189,7 @@ function qRender() {
     txt.textContent =
       (cancelled ? "✕" : asking ? "…" : "✓") + " [" + lv.item.nickname + "] " + lv.item.text;
     row.appendChild(txt);
-    if (Array.isArray(lv.item.images) && lv.item.images.length) row.appendChild(miniThumbs(lv.item.images));
+    if (Array.isArray(lv.item.media) && lv.item.media.length) row.appendChild(miniThumbs(lv.item.media));
     const st = el("span", ["queue-state"]);
     st.textContent = cancelled
       ? "Cancelled"

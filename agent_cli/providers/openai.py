@@ -11,7 +11,7 @@ import json
 import requests
 
 from agent_cli import images as _images
-from agent_cli import media
+from agent_cli import media as _media
 from agent_cli.constants import (
     LLM_API_TIMEOUT,
     STOP_INCOMPLETE_TOOL_CALL,
@@ -71,7 +71,7 @@ class OpenAIProvider:
         # 매체 (v10.59.0 그림): 레코드의 참조를 여기서만 공급자 조각으로 펼친다 —
         # 방언·컨텍스트는 공급자 모양을 모른다. 모델이 그 종류를 못 보면(등록값·
         # 프로브) 조각 없이 그 사실을 글로 남긴다. 판정은 그 종류가 실렸을 때만.
-        messages = media.expand(
+        messages = _media.expand(
             messages,
             seen=functools.cache(
                 lambda kind: kind_seen(

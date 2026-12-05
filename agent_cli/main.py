@@ -549,7 +549,7 @@ class _ConsoleSurface:
             handled = self._dispatch(text, self._stop, item)
         finally:
             self._routing_query = outer
-        if handled and (item or {}).get("images") and not command_takes_images(text):
+        if handled and (item or {}).get("media") and not command_takes_images(text):
             console.print(
                 IMAGES_NOT_TAKEN, style=C["error"], markup=False
             )  # 판정·결과 파일에는 들지 않는다
@@ -627,7 +627,7 @@ def _parse_at_profile(name: str) -> tuple[str, str]:
 
 
 def _try_dispatch_agent_command(
-    message: str, output: DispatchOutput, agent_registry, images=(), author="user"
+    message: str, output: DispatchOutput, agent_registry, media=(), author="user"
 ) -> bool:
     """상주 에이전트 방향의 ``@`` 명령 — LLM 을 거치지 않는 직접 표면.
 
@@ -641,7 +641,7 @@ def _try_dispatch_agent_command(
     ``@<profile>[-run] <task>`` (일회성 run)는 여기서 처리하지 않고
     False 로 폴스루 — ``_dispatch_agent`` 가 run 엔진으로 실행한다.
 
-    ``images``: 그 말에 딸린 이미지 — 말이 요청으로 가는 갈래(메시지·초기 task)에 함께 실린다 (v10.149.3).
+    ``media``: 그 말에 딸린 매체 참조 — 말이 요청으로 가는 갈래(메시지·초기 task)에 함께 실린다 (v10.149.3).
     ``author``: 그 말을 한 사람의 주소(`main_input.human_addr`) — 요청의 작성자, 에이전트 채널과 같은 규칙 (v10.149.4).
     """
     if not message.startswith("@"):
@@ -663,7 +663,7 @@ def _try_dispatch_agent_command(
             output.agent_dispatch_result(agent_registry.format_status(name), True)
             return True
         error = agent_registry.request(
-            name, parts[1], author=author, images=list(images) or None
+            name, parts[1], author=author, media=list(media) or None
         )
         if error:
             output.agent_dispatch_result(f"@{name}: {error}", False)
@@ -689,7 +689,7 @@ def _try_dispatch_agent_command(
         task = parts[1] if len(parts) > 1 else ""
         if task:
             send_error = agent_registry.request(
-                key, task, author=author, images=list(images) or None
+                key, task, author=author, media=list(media) or None
             )
             if send_error:
                 output.agent_dispatch_result(f"@{key}: {send_error}", False)
@@ -863,12 +863,12 @@ def try_dispatch_agent_or_skill(
     graceful_interrupt: bool = True,
     stop_event=None,
     agent_registry=None,
-    images=(),
+    media=(),
     author: str = "user",
 ) -> bool:
     """Detect and run ``@<name> <task>`` / ``/<skill> <args>`` invocations.
 
-    ``images`` (v10.149.3): 그 말에 딸린 이미지 — 말이 가는 곳(에이전트 요청·run 과제·스킬 런의 시작 메시지)으로
+    ``media`` (v10.149.3): 그 말에 딸린 매체 참조 — 말이 가는 곳(에이전트 요청·run 과제·스킬 런의 시작 메시지)으로
     함께 간다. 받지 않는 명령의 알림은 표면이 낸다(`command_table.command_takes_images`).
 
     ``stop_event`` is threaded into BOTH paths so the web Stop button can
@@ -894,7 +894,7 @@ def try_dispatch_agent_or_skill(
     if message.startswith("@"):
         # 상주 방향 명령이 먼저 — ``@agents`` 통합 목록 / ``@agt-<key>``
         # 직접 조작 / ``@<profile>-spawn`` (run 은 폴스루).
-        if _try_dispatch_agent_command(message, output, agent_registry, images, author):
+        if _try_dispatch_agent_command(message, output, agent_registry, media, author):
             return True
         parts = message.split(maxsplit=1)
         name = parts[0][1:]
@@ -917,7 +917,7 @@ def try_dispatch_agent_or_skill(
             graceful_interrupt=graceful_interrupt,
             stop_event=stop_event,
             agent_registry=agent_registry,
-            images=images,
+            media=media,
         )
         if result is None:
             output.agent_not_found(name)
@@ -969,7 +969,7 @@ def try_dispatch_agent_or_skill(
             mcp_manager=mcp_manager,
             graceful_interrupt=graceful_interrupt,
             stop_event=stop_event,
-            images=images,
+            media=media,
         )
         if result is None:
             output.skill_not_found(cmd_name)
@@ -1080,7 +1080,7 @@ def _command_dispatch(spec, owners, output, *, graceful_interrupt: bool):
             graceful_interrupt=graceful_interrupt,
             stop_event=stop_event,
             agent_registry=owners.agent_registry,
-            images=(item or {}).get("images") or (),
+            media=(item or {}).get("media") or (),
             author=human_addr((item or {}).get("nickname")),
         )
 
@@ -1104,7 +1104,7 @@ def _dispatch_agent(
     graceful_interrupt: bool = False,
     stop_event=None,
     agent_registry=None,
-    images=(),
+    media=(),
     *,
     mcp_manager,
 ) -> ToolResult | None:
@@ -1164,7 +1164,7 @@ def _dispatch_agent(
             {"task": task, "profile": agent_name, "context": "fork"},
             caller=caller,
             runtime=runtime,
-            images=images,
+            media=media,
         )
         if agent_registry is not None
         else None
@@ -1227,7 +1227,7 @@ def _dispatch_skill(
     session=None,
     graceful_interrupt: bool = False,
     stop_event=None,
-    images=(),
+    media=(),
     *,
     mcp_manager,
 ) -> ToolResult | None:
@@ -1285,7 +1285,7 @@ def _dispatch_skill(
             verbose=verbose,
             agent_registry=get_agent_registry(),
         ),
-        images=images,
+        media=media,
     ).run()
 
     answer = skill_result.output if skill_result.success else skill_result.error
@@ -1310,12 +1310,12 @@ def _stage_query_images(paths: list[str] | None) -> list[dict]:
     ``.agent-cli/tmp/uploads/`` 로 들여온 참조 목록. 잘못된 경로는 즉시 종료."""
     if not paths:
         return []
-    from agent_cli import media
+    from agent_cli import media as _media
 
     refs: list[dict] = []
     for p in paths:
         try:
-            refs.append(media.stage_upload(p).to_dict())
+            refs.append(_media.stage_upload(p).to_dict())
         except ValueError as e:
             console.print(
                 f"--image: {e}", style=C["error"], markup=False, highlight=False
@@ -2068,8 +2068,8 @@ def run(
     Exit status: 0 the run succeeded, 1 it failed (LLM error, max turns, failed skill, unknown command), 2 configuration or usage error, 130 interrupted. "/sh <cmd>" exits with the command's own status (124 on timeout).
     """
     _apply_style(style)
-    query_images = _stage_query_images(image)
-    if is_blank_words(query, query_images):
+    query_media = _stage_query_images(image)
+    if is_blank_words(query, query_media):
         # 글도 이미지도 없는 질의는 말이 아니다 — 세션을 만들기 전에 끝낸다(main 앞의 문 `MainInput.enqueue` 와 같은 판정)
         console.print("query is empty", style=C["error"], markup=False)
         raise typer.Exit(2)
@@ -2101,7 +2101,7 @@ def run(
         endpoint=endpoint,
         recorded_endpoint=session_resumed.endpoint if session_resumed else None,
     )
-    if query_images:
+    if query_media:
         _require_vision(binding)
 
     # MCP servers
@@ -2234,7 +2234,7 @@ def run(
                 _sched_notice, style=C["muted"], markup=False, highlight=False
             )
 
-        for ref in query_images:
+        for ref in query_media:
             console.print(
                 f"  🖼 {ref['path']} ({ref['width']}×{ref['height']})",
                 style=C["muted"],
@@ -2242,7 +2242,7 @@ def run(
                 highlight=False,
                 soft_wrap=True,
             )
-        surface.query_id = main_input.enqueue(None, query, images=query_images)["id"]
+        surface.query_id = main_input.enqueue(None, query, media=query_media)["id"]
         warn_stuck = True
         # SIGTERM 은 main 상자를 닫는다(6d-3 — 웹의 닫기와 같은 길): main 이 멈추면 펌프가 돌아온다. 시한 안에 멈추지
         # 않으면 안전망이 `Terminated` 로 푼다

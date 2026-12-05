@@ -103,7 +103,7 @@ def _msg(n_images: int, text="t") -> dict:
     return {
         "role": "user",
         "content": text,
-        "images": [
+        "media": [
             media.MediaRef(f"{text}{i}.png", "image/png", 1, "", 10, 10).to_dict()
             for i in range(n_images)
         ],
@@ -144,14 +144,14 @@ class TestExpand:
             {
                 "role": "user",
                 "content": "look\n" + ref.placeholder,
-                "images": [ref.to_dict()],
+                "media": [ref.to_dict()],
             },
-            {"role": "assistant", "content": "ok", "images": []},
+            {"role": "assistant", "content": "ok", "media": []},
         ]
         out = media.expand(
             msgs, seen=lambda _k: True, parts={"image": images.openai_part}
         )
-        assert all("images" not in m for m in out)
+        assert all("media" not in m for m in out)
         parts = out[0]["content"]
         assert parts[0] == {"type": "text", "text": "look\n" + ref.placeholder}
         assert parts[1]["type"] == "image_url"
@@ -161,7 +161,7 @@ class TestExpand:
             base64.b64decode(data.split(",", 1)[1]) == (tmp_path / "a.png").read_bytes()
         )
         assert out[1]["content"] == "ok"  # 이미지 없는 메시지는 문자열 그대로
-        assert msgs[0]["images"]  # 입력은 안 건드린다
+        assert msgs[0]["media"]  # 입력은 안 건드린다
 
     def test_anthropic_part_shape(self):
         assert images.anthropic_part("image/png", "QUJD") == {
@@ -173,20 +173,20 @@ class TestExpand:
         monkeypatch.chdir(tmp_path)
         ref = media.make_ref(make_png(tmp_path / "a.png"))
         out = media.expand(
-            [{"role": "user", "content": ref.placeholder, "images": [ref.to_dict()]}],
+            [{"role": "user", "content": ref.placeholder, "media": [ref.to_dict()]}],
             seen=lambda _k: False,
             parts={"image": images.openai_part},
         )
         assert isinstance(out[0]["content"], str)
         assert out[0]["content"].startswith(ref.placeholder)
         assert "cannot view images" in out[0]["content"]
-        assert "images" not in out[0]
+        assert "media" not in out[0]
 
     def test_missing_file_becomes_a_note(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         ref = media.MediaRef("gone.png", "image/png", 1, "", 10, 10)
         out = media.expand(
-            [{"role": "user", "content": "q", "images": [ref.to_dict()]}],
+            [{"role": "user", "content": "q", "media": [ref.to_dict()]}],
             seen=lambda _k: True,
             parts={"image": images.openai_part},
         )
@@ -201,7 +201,7 @@ class TestExpand:
         ref = media.make_ref(p)
         make_png(p, color=(0, 255, 0))  # 기록 뒤 바뀐 파일
         out = media.expand(
-            [{"role": "user", "content": "q", "images": [ref.to_dict()]}],
+            [{"role": "user", "content": "q", "media": [ref.to_dict()]}],
             seen=lambda _k: True,
             parts={"image": images.openai_part},
         )
@@ -215,7 +215,7 @@ class TestExpand:
         media.stored_path(ref.sha256, ref.mime).unlink()
         make_png(p, color=(0, 255, 0))
         out = media.expand(
-            [{"role": "user", "content": "q", "images": [ref.to_dict()]}],
+            [{"role": "user", "content": "q", "media": [ref.to_dict()]}],
             seen=lambda _k: True,
             parts={"image": images.openai_part},
         )
@@ -315,7 +315,7 @@ class TestBridgeObserve:
         ref = media.MediaRef("a.png", "image/png", 1, "", 100, 100).to_dict()
         body, imgs = _bridge(250_000).observe(
             "read_file",
-            ToolResult(True, output="[image: a.png (100×100)]", images=[ref]),
+            ToolResult(True, output="[image: a.png (100×100)]", media=[ref]),
             {},
         )
         assert body == "[image: a.png (100×100)]"
@@ -329,7 +329,7 @@ class TestBridgeObserve:
             "h.png", "image/png", 1, "", 10_000, 10_000
         ).to_dict()  # 100K tokens
         body, imgs = bridge.observe(
-            "read_file", ToolResult(True, output="x", images=[huge]), {}
+            "read_file", ToolResult(True, output="x", media=[huge]), {}
         )
         assert imgs == []
         assert body.startswith(
@@ -345,9 +345,9 @@ class TestBridgeObserve:
         ).to_dict()  # 4,000 tokens
         acc: list = []
         bridge.accumulate_observation(
-            acc, "read_file", ToolResult(True, output="small", images=[ref]), {}
+            acc, "read_file", ToolResult(True, output="small", media=[ref]), {}
         )
-        assert acc[0]["images"] == [ref]
+        assert acc[0]["media"] == [ref]
         assert acc[0]["tokens"] >= 4000
 
     def test_tool_observation_text_only_wrapper(self):
@@ -356,7 +356,7 @@ class TestBridgeObserve:
         ref = media.MediaRef("a.png", "image/png", 1, "", 10, 10).to_dict()
         assert (
             _bridge(250_000)._tool_observation(
-                "read_file", ToolResult(True, output="t", images=[ref]), {}
+                "read_file", ToolResult(True, output="t", media=[ref]), {}
             )
             == "t"
         )
@@ -385,10 +385,10 @@ class TestLoopRecords:
 
         loop = _bare_loop()
         ref = media.MediaRef("cap.png", "image/png", 1, "", 640, 480).to_dict()
-        loop._add_user_message("what is this?", images=[ref])
+        loop._add_user_message("what is this?", media=[ref])
         rec = loop.messages[-1]
         assert rec["content"] == "what is this?\n[image: cap.png (640×480)]"
-        assert rec["images"] == [ref]
+        assert rec["media"] == [ref]
 
     def test_add_user_message_without_images_is_unchanged(self):
 
@@ -421,10 +421,10 @@ class TestLoopRecords:
             tool_name="read_file",
             success=True,
             render=False,
-            images=[ref],
+            media=[ref],
         )
-        assert captured[-1]["images"] == [ref]
-        assert messages[-1]["images"] == [ref]
+        assert captured[-1]["media"] == [ref]
+        assert messages[-1]["media"] == [ref]
 
 
 class TestQueueAndRequest:
@@ -434,13 +434,13 @@ class TestQueueAndRequest:
 
         q = MainInput()
         ref = media.MediaRef("a.png", "image/png", 1, "", 10, 10).to_dict()
-        item = q.enqueue(None, "look", images=[ref])
-        assert item["images"] == [ref]
-        assert q.enqueue(None, "plain")["images"] == []
+        item = q.enqueue(None, "look", media=[ref])
+        assert item["media"] == [ref]
+        assert q.enqueue(None, "plain")["media"] == []
         import threading
 
         start = MainLoop.start({"message": item}, threading.Event())
-        assert start.images == [ref] and start.query == "look"
+        assert start.media == [ref] and start.query == "look"
 
 
 class TestCliStaging:
@@ -520,7 +520,7 @@ class TestInjectedMessageImages:
         from tests.loop_ports import make_ports, queue_inbox
 
         ref = media.MediaRef("cap.png", "image/png", 1, "", 640, 480).to_dict()
-        items = [{"id": "u-1", "nickname": "dj", "text": "see", "images": [ref]}]
+        items = [{"id": "u-1", "nickname": "dj", "text": "see", "media": [ref]}]
         # v10.88.0: 어디서 받을지는 종류 — 입력 큐 포트가 있는 맨 종류
         loop._config = SimpleNamespace(
             kind=make_kind(
@@ -534,8 +534,8 @@ class TestInjectedMessageImages:
             def __init__(self):
                 self.pushed: list = []
 
-            def push_user_message(self, content, author="", hidx=None, images=None):
-                self.pushed.append((content, author, images))
+            def push_user_message(self, content, author="", hidx=None, media=None):
+                self.pushed.append((content, author, media))
 
         stub = _Stub()
         prev = render.get_renderer()
@@ -547,7 +547,7 @@ class TestInjectedMessageImages:
         assert stub.pushed == [("[dj]: see", "dj", [ref])]
         rec = loop.messages[-1]
         assert rec["content"] == "[dj]: see\n[image: cap.png (640×480)]"
-        assert rec["images"] == [ref]
+        assert rec["media"] == [ref]
 
 
 class TestImagesOnlyStarter:
@@ -565,7 +565,7 @@ class TestImagesOnlyStarter:
         ctx = ContextManager(tmp_path / "s", max_context_tokens=30_000)
         loop = make_loop(
             query="",
-            query_images=[ref],
+            query_media=[ref],
             query_request_id="u-1",
             query_author="dj",
             provider=MagicMock(),
@@ -578,7 +578,7 @@ class TestImagesOnlyStarter:
         )
         loop._setup()
         (rec,) = [m for m in ctx.get_raw_messages() if m.get("role") == "user"]
-        assert rec["images"] == [ref] and rec["request_id"] == "u-1"
+        assert rec["media"] == [ref] and rec["request_id"] == "u-1"
         assert rec["content"] == "[dj]: \n[image: cap.png (640×480)]"
 
 
@@ -593,7 +593,7 @@ class TestMinimalEchoImages:
         buf = StringIO()
         r = MinimalRenderer(Console(file=buf, width=200))
         ref = media.MediaRef("cap.png", "image/png", 1, "", 640, 480).to_dict()
-        r.push_user_message("[dj]: see", author="dj", images=[ref])
+        r.push_user_message("[dj]: see", author="dj", media=[ref])
         out = buf.getvalue()
         assert "📨 [dj]: see" in out
         assert "🖼 cap.png (640×480)" in out
@@ -765,13 +765,13 @@ class TestStore:
         assert Path(media.resolve_file(ref)).resolve() == p.resolve()  # 원본을 해시로
 
     def test_default_store_is_cwd_relative(self, tmp_path, monkeypatch):
-        """운영 구성 — conftest 가 돌려 둔 자리 대신 ``paths.images_dir()`` 그대로."""
+        """운영 구성 — conftest 가 돌려 둔 자리 대신 ``paths.media_dir()`` 그대로."""
         from agent_cli import paths
 
-        monkeypatch.setattr(media, "_STORE_DIR", paths.images_dir())
+        monkeypatch.setattr(media, "_STORE_DIR", paths.media_dir())
         monkeypatch.chdir(tmp_path)
         ref = media.make_ref(make_png(tmp_path / "a.png"))
-        assert (tmp_path / ".agent-cli" / "images" / f"{ref.sha256}.png").is_file()
+        assert (tmp_path / ".agent-cli" / "media" / f"{ref.sha256}.png").is_file()
 
     def test_interleaved_stores_use_separate_temp_files(self, tmp_path, monkeypatch):
         """같은 그림을 두 스레드(서브에이전트)가 동시에 보관할 때 — 한쪽이 교체하기
@@ -894,7 +894,7 @@ class TestEncodeUndecodable:
     def test_expand_puts_the_reason_line_instead_of_a_part(self, tmp_path):
         p = bad_png(tmp_path / "cut.png")
         ref = media.make_ref(p)
-        msgs = [{"role": "user", "content": "look", "images": [ref.to_dict()]}]
+        msgs = [{"role": "user", "content": "look", "media": [ref.to_dict()]}]
         (m,) = media.expand(
             msgs, seen=lambda _k: True, parts={"image": images.openai_part}
         )
@@ -941,7 +941,7 @@ class TestExpandBlocked:
             {
                 "role": "user",
                 "content": "two",
-                "images": [good.to_dict(), other.to_dict()],
+                "media": [good.to_dict(), other.to_dict()],
             }
         ]
         (m,) = media.expand(

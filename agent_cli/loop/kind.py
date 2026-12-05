@@ -164,7 +164,7 @@ class Start:
     치환, 상주는 받은편지함 묶음) 호스트가 넘긴다(main 은 펌프가 꺼낸 봉투로 — 사람의 말이면 시작 메시지, 메일이면 ``opening``, `MainLoop.start`)."""
 
     query: str
-    images: list[dict] = field(default_factory=list)
+    media: list[dict] = field(default_factory=list)
     author: str | None = None
     #: 시작 메시지가 사람의 요청인가 — 회계(장부)와 `complete` 의 answers 강제가 이걸 본다.
     author_is_user: bool = False

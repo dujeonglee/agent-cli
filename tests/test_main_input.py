@@ -14,7 +14,7 @@ from agent_cli.post import envelope as post_envelope
 class TestMainInput:
     def test_fifo_and_item_shape(self):
         q = MainInput()
-        q.enqueue("c1", "first", nickname="bob", images=[{"path": "a.png"}])
+        q.enqueue("c1", "first", nickname="bob", media=[{"path": "a.png"}])
         q.enqueue(None, "second")
         a = q.wait_to_open(1)["message"]
         b = q.wait_to_open(1)["message"]
@@ -23,7 +23,7 @@ class TestMainInput:
             "conn_id": "c1",
             "nickname": "bob",
             "text": "first",
-            "images": [{"path": "a.png"}],
+            "media": [{"path": "a.png"}],
             "command": False,  # 판정이 없는 상자 — 명령이 없다
         }
         assert b["text"] == "second" and b["conn_id"] == "" and b["nickname"] is None
@@ -113,13 +113,13 @@ class TestMainInput:
         with pytest.raises(EmptyWords, match="content must be a non-empty string"):
             q.enqueue(None, text)
         with pytest.raises(EmptyWords):
-            q.enqueue("c1", text, nickname="dj", images=[])
+            q.enqueue("c1", text, nickname="dj", media=[])
         assert q.pending_count() == 0 and q.post.queued("main") == () and events == []
 
     def test_words_that_are_only_an_image_pass_the_door(self):
         q = MainInput()
-        item = q.enqueue(None, "", images=[{"path": "a.png"}])
-        assert item["text"] == "" and item["images"] == [{"path": "a.png"}]
+        item = q.enqueue(None, "", media=[{"path": "a.png"}])
+        assert item["text"] == "" and item["media"] == [{"path": "a.png"}]
         assert q.pending_count() == 1
 
     def test_words_stand_without_a_row(self):

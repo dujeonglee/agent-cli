@@ -37,7 +37,7 @@ def main_pump(stack, ws, monkeypatch, tmp_path):
     seen: list = []
 
     def runner(kind, start, ctx):
-        seen.append((start.query, [i["path"] for i in start.images]))
+        seen.append((start.query, [i["path"] for i in start.media]))
         stack.renderer.final("looked", 1)
         return SimpleNamespace(success=True, output="looked"), 0.01
 

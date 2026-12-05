@@ -5,9 +5,9 @@ import { $input, $inputArea, el } from "./dom.js";
 
 // ── 이미지 첨부 (v10.60.0, docs/vision/DESIGN.md §5) ───────────────
 // 세 입구(📎 · 붙여넣기 · 끌어놓기)가 한 함수(`attachFiles`)로 모인다. 파일은
-// 고르는 즉시 `api/images/upload` 로 올라가 `.agent-cli/tmp/uploads/` 에
+// 고르는 즉시 `api/media/upload` 로 올라가 `.agent-cli/tmp/uploads/` 에
 // 들어가고, 칩은 서버가 돌려준 참조(`path`·크기)를 든다. 보내기는 그 경로만
-// `api/input` 의 `images` 에 싣는다 — 서버가 다시 검증해 참조를 만든다.
+// `api/input` 의 `media` 에 싣는다 — 서버가 다시 검증해 참조를 만든다.
 // 모델이 이미지를 못 보면(`api/images/support` = false) 📎 를 숨기고
 // 붙여넣기·끌어놓기에 한 줄로 알린다. null(미확인)이면 보통처럼 받는다 —
 // 첫 이미지 런이 값을 정하고, 런이 끝날 때마다 다시 묻는다.
@@ -98,7 +98,7 @@ function attachOne(file) {
     attachSyncStrip();
   });
   const name = (file.name || "image").replace(/[\\/]/g, "_") || "image";
-  fetch("api/images/upload?name=" + encodeURIComponent(name), {
+  fetch("api/media/upload?name=" + encodeURIComponent(name), {
     method: "POST",
     body: file,
   })

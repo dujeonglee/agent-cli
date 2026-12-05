@@ -317,10 +317,10 @@ def has_words(text) -> bool:
 EMPTY_WORDS = "content must be a non-empty string"
 
 
-def is_blank_words(text, images=None) -> bool:
+def is_blank_words(text, media=None) -> bool:
     """사람의 말이 아닌가 — 글을 strip 하면 비고 이미지도 없다. 공백뿐인 글도 빈 글이다. 사람의 말이 들어오는 문
     (main 의 `MainInput.enqueue`, 에이전트 창, 터미널 줄)이 같은 판정을 쓴다."""
-    return not str(text or "").strip() and not images
+    return not str(text or "").strip() and not media
 
 
 def browser_knobs() -> dict:

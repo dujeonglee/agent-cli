@@ -7,7 +7,7 @@ import functools
 import requests
 
 from agent_cli import images as _images
-from agent_cli import media
+from agent_cli import media as _media
 from agent_cli.constants import (
     LLM_API_TIMEOUT,
 )
@@ -86,7 +86,7 @@ class AnthropicProvider:
         # ignore the field; behavior on strict proxies is unverified.
         # 매체 (v10.59.0 그림): 참조를 여기서만 조각으로 펼친다 — openai.py 와 같은
         # 자리·같은 규칙(못 보면 글로 남긴다).
-        messages = media.expand(
+        messages = _media.expand(
             messages,
             seen=functools.cache(
                 lambda kind: kind_seen(

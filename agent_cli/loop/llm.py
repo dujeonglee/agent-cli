@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass
 
 from agent_cli import images as _images
-from agent_cli import media
+from agent_cli import media as _media
 from agent_cli import verbose as _verbose
 from agent_cli.constants import (
     DEFAULT_STREAM_IDLE_TIMEOUT_S,
@@ -459,7 +459,7 @@ class LLMCaller:
                     request_bytes=utf8_len(self.prompt.system)
                     + request_bytes(self.state.messages, self._function_schemas()),
                     outside_bytes=utf8_len(outside_text) + self._state_bytes,
-                    image_tokens=media.messages_media_tokens(self.state.messages),
+                    image_tokens=_media.messages_media_tokens(self.state.messages),
                 )
                 self.last_input_split = self._input_split(
                     response.usage.total_input_tokens
@@ -636,7 +636,7 @@ class LLMCaller:
         caps = self.cfg.capabilities
         # 요약기도 그림을 본다 (v10.77.0) — 압축이 내보내는 구간의 그림을
         # ContextManager 가 요약 입력에 붙인다(못 본다고 알려진 모델은 안 붙임).
-        # 공급자 경계 ``images.expand`` 가 다른 요청처럼 조각으로 펼친다.
+        # 공급자 경계 ``media.expand`` 가 다른 요청처럼 조각으로 펼친다.
         # 🎲 세션 샘플링은 요약 호출에도 같이 간다 (v10.69.0) — "다음 LLM 요청부터"
         # 라는 칩의 약속에 요약이 예외가 아니게.
         # 스트리밍으로 부른다 (v10.122.1): 공급자는 ``on_chunk`` 가 있을 때만

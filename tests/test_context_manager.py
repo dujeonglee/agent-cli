@@ -1005,11 +1005,11 @@ class TestImagesInContext:
             {
                 "role": "user",
                 "content": "q\n[image: a.png (1000×1000)]",
-                "images": [_ref("a.png")],
+                "media": [_ref("a.png")],
             }
         )
         msgs = ctx.get_messages()
-        assert msgs[-1]["images"] == [_ref("a.png")]
+        assert msgs[-1]["media"] == [_ref("a.png")]
         assert msgs[-1]["content"].startswith(
             "q\n[image: a.png"
         )  # 꼬리가 붙어도 글은 앞
@@ -1029,11 +1029,11 @@ class TestImagesInContext:
                 "tool": "read_file",
                 "success": True,
                 "content": "Observation: [image: a.png (1000×1000)]",
-                "images": [_ref("a.png")],
+                "media": [_ref("a.png")],
             }
         )
         last = ctx.get_messages()[-1]
-        assert last["role"] == "user" and last["images"] == [_ref("a.png")]
+        assert last["role"] == "user" and last["media"] == [_ref("a.png")]
 
     def test_native_fc_observation_puts_images_on_a_following_user_message(
         self, tmp_path
@@ -1058,15 +1058,15 @@ class TestImagesInContext:
                 "tool": "read_file",
                 "success": True,
                 "content": "Observation: [image: a.png (1000×1000)]\nimage/png",
-                "images": [_ref("a.png")],
+                "media": [_ref("a.png")],
             }
         )
         msgs = ctx.get_messages()
         tool_msgs = [m for m in msgs if m.get("role") == "tool"]
-        assert tool_msgs and all("images" not in m for m in tool_msgs)
+        assert tool_msgs and all("media" not in m for m in tool_msgs)
         follow = msgs[msgs.index(tool_msgs[-1]) + 1]
         assert follow["role"] == "user"
-        assert follow["images"] == [_ref("a.png")]
+        assert follow["media"] == [_ref("a.png")]
         assert follow["content"].startswith("[image: a.png (1000×1000)]")
 
     def test_every_live_image_rides_until_compaction(self, ctx, monkeypatch):
@@ -1078,22 +1078,22 @@ class TestImagesInContext:
                 {
                     "role": "user",
                     "content": f"[image: {name} (1000×1000)]",
-                    "images": [_ref(name)],
+                    "media": [_ref(name)],
                 }
             )
         msgs = ctx.get_messages()
-        assert msgs[0]["images"] == [_ref("a.png")]
-        assert msgs[1]["images"] == [_ref("b.png")]
+        assert msgs[0]["media"] == [_ref("a.png")]
+        assert msgs[1]["media"] == [_ref("b.png")]
 
     def test_image_tokens_count_without_a_byte_ratio(self, ctx):
         before = ctx.get_estimated_tokens()
-        ctx.add({"role": "user", "content": "x", "images": [_ref("a.png", 2000, 2000)]})
+        ctx.add({"role": "user", "content": "x", "media": [_ref("a.png", 2000, 2000)]})
         assert ctx.get_estimated_tokens() - before >= 4000
 
     def test_image_tokens_count_with_a_byte_ratio(self, tmp_path):
         ctx = ContextManager(tmp_path, max_context_tokens=100000, token_ratio=0.25)
         before = ctx.get_estimated_tokens()
-        ctx.add({"role": "user", "content": "x", "images": [_ref("a.png", 2000, 2000)]})
+        ctx.add({"role": "user", "content": "x", "media": [_ref("a.png", 2000, 2000)]})
         assert ctx.get_estimated_tokens() - before >= 4000
 
     def test_reconcile_subtracts_image_tokens_from_the_ratio(self, ctx):

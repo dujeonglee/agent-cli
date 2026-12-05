@@ -208,22 +208,22 @@ class BrowserTool(Tool):
     def _screenshot(session, full_page: bool) -> ToolResult:
         """PNG 를 ``.agent-cli/tmp/screenshots/<epoch>-shot.png`` 에 두고 결과에
         이미지 참조를 싣는다 (v10.61.0) — `read_file` 의 이미지 분기와 같은 모양:
-        첫 줄 자리표시, 둘째 줄 파일 정보, ``images=[ref]``. 못 보는 모델에는
+        첫 줄 자리표시, 둘째 줄 파일 정보, ``media=[ref]``. 못 보는 모델에는
         공급자 경계가 사유를 적고, 파일은 그대로 남아 경로로 쓸 수 있다."""
         from pathlib import Path
 
         from agent_cli import images as _images
-        from agent_cli import media
+        from agent_cli import media as _media
 
-        dest = media.fresh_upload_path(
+        dest = _media.fresh_upload_path(
             Path.cwd(), "shot.png", subdir=_images.SCREENSHOT_DIR
         )
         header = session.screenshot(str(dest), full_page=full_page)
-        ref = media.make_ref(dest)
+        ref = _media.make_ref(dest)
         # 그림이 보이는지는 공급자 경계가 사실대로 붙인다(못 보는 모델엔 "image not shown").
         info = f"{header} — {ref.mime}, {ref.bytes:,} bytes, saved to {ref.path}."
         return ToolResult(
-            True, output=f"{ref.placeholder}\n{info}", images=[ref.to_dict()]
+            True, output=f"{ref.placeholder}\n{info}", media=[ref.to_dict()]
         )
 
     @staticmethod

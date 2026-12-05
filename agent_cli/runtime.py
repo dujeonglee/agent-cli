@@ -273,7 +273,7 @@ def route_or_requeue(main_input, surface, item: dict) -> bool:
         item.get("conn_id") or None,
         str(item.get("text") or ""),
         nickname=item.get("nickname"),
-        images=item.get("images") or None,
+        media=item.get("media") or None,
     )
     return False
 
@@ -897,7 +897,7 @@ class MainLoop(LoopKind):
             )
         return Start(
             query=str(item.get("text") or ""),
-            images=list(item.get("images") or []),
+            media=list(item.get("media") or []),
             author=item.get("nickname") or None,
             author_is_user=True,
             request_id=str(item.get("id") or ""),

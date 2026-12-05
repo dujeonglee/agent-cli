@@ -38,10 +38,10 @@ UPLOAD_DIR = ".agent-cli/tmp/uploads"
 #: 알아보는 형식이 아닐 때의 사유 (CLI 오류·웹 400).
 NOT_MEDIA = "not a PNG/JPEG/GIF/WebP image"
 #: 참조를 만들 때 내용을 ``<sha256>.<ext>`` 로 복사해 두는 보관소 (v10.101.0,
-#: ``paths.images_dir``). 공급자 경계(:func:`encode`)와 웹 썸네일(``/api/workspace/file?v=``)이
+#: ``paths.media_dir``). 공급자 경계(:func:`encode`)와 웹 썸네일(``/api/workspace/file?v=``)이
 #: 이것부터 읽는다. 워크스페이스 밖에서 본 매체도 사본은 여기(안)로 들어온다. 테스트 seam
 #: (conftest 가 테스트마다 tmp 로 돌린다).
-_STORE_DIR = paths.images_dir()
+_STORE_DIR = paths.media_dir()
 
 
 @dataclass(frozen=True)
@@ -285,7 +285,7 @@ def fresh_upload_path(workspace: Path, name: str, *, subdir: str = UPLOAD_DIR) -
 
 def message_media_tokens(msg: dict) -> int:
     """메시지(레코드·요청 메시지 공통 모양)의 매체 추정 토큰."""
-    refs = msg.get("images")
+    refs = msg.get("media")
     if not isinstance(refs, list) or not refs:
         return 0
     return sum(MediaRef.from_dict(r).tokens for r in refs if isinstance(r, dict))
@@ -360,13 +360,13 @@ def expand(
     """
     out: list[dict] = []
     for m in messages:
-        refs = m.get("images")
+        refs = m.get("media")
         if not isinstance(refs, list) or not refs:
-            if "images" in m:
-                m = {k: v for k, v in m.items() if k != "images"}
+            if "media" in m:
+                m = {k: v for k, v in m.items() if k != "media"}
             out.append(m)
             continue
-        m = {k: v for k, v in m.items() if k != "images"}
+        m = {k: v for k, v in m.items() if k != "media"}
         text = m.get("content")
         text = text if isinstance(text, str) else ""
         pieces: list[dict] = []

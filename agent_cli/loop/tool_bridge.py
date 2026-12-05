@@ -6,7 +6,7 @@ import hashlib
 import json
 import time
 
-from agent_cli import media
+from agent_cli import media as _media
 from agent_cli.loop.state import LoopConfig, LoopState
 from agent_cli.paths import display_path
 from agent_cli.providers.capabilities import MIN_CONTEXT_WINDOW
@@ -505,7 +505,7 @@ class ToolBridge:
     ) -> tuple[str, list[dict]]:
         """Turn a tool's ToolResult into the observation body that enters
         context, plus the image references that ride with it (v10.59.0 —
-        ``[]`` unless the result carried ``images``). 이미지 토큰은 픽셀 기준
+        ``[]`` unless the result carried ``media``). 이미지 토큰은 픽셀 기준
         추정으로 op 캡·턴 예산에 **들어간다**: 캡을 넘기면 이미지는 붙이지
         않고 그 사실을 본문에 적는다(글 본문은 그대로 — 자리표시 줄이 있다).
 
@@ -534,19 +534,19 @@ class ToolBridge:
         else:
             body = result.output if result.success else result.error
             cap_on = True
-        images = list(result.images or [])
+        media = list(result.media or [])
         if not (cap_on and self._oversized_cap):
-            return body, images
+            return body, media
 
-        image_tokens = media.message_media_tokens({"images": images})
-        if images and image_tokens > self._oversized_cap:
+        image_tokens = _media.message_media_tokens({"media": media})
+        if media and image_tokens > self._oversized_cap:
             # 이미지만으로 캡을 넘는다 — 글은 작으니 그대로 두고 이미지만 뺀다.
             body = (
                 f"{body}\n[image not attached: ~{image_tokens:,} tokens exceeds the "
                 f"{self._oversized_cap:,}-token per-result cap — downscale it "
                 f"(e.g. with a script) and view the smaller file]"
             )
-            images, image_tokens = [], 0
+            media, image_tokens = [], 0
         tokens = estimate_tokens(body) + image_tokens
         if tokens > self._oversized_cap:
             reason = ""  # the standard "too large for one context" opening
@@ -559,7 +559,7 @@ class ToolBridge:
                 f"cap). Emit fewer ops per turn to keep results inline"
             )
         else:
-            return body, images
+            return body, media
 
         # 과대 경로: 글은 파일로 가고 발췌가 남는다 — 이미지는 싣지 않는다
         # (턴 예산을 넘긴 결과다; 자리표시 줄이 발췌에 남아 다시 읽을 수 있다).
@@ -615,7 +615,7 @@ class ToolBridge:
         ``suffix`` is appended after the render (the truncated-edit warning),
         so it survives an over-cap replacement instead of being dropped with
         the body it was warning about."""
-        observation, images = self.observe(
+        observation, media = self.observe(
             tool_name,
             result,
             args,
@@ -630,8 +630,8 @@ class ToolBridge:
                 "success": result.success,
                 "stopped": result.stopped,
                 "tokens": estimate_tokens(observation)
-                + media.message_media_tokens({"images": images}),
-                "images": images,
+                + _media.message_media_tokens({"media": media}),
+                "media": media,
             }
         )
 

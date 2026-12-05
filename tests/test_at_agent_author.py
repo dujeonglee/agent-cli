@@ -62,7 +62,7 @@ def live(tmp_path):
 
 
 def _route(live, text, nickname):
-    item = {"id": "u-1", "text": text, "nickname": nickname, "images": []}
+    item = {"id": "u-1", "text": text, "nickname": nickname, "media": []}
     start = MainLoop.start({"message": item}, threading.Event())
     assert live.surface.route(start.query, item=item) is True
 
@@ -114,7 +114,7 @@ def test_spawn_task_is_labelled_too(tmp_path, monkeypatch):
             "id": "u-1",
             "text": "@helper-spawn look",
             "nickname": "dj",
-            "images": [],
+            "media": [],
         }
         assert dispatch(item["text"], None, item) is True
         assert wait_until(lambda: seen)

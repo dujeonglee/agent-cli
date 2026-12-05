@@ -56,7 +56,7 @@ class TestEcho:
         surface, renderer, *_ = parts
         surface.echo({"text": "hello", "nickname": "dj"})
         renderer.push_user_message.assert_called_once_with(
-            "[dj]: hello", author="dj", hidx=3, images=None
+            "[dj]: hello", author="dj", hidx=3, media=None
         )
 
 
@@ -99,7 +99,7 @@ class TestRunStarting:
     문구·조건·이벤트 종류(``status("error", …)``)는 그대로."""
 
     def _req(self, images):
-        return MagicMock(images=images)
+        return MagicMock(media=images)
 
     def test_images_to_a_blind_model_are_announced(self, parts):
         from agent_cli.web.surface import NO_VISION_NOTICE
@@ -146,7 +146,7 @@ class TestEchoImages:
         """v10.60.0: 큐 아이템의 ``images`` 가 에코 카드의 썸네일이 된다."""
         surface, renderer, *_ = parts
         ref = {"path": "a.png", "width": 1, "height": 1}
-        surface.echo({"text": "look", "nickname": "dj", "images": [ref]})
+        surface.echo({"text": "look", "nickname": "dj", "media": [ref]})
         renderer.push_user_message.assert_called_once_with(
-            "[dj]: look", author="dj", hidx=3, images=[ref]
+            "[dj]: look", author="dj", hidx=3, media=[ref]
         )

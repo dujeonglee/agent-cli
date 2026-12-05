@@ -54,7 +54,7 @@ def test_unseen_line_once_per_message(tmp_path, monkeypatch):
             {
                 "role": "user",
                 "content": "look\n" + a.placeholder + "\n" + b.placeholder,
-                "images": [a.to_dict(), b.to_dict()],
+                "media": [a.to_dict(), b.to_dict()],
             }
         ],
         seen=lambda _k: False,
@@ -79,7 +79,7 @@ def test_reason_lines_in_ref_order(tmp_path, monkeypatch):
             {
                 "role": "user",
                 "content": "q",
-                "images": [bad.to_dict(), gone.to_dict(), good.to_dict()],
+                "media": [bad.to_dict(), gone.to_dict(), good.to_dict()],
             }
         ],
         seen=lambda _k: True,

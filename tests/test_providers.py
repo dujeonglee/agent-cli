@@ -1431,7 +1431,7 @@ class TestImagesAtProviderBoundary:
         caps = ModelCapabilities(32768, 4096, False, supports_vision=True)
         OpenAIProvider("http://x/v1", Credentials(api_key="k")).call(
             messages=[
-                {"role": "user", "content": ref.placeholder, "images": [ref.to_dict()]},
+                {"role": "user", "content": ref.placeholder, "media": [ref.to_dict()]},
                 {"role": "assistant", "content": "ok"},
             ],
             system="s",
@@ -1439,7 +1439,7 @@ class TestImagesAtProviderBoundary:
             capabilities=caps,
         )
         msgs = mock_post.call_args.kwargs["json"]["messages"]
-        assert all("images" not in m for m in msgs)
+        assert all("media" not in m for m in msgs)
         user = msgs[1]
         assert user["content"][0] == {"type": "text", "text": ref.placeholder}
         assert user["content"][1]["type"] == "image_url"
@@ -1465,7 +1465,7 @@ class TestImagesAtProviderBoundary:
         caps = ModelCapabilities(32768, 4096, False, supports_vision=True)
         OpenAIProvider("http://x/v1", Credentials(api_key="k")).call(
             messages=[
-                {"role": "user", "content": ref.placeholder, "images": [ref.to_dict()]}
+                {"role": "user", "content": ref.placeholder, "media": [ref.to_dict()]}
             ],
             system="s",
             model="m",
@@ -1492,14 +1492,14 @@ class TestImagesAtProviderBoundary:
         caps = ModelCapabilities(32768, 4096, False, supports_vision=True)
         AnthropicProvider("http://x/v1", Credentials(api_key="k")).call(
             messages=[
-                {"role": "user", "content": ref.placeholder, "images": [ref.to_dict()]}
+                {"role": "user", "content": ref.placeholder, "media": [ref.to_dict()]}
             ],
             system="s",
             model="m",
             capabilities=caps,
         )
         msgs = mock_post.call_args.kwargs["json"]["messages"]
-        assert "images" not in msgs[0]
+        assert "media" not in msgs[0]
         block = msgs[0]["content"][1]
         assert block["type"] == "image"
         assert block["source"]["type"] == "base64"
@@ -1517,7 +1517,7 @@ class TestImagesAtProviderBoundary:
         caps = ModelCapabilities(32768, 4096, False, supports_vision=False)
         OpenAIProvider("http://x/v1", Credentials(api_key="k")).call(
             messages=[
-                {"role": "user", "content": ref.placeholder, "images": [ref.to_dict()]}
+                {"role": "user", "content": ref.placeholder, "media": [ref.to_dict()]}
             ],
             system="s",
             model="m",
@@ -1548,7 +1548,7 @@ class TestImagesAtProviderBoundary:
         mock_post.side_effect = [probe, chat, chat]
         caps = ModelCapabilities(32768, 4096, False)  # supports_vision=None
         provider = OpenAIProvider("http://x/v1", Credentials(api_key="k"))
-        msgs = [{"role": "user", "content": ref.placeholder, "images": [ref.to_dict()]}]
+        msgs = [{"role": "user", "content": ref.placeholder, "media": [ref.to_dict()]}]
         provider.call(messages=msgs, system="s", model="m", capabilities=caps)
         provider.call(messages=msgs, system="s", model="m", capabilities=caps)
         assert mock_post.call_count == 3  # 프로브 1 + 호출 2

@@ -1069,7 +1069,7 @@ class TurnDispatcher:
             turn=self.state.turn,
             # 이미지 (v10.59.0): op 순서대로 이어 붙인다 — 글의 자리표시 줄이
             # 어느 op 의 것인지 말한다.
-            images=[img for r in results for img in (r.get("images") or [])],
+            media=[img for r in results for img in (r.get("media") or [])],
             # 기록은 방언 중립(v10.2.2): op 별 조각을 항상 남긴다 — 서버 파싱
             # 방언으로 다시 읽을 때 op 마다 `tool` 메시지가 필요하고, 합친
             # 본문에서는 경계를 되살릴 수 없다(v10.2.0 은 native 에서만 저장해
@@ -1899,7 +1899,7 @@ class TurnDispatcher:
             )
             return None
 
-        observation, images = self.tools.observe(tool_name, tool_result, tool_input)
+        observation, media = self.tools.observe(tool_name, tool_result, tool_input)
         if truncation_warning:
             observation = f"{observation}\n{truncation_warning}"
 
@@ -1919,7 +1919,7 @@ class TurnDispatcher:
             stopped=tool_result.stopped,
             artifact=tool_result.artifact,
             turn=self.state.turn,
-            images=images,
+            media=media,
         )
         return _CONTINUE
 
@@ -2152,12 +2152,12 @@ def _append_observation(
     store_emission: bool = True,
     parts: list[dict] | None = None,
     nudge: dict | None = None,
-    images: list[dict] | None = None,
+    media: list[dict] | None = None,
 ) -> None:
     """Append assistant (``record``) + observation + sync ctx.
 
-    ``images`` (v10.59.0): 관찰에 딸린 이미지 참조(``ImageRef.to_dict()``) —
-    레코드의 ``images`` 필드로 저장되고 요청 조립 때 공급자 경계가 조각으로
+    ``media`` (v10.59.0): 관찰에 딸린 매체 참조(``MediaRef.to_dict()``) —
+    레코드의 ``media`` 필드로 저장되고 요청 조립 때 공급자 경계가 조각으로
     펼친다. 본문(``obs_msg``)에는 자리표시 줄이 이미 들어 있다.
 
     ``record`` (v10.42.0) 는 이 턴의 history 레코드 — ``ParsedTurn.record``,
@@ -2208,8 +2208,8 @@ def _append_observation(
         prior_content = dialect.render_assistant_from_history(history_record)["content"]
         messages.append({"role": "assistant", "content": prior_content})
     live_obs = {"role": "user", "content": obs_msg}
-    if images:
-        live_obs["images"] = list(images)
+    if media:
+        live_obs["media"] = list(media)
     messages.append(live_obs)
     stored_content = obs_msg
     if ctx:
@@ -2242,8 +2242,8 @@ def _append_observation(
             obs_entry["recovery"] = recovery_kind
         if parts:
             obs_entry["parts"] = parts
-        if images:
-            obs_entry["images"] = list(images)
+        if media:
+            obs_entry["media"] = list(media)
         stored = ctx.add(obs_entry)
         # ctx.add returns the stored (possibly spilled) message; tolerate a
         # ctx stub that returns None (some tests) by keeping obs_msg.
@@ -2266,5 +2266,5 @@ def _append_observation(
             success=success,
             stopped=stopped,
             hidx=getattr(ctx, "last_ordinal", None),  # 더미 ctx(테스트)는 None
-            images=list(images) if images else None,
+            media=list(media) if media else None,
         )

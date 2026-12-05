@@ -78,12 +78,12 @@ def test_blank_text_is_not_a_command(make, text):
 def test_image_only_message_opens_a_run_on_the_web_pump():
     """실제 `WebSurface` + 펌프 — 빈 글의 이미지 메시지가 런을 열고, 다음 말도 처리된다."""
     mi = MainInput()
-    mi.enqueue("c1", "", images=[REF])
+    mi.enqueue("c1", "", media=[REF])
     mi.enqueue("c1", "next")
     ran = []
 
     def run_main(start):
-        ran.append((start.query, start.images))
+        ran.append((start.query, start.media))
         if len(ran) == 2:
             mi.close()  # 둘 다 연 뒤에 끝낸다
 
@@ -110,7 +110,7 @@ def test_image_only_message_injected_mid_run_reaches_the_model(tmp_path):
             )
         )
     ]
-    pending = [{"id": "u-2", "nickname": "dj", "text": "", "images": [REF]}]
+    pending = [{"id": "u-2", "nickname": "dj", "text": "", "media": [REF]}]
     surface = _web_surface()
     result = run_loop(
         query="do Y",
@@ -128,4 +128,4 @@ def test_image_only_message_injected_mid_run_reaches_the_model(tmp_path):
     assert result.success
     users = [m for m in ctx.get_raw_messages() if m.get("role") == "user"]
     assert users[-1]["content"] == "[dj]: \n[image: a.png (8×4)]"
-    assert users[-1]["images"] == [REF]
+    assert users[-1]["media"] == [REF]

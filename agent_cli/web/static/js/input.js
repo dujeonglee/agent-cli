@@ -141,8 +141,8 @@ export function clearAnswerNote(item) {
 const chatSlot = { sending: false };
 function submitChatOrPrompt() {
   const text = $input.value.trim();
-  const images = attachReadyPaths();
-  if (!text && !images.length) return;
+  const media = attachReadyPaths();
+  if (!text && !media.length) return;
   if (chatSlot.sending) {
     attachMessage("Still sending the previous message");
     return;
@@ -157,9 +157,9 @@ function submitChatOrPrompt() {
       // 바로 불린다(`sendOnce` 가 시작하며) — 지금의 채널로 간다
       if (ovActiveChannel !== "main") {
         // 에이전트 채널도 이미지를 받는다 (v10.61.0): inbox 항목 → 그 런의 시작
-        // user 레코드 `images`. 같은 업로드 경로, 같은 `images:[path]` 모양.
+        // user 레코드 `media`. 같은 업로드 경로, 같은 `media:[path]` 모양.
         const agentBody = { content: text, conn_id: session.connId };
-        if (images.length) agentBody.images = images;
+        if (media.length) agentBody.media = media;
         return fetch("api/agent/" + encodeURIComponent(ovActiveChannel) + "/input", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -168,7 +168,7 @@ function submitChatOrPrompt() {
         });
       }
       const body = { kind: "chat", content: text };
-      if (images.length) body.images = images;
+      if (media.length) body.media = media;
       return postInput(body, signal);
     },
     function (failure) {
@@ -178,7 +178,7 @@ function submitChatOrPrompt() {
       }
       // 보내는 사이 고쳐 쓴 글·새로 붙인 칩은 남긴다 — 보낸 것만 비운다
       if ($input.value.trim() === text) $input.value = "";
-      attachRemove(images);
+      attachRemove(media);
     }
   );
 }
