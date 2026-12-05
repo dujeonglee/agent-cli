@@ -778,21 +778,21 @@ class TestStore:
         직전에 다른 쪽이 끼어들어도 서로의 임시 파일을 자르지 않는다. 끼어들기를
         ``os.replace`` 안에서 결정적으로 재현한다(종전 pid 이름은 둘이 같았다)."""
         monkeypatch.chdir(tmp_path)
-        data = make_png(tmp_path / "a.png", size=(400, 300)).read_bytes()
-        sha = "f" * 64
+        png = make_png(tmp_path / "a.png", size=(400, 300))
+        data = png.read_bytes()
         real_replace = os.replace
         sources: list[str] = []
 
         def replace(src, dst):
             sources.append(str(src))
             if len(sources) == 1:
-                media._store(sha, "image/png", data)  # 다른 스레드가 끼어든다
+                media.make_ref(png)  # 다른 스레드가 끼어든다
             real_replace(src, dst)
 
-        monkeypatch.setattr(images.os, "replace", replace)
-        media._store(sha, "image/png", data)
+        monkeypatch.setattr(media.os, "replace", replace)
+        ref = media.make_ref(png)
         assert len(sources) == 2 and sources[0] != sources[1]
-        dest = media.stored_path(sha, "image/png")
+        dest = media.stored_path(ref.sha256, "image/png")
         assert dest.read_bytes() == data
         assert [p.name for p in dest.parent.iterdir()] == [dest.name]  # 임시 파일 없음
 

@@ -197,23 +197,29 @@ def make_ref(path: str | Path) -> MediaRef:
     """파일 → :class:`MediaRef`. 알아보는 형식이 아니면 ``ValueError``.
 
     ``path`` 는 ``display_path`` 규칙으로 적는다 — 워크스페이스 안이면 상대.
-    내용은 보관소에 사본을 남긴다(:func:`_store`)."""
+    내용은 보관소에 사본을 남긴다. 파일은 청크로 한 번 읽는다 — 해시와 사본을 같은 바이트로 짓고
+    (:func:`_copy_hashing`), 크기를 재는 종류(그림)만 사본의 내용을 다시 읽는다. 수백 MB 영상이
+    메모리에 통째로 올라오지 않는다(영상 입력 5단계)."""
     p = Path(path)
-    data = p.read_bytes()
-    mime = sniff(data[:SNIFF_HEAD])
+    with open(p, "rb") as f:
+        head = f.read(SNIFF_HEAD)
+    mime = sniff(head)
     if mime is None:
         raise ValueError(f"{path}: {NOT_MEDIA}")
     measure = KINDS[mime.split("/", 1)[0]].measure
+    tmp, sha, size = _copy_hashing(p)
     try:
-        width, height = measure(data) if measure is not None else (0, 0)
+        width, height = (
+            measure(Path(tmp or p).read_bytes()) if measure is not None else (0, 0)
+        )
     except ValueError as e:
+        _discard(tmp)
         raise ValueError(f"{path}: {e}") from None
-    sha = hashlib.sha256(data).hexdigest()
-    _store(sha, mime, data)
+    _keep(tmp, sha, mime)
     return MediaRef(
         path=display_path(p),
         mime=mime,
-        bytes=len(data),
+        bytes=size,
         sha256=sha,
         width=width,
         height=height,
@@ -222,6 +228,9 @@ def make_ref(path: str | Path) -> MediaRef:
 
 # ── 보관소 — 기록된 내용의 사본 (v10.101.0) ─────────────────────────
 
+#: 파일을 읽는 청크 — 해시·사본·원본 확인이 메모리에 이만큼만 든다.
+_CHUNK = 1 << 20
+
 
 def stored_path(sha: str, mime: str) -> Path:
     """보관본 자리 — ``_STORE_DIR`` 가 상대면 cwd 기준(참조의 경로와 같은 기준:
@@ -229,31 +238,63 @@ def stored_path(sha: str, mime: str) -> Path:
     return _STORE_DIR / f"{sha}.{_EXT.get(mime, 'bin')}"
 
 
-def _store(sha: str, mime: str, data: bytes) -> None:
-    """내용 주소 사본을 남긴다 — 이미 있으면 그대로(같은 해시 = 같은 내용).
+def _copy_hashing(p: Path) -> tuple[str | None, str, int]:
+    """``p`` 를 청크로 읽으며 해시를 세고 보관소의 임시 파일에 복사한다 — ``(임시 파일, sha256, 바이트)``.
 
-    고유한 임시 파일 + ``os.replace`` 라 읽는 쪽이 반쯤 쓴 파일을 보지 않는다 —
-    같은 프로세스의 두 스레드(서브에이전트)가 같은 내용을 동시에 보관해도 서로의
-    임시 파일을 자르지 않는다. 쓰지 못하면(읽기 전용 작업 폴더 등) 조용히
-    넘어간다 — 그때는 원본 파일을 해시로 확인해 읽는다(:func:`resolve_file`).
-    보관본 권한은 ``mkstemp`` 의 0600 — 읽는 쪽(하니스·웹 서버)은 같은 사용자이고,
-    워크스페이스 밖에서 본 매체의 사본도 들어오므로 좁은 편이 맞다."""
+    해시와 사본이 같은 바이트다(읽는 사이 파일이 바뀌어도 어긋나지 않는다). 보관소에 쓰지 못하면
+    (읽기 전용 작업 폴더 등) 임시 파일 없이 해시만 — 그때는 원본 파일을 해시로 확인해 읽는다
+    (:func:`resolve_file`). 임시 파일 권한은 ``mkstemp`` 의 0600 — 읽는 쪽(하니스·웹 서버)은 같은
+    사용자이고, 워크스페이스 밖에서 본 매체의 사본도 들어오므로 좁은 편이 맞다."""
+    digest = hashlib.sha256()
+    size = 0
+    tmp: str | None = None
+    out = None
+    try:
+        _STORE_DIR.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".incoming-", dir=_STORE_DIR)
+        out = os.fdopen(fd, "wb")
+    except OSError:
+        _discard(tmp)
+        tmp = None
+    with open(p, "rb") as src:
+        while chunk := src.read(_CHUNK):
+            digest.update(chunk)
+            size += len(chunk)
+            if out is not None:
+                try:
+                    out.write(chunk)
+                except OSError:
+                    out.close()
+                    out = None
+                    _discard(tmp)
+                    tmp = None
+    if out is not None:
+        out.close()
+    return tmp, digest.hexdigest(), size
+
+
+def _keep(tmp: str | None, sha: str, mime: str) -> None:
+    """임시 사본을 ``<sha256>.<ext>`` 로 — 이미 있으면 버린다(같은 해시 = 같은 내용). ``os.replace`` 라
+    읽는 쪽이 반쯤 쓴 파일을 보지 않고, 같은 내용을 두 스레드(서브에이전트)가 동시에 보관해도 서로의
+    임시 파일을 자르지 않는다. 옮기지 못하면 조용히 넘어간다."""
+    if tmp is None:
+        return
     dest = stored_path(sha, mime)
     if dest.is_file():
+        _discard(tmp)
         return
-    tmp_name = None
     try:
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", dir=dest.parent)
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-        os.replace(tmp_name, dest)
+        os.replace(tmp, dest)
     except OSError:
-        if tmp_name:
-            try:
-                os.unlink(tmp_name)
-            except OSError:
-                pass
+        _discard(tmp)
+
+
+def _discard(tmp: str | None) -> None:
+    if tmp:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
 
 
 def resolve_file(ref: MediaRef) -> Path | str:
@@ -286,7 +327,11 @@ def _file_sha(p: Path) -> str | None:
         key = (str(p), st.st_size, st.st_mtime_ns)
         hit = _sha_cache.get(key)
         if hit is None:
-            hit = hashlib.sha256(p.read_bytes()).hexdigest()
+            digest = hashlib.sha256()
+            with open(p, "rb") as f:
+                while chunk := f.read(_CHUNK):
+                    digest.update(chunk)
+            hit = digest.hexdigest()
             _sha_cache[key] = hit
         return hit
     except OSError:
