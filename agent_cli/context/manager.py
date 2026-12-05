@@ -1771,8 +1771,8 @@ def media_block_head(viewers: list[str] | None = None) -> str:
 
 
 def _image_refs(rec: dict) -> list[dict]:
-    """레코드(또는 요청 메시지)의 매체 참조 가운데 그림 — 압축의 그림 자리(요약기 첨부·그림 목록·IMAGES 항목)는
-    그림만 다룬다. 영상은 압축과 함께 말없이 나간다(설명은 영상 입력 4단계)."""
+    """레코드(또는 요청 메시지)의 매체 참조 가운데 그림 — 경계 모양 요약 지침의 그림 문구(``images``)를 정할 때 쓴다.
+    내보내는 매체(그림·영상)의 설명과 목록 줄은 종류와 무관하게 :func:`_evicted_media`·``_describe_evicted`` 가 맡는다."""
     return [
         r
         for r in rec.get("media") or []

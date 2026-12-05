@@ -547,9 +547,12 @@ gcode 과제 `-n 1` 40 트라이얼 중 3회(`tb21-glm53flash-oq4-off-n1-{base-8
 - Safari 에서 보드를 거친 재생(길이 없는 206).
 - 살아 있는 서버에서 "이전 영상 빼고 재시도"(`Server rejected a video — retrying without the earlier videos`) — 거절을 일으키지 못했다.
 
-### 20.4 열린 발견 (고칠지·어떻게 고칠지는 정하지 않았다)
+### 20.4 열린 발견 (고칠지·어떻게 고칠지는 정하지 않았다 — F1 은 v10.184.0 에서 닫힘)
 
-- **F1 resume 복원이 큰 메시지를 말없이 버린다.** `ContextManager._restore_cache` 는 기록을 예산(창의 70%) 안에 들 때까지 오래된 것부터
+- **F1 resume 복원이 큰 메시지를 말없이 버린다. — 닫힘 (v10.184.0, `PROP-resume-restore.md`)**: 복원은 자기 예산으로 자르지 않고 슬라이스를
+  통째로 싣는다. 넘치면 첫 호출의 `ensure_within` 이 라이브 규칙(요약·매체 설명, 실패하면 경고 + FIFO)으로 정한다. fork 는 `compaction.json` 도
+  복사한다. 재현 시험 `tests/test_resume_restore.py`. 아래는 발견 당시의 기록.
+   `ContextManager._restore_cache` 는 기록을 예산(창의 70%) 안에 들 때까지 오래된 것부터
   버린다. 요약도 설명도 없다. 영상 8개(추정 96K)가 든 첫 메시지는 131K 창의 70%(91.7K)를 넘어 질문째 통째로 빠졌고, 후속 질문을 받은 모델은
   영상 없이 ffmpeg 를 뒤지다 턴 상한에서 끝났다(종료 코드 `1`). 영상 이전부터 있던 동작이다(글·그림도 같다) — 영상은 한 개가 12K 로 세어져 쉽게
   닿는다. 보드는 5분 쉬면 방을 내렸다가 다시 띄우므로(resume) 웹에서도 같은 길이다.
