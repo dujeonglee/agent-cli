@@ -73,7 +73,7 @@ class WebSurface:
     def run_starting(self, start) -> None:
         # 못 보는 모델에 이미지가 왔다 (v10.60.0): 런은 연다(자리표시 줄로 가고
         # 공급자가 사유를 적는다) — 다만 화면에 한 줄 알린다. 프로브 결과는
-        # 기억되므로 다음 `/api/images/support` 부터 📎 가 숨는다.
+        # 기억되므로 다음 `/api/media/support` 부터 그림 첨부가 막힌다.
         if not start.media:
             return
         from agent_cli.providers.capabilities import binding_sees_images

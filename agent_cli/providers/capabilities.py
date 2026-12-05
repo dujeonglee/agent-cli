@@ -273,6 +273,15 @@ def binding_sees_kind(binding, kind: str) -> bool:
     return False
 
 
+def binding_knows_kind(binding, kind: str) -> bool | None:
+    """세션 바인딩의 모델이 그 매체 종류를 보는가 — **지금 아는 값만**, 프로브 없이. 그림은 :func:`vision_known`
+    (모르면 ``None``), 영상은 :func:`binding_sees_kind` (탐지가 없어 늘 안다). 웹 첨부(📎)와 카드의 "못 봄" 표시가
+    쓴다(``GET /api/media/support``)."""
+    if kind == "image":
+        return vision_known(binding.capabilities, binding.base_url, binding.model)
+    return binding_sees_kind(binding, kind)
+
+
 def vision_support(
     caps: ModelCapabilities,
     transport_factory,

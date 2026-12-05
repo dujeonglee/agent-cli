@@ -45,6 +45,7 @@ HARNESS_IMPORTS = {
         "escapeAndFormat",
         "extractCodeFences",
         "renderHeadings",
+        "humanSize",
     ),
     "cards": ("obsSummary",),
     "share": ("usageLine", "usageTooltip"),
@@ -596,3 +597,15 @@ class TestUsageTopBar:
             "turn out 5",
             "run in 900 · out 5 · 1 call",
         ]
+
+
+class TestHumanSize:
+    """``humanSize`` 는 서버 ``video.human_size`` 와 같은 글 — 칩·캡션과 자리표시 줄이 같은 숫자 (영상 입력 5단계)."""
+
+    def test_matches_the_server(self):
+        from agent_cli.video import human_size
+
+        sizes = [0, 512, 1023, 1024, 1280, 1331, 1408, 5393, 426624, 1048575]
+        sizes += [1048576, 4260297, 3 * 1024**3 // 2, 5 * 1024**4]
+        got = _markdown("humanSize", "input.map(humanSize)", sizes)
+        assert json.loads(got) == [human_size(n) for n in sizes]

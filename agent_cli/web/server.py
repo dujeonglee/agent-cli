@@ -7,7 +7,7 @@ Endpoints (not exhaustive — see the route decorators):
     a confirmation command (``/approve|/allow|/deny <c-N>``) is answered here, not queued (6d)
   - ``POST /api/media/upload?name=`` — stage one image under
     ``.agent-cli/tmp/uploads/`` and return its ``MediaRef`` (v10.60.0)
-  - ``GET  /api/images/support`` — ``{supported: true|false|null}`` without probing
+  - ``GET  /api/media/support`` — ``{image: true|false|null, video: true|false}`` without probing
   - ``GET  /api/workspace/file?path=`` — serve one workspace **media** file (thumbnails, players; ranges)
   - ``POST /api/stop``   — stop the in-flight chat/skill/agent turn; body ``{"scope"}`` (v10.142.0):
     ``"main"`` (default) · ``"agents"`` (every working agent's run) · ``"all"`` (both)
@@ -66,6 +66,7 @@ from agent_cli.confirm import ACTION_OF, answer_command
 from agent_cli.constants import EMPTY_WORDS, is_blank_words
 from agent_cli.knobs import web_states
 from agent_cli.main_input import EmptyWords, MainInput, human_addr
+from agent_cli.providers.capabilities import binding_knows_kind
 from agent_cli.render.web import WebRenderer
 from agent_cli.render.web_hub import WebConnection
 from agent_cli.session_slots import get_job_registry, get_schedule_registry
@@ -1265,14 +1266,14 @@ def create_app(server: WebServer) -> FastAPI:
         )
 
     @app.post("/api/media/upload")
-    async def image_upload(request: Request, name: str = Query(..., min_length=1)):
-        """이미지 하나를 ``.agent-cli/tmp/uploads/<epoch>-<name>`` 에 들여온다
-        (v10.60.0, docs/vision/DESIGN.md §5) — 붙여넣기·끌어놓기·📎 가 쓰고,
+    async def media_upload(request: Request, name: str = Query(..., min_length=1)):
+        """매체(그림·영상) 하나를 ``.agent-cli/tmp/uploads/<epoch>-<name>`` 에 들여온다
+        (v10.60.0, 영상은 5단계 — docs/vision/DESIGN.md §5) — 붙여넣기·끌어놓기·📎 가 쓰고,
         돌려받은 ``path`` 를 ``POST /api/input`` 의 ``media`` 에 싣는다.
 
-        Body = 파일 바이트(``/api/workspace/upload`` 와 같은 스트리밍). ``name``
-        은 한 조각(디렉토리 없음) — 자리는 서버가 정한다. 매직 바이트가
-        PNG/JPEG/GIF/WebP 가 아니면 파일을 지우고 400: 확장자는 믿지 않는다.
+        Body = 파일 바이트(``/api/workspace/upload`` 와 같은 스트리밍 — 크기 상한 없음, 메모리엔
+        청크 하나). ``name`` 은 한 조각(디렉토리 없음) — 자리는 서버가 정한다. 파일 머리가 매체 표의
+        형식이 아니면 파일을 지우고 400: 확장자는 믿지 않는다. 참조도 청크로 짓는다(``media.make_ref``).
         응답은 ``MediaRef`` dict(경로·mime·크기·바이트·sha256)."""
         if "/" in name or "\\" in name or name in (".", ".."):
             raise HTTPException(status_code=400, detail="invalid filename")
@@ -1288,18 +1289,17 @@ def create_app(server: WebServer) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(e)) from None
         return JSONResponse(ref.to_dict())
 
-    @app.get("/api/images/support")
-    async def image_support():
-        """이 세션의 모델이 이미지를 보는가 — ``{supported: true|false|null}``.
-        ``null`` = 아직 모름(등록값 없음·프로브 전). **프로브하지 않는다**: 값은
-        첫 이미지 런이 정하고(``vision_support``), 프런트는 런이 끝날 때마다
-        다시 묻는다. 📎 는 ``false`` 일 때만 숨는다."""
-        from agent_cli.providers.capabilities import vision_known
-
+    @app.get("/api/media/support")
+    async def media_support():
+        """이 방의 모델이 매체 종류마다 보는가 — 종류 표(``media.KINDS``)의 키마다 ``true|false|null``
+        (영상 입력 5단계). ``null`` = 아직 모름(그림만 — 등록값 없음·프로브 전). **프로브하지 않는다**:
+        그림의 값은 첫 그림 런이 정하고(``vision_support``), 프런트는 런이 끝날 때마다 다시 묻는다.
+        📎 는 모든 종류가 ``false`` 일 때만 숨고, 못 보는 종류는 칩 대신 한 줄로 알린다."""
         b = server.binding
-        if b is None:
-            return {"supported": None}
-        return {"supported": vision_known(b.capabilities, b.base_url, b.model)}
+        return {
+            kind: (binding_knows_kind(b, kind) if b is not None else None)
+            for kind in _media.KINDS
+        }
 
     @app.get("/api/workspace/file")
     async def workspace_file(path: str = Query(..., min_length=1), v: str = ""):

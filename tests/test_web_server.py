@@ -3659,13 +3659,14 @@ class TestChatWithImages:
         assert server.main_input.wait_to_open(0)["message"]["media"] == []
 
 
-class TestImageSupportEndpoint:
-    """``GET /api/images/support`` — 아는 값만, 프로브 없음."""
+class TestMediaSupportEndpoint:
+    """``GET /api/media/support`` — 종류 표의 키마다 아는 값만, 프로브 없음 (영상 입력 5단계)."""
 
     def test_no_binding_is_unknown(self, server_and_client):
         _, _, client = server_and_client
-        assert client.get("/api/images/support?token=testtoken").json() == {
-            "supported": None
+        assert client.get("/api/media/support?token=testtoken").json() == {
+            "image": None,
+            "video": None,
         }
 
     def test_registered_value_and_memo_without_probing(self, server_and_client):
@@ -3677,24 +3678,42 @@ class TestImageSupportEndpoint:
             capabilities=ModelCapabilities(1, 1, False, supports_vision=False),
             model="m",
         )
-        assert client.get("/api/images/support?token=testtoken").json() == {
-            "supported": False
+        assert client.get("/api/media/support?token=testtoken").json() == {
+            "image": False,
+            "video": False,
         }
         # 등록값이 없으면 프로세스 메모 — 없으면 None 이고, 프로브는 없다.
         server.binding = make_binding(
             capabilities=ModelCapabilities(1, 1, False), model="m-unknown"
         )
-        assert client.get("/api/images/support?token=testtoken").json() == {
-            "supported": None
-        }
+        assert client.get("/api/media/support?token=testtoken").json()["image"] is None
         key = (server.binding.base_url.rstrip("/"), "m-unknown")
         caps_mod._vision_probed[key] = True
         try:
-            assert client.get("/api/images/support?token=testtoken").json() == {
-                "supported": True
-            }
+            assert (
+                client.get("/api/media/support?token=testtoken").json()["image"]
+                is True
+            )
         finally:
             caps_mod._vision_probed.pop(key, None)
+
+    def test_video_follows_video_input_on_openai(self, server_and_client):
+        from agent_cli.providers.capabilities import ModelCapabilities
+
+        server, _, client = server_and_client
+        caps = ModelCapabilities(1, 1, False, video_input="video_url")
+        server.binding = make_binding(capabilities=caps, model="m")
+        assert client.get("/api/media/support?token=testtoken").json()["video"] is True
+        server.binding = make_binding(
+            capabilities=caps, model="m", provider_name="anthropic"
+        )
+        assert (
+            client.get("/api/media/support?token=testtoken").json()["video"] is False
+        )
+
+    def test_the_image_only_endpoint_is_gone(self, server_and_client):
+        _, _, client = server_and_client
+        assert client.get("/api/images/support?token=testtoken").status_code == 404
 
 
 class TestAgentInputImages:

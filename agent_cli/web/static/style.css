@@ -948,7 +948,7 @@ footer {
 #stop-menu button:hover { background: var(--fail-soft-bg); color: var(--fail); }
 #stop-menu small { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); }
 
-/* ── 이미지 첨부 (v10.60.0, docs/vision/DESIGN.md §5·§7) ─────────────
+/* ── 매체 첨부 (v10.60.0, 영상은 5단계 — docs/vision/DESIGN.md §5·§7·§19) ─────
    입력창 왼쪽 📎, 그 위 대기 칩 줄. 끌어다 놓는 동안 입력줄 테두리가 켜진다. */
 #attach { padding: 8px 10px; font-size: 16px; align-self: flex-end; }
 #input-area.drop-over #input { border-color: var(--focus-ring); outline: 2px solid var(--user-time); }
@@ -958,7 +958,14 @@ footer {
   padding: 3px 6px 3px 3px; border: 1px solid var(--border-2); border-radius: 6px;
   background: var(--surface); font-size: 12px; color: var(--text-2);
 }
-#attach-strip .attach-chip img { width: 36px; height: 36px; object-fit: cover; border-radius: 4px; }
+#attach-strip .attach-chip img,
+#attach-strip .attach-chip video { width: 36px; height: 36px; object-fit: cover; border-radius: 4px; }
+/* 브라우저가 못 푸는 영상의 자리 — 칩·접힌 줄의 🎞 상자 */
+.film {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 4px; background: var(--border-2); font-size: 18px;
+}
+#attach-strip .attach-chip > span:not(.rm):not(.film) { overflow-wrap: anywhere; }
 #attach-strip .attach-chip.uploading { opacity: .6; }
 #attach-strip .attach-chip .rm { cursor: pointer; padding: 0 4px; color: var(--muted); }
 #attach-strip .attach-chip .rm:hover { color: var(--text); }

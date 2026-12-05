@@ -9,7 +9,7 @@ import {
   attachBusy,
   attachMessage,
   attachReadyPaths,
-  attachRefreshVision,
+  attachRefreshSupport,
   attachRemove,
 } from "./attach.js";
 import { ovActiveChannel, postStop } from "./channels.js";
@@ -280,5 +280,5 @@ es.addEventListener("worker_state", function (e) {
   session.stopRequested = false;
   updateSendEnabled();
   // 런이 끝났다 — 첫 이미지 런이 모델의 vision 여부를 정했을 수 있다 (v10.60.0).
-  if (!session.workerBusy) attachRefreshVision();
+  if (!session.workerBusy) attachRefreshSupport();
 });
