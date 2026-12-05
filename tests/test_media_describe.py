@@ -85,36 +85,88 @@ class TestToday:
         assert run(tmp_path, p, query_media=[img]).success
         assert len(p.calls) == 2
 
-    def test_a_description_on_the_ref_is_not_used(self, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)
+
+class TestLines:
+    """설명이 있는 참조의 줄 (W8·W8a·W8b, 사용자 승인 문구). 종전: 참조의 ``description`` 은 줄에 오르지 않았다."""
+
+    @staticmethod
+    def _refs(tmp_path):
         img = media.make_ref(png(tmp_path / "a.png")).to_dict()
         vid = media.make_ref(write(tmp_path / "v.mp4", mp4_bytes())).to_dict()
-        out = media.expand(
-            [
-                {
-                    "role": "user",
-                    "content": "a",
-                    "media": [{**img, "description": "D"}],
-                },
-                {"role": "user", "content": "b", "media": [vid]},
-            ],
-            seen=lambda _k: True,
-            parts={"image": lambda m, b: {}, "video": lambda m, b: {}},
-            one_kind=True,
-        )
-        assert out[0]["content"] == (
+        return {**img, "description": "D1"}, {**vid, "description": "D2"}
+
+    def test_pushed_out_with_and_without_the_viewer(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        img, vid = self._refs(tmp_path)
+
+        def lines(viewers):
+            out = media.expand(
+                [
+                    {"role": "user", "content": "a", "media": [img]},
+                    {"role": "user", "content": "b", "media": [vid]},
+                ],
+                seen=lambda _k: True,
+                parts={"image": lambda m, b: {}, "video": lambda m, b: {}},
+                one_kind=True,
+                viewers=viewers,
+            )
+            return out[0]["content"]
+
+        assert lines(frozenset({"image"})) == (
             "a\n(image a.png not shown: this model takes video and images in separate "
-            "requests, and video came later)"
+            "requests, and video came later — description: D1 — call `view_image` to "
+            "see it again)"
         )
-        (blind,) = media.expand(
-            [{"role": "user", "content": "q", "media": [{**img, "description": "D"}]}],
+        assert lines(frozenset()) == (
+            "a\n(image a.png not shown: this model takes video and images in separate "
+            "requests, and video came later — description: D1)"
+        )
+
+    def test_a_blind_model_uses_the_description(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        img, vid = self._refs(tmp_path)
+        plain = media.make_ref(png(tmp_path / "b.png", color=(9, 9, 9))).to_dict()
+        (m,) = media.expand(
+            [{"role": "user", "content": "q", "media": [img, plain, vid]}],
             seen=lambda _k: False,
             parts={},
+            viewers=frozenset({"image", "video"}),  # 못 보는 종류엔 안내가 없다
         )
-        assert blind["content"] == (
-            "q\n(image not shown: this model cannot view images — describe it another "
-            "way, e.g. run a script that reads the file)"
+        assert m["content"] == (
+            "q\n(image a.png not shown: this model cannot view images — description: D1)\n"
+            "(image not shown: this model cannot view images — describe it another way, "
+            "e.g. run a script that reads the file)\n"
+            "(video v.mp4 not shown: this model takes no video input — description: D2)"
         )
+
+    def test_blocked_keeps_its_reason_and_no_viewer_hint(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        _img, vid = self._refs(tmp_path)
+        (m,) = media.expand(
+            [{"role": "user", "content": "q", "media": [{**vid, "blocked": "R"}]}],
+            seen=lambda _k: True,
+            parts={"video": lambda m, b: {}},
+            viewers=frozenset({"video"}),
+        )
+        assert m["content"] == "q\n(video v.mp4 not shown: R — description: D2)"
+
+    def test_round_trip_and_shape(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        img, _vid = self._refs(tmp_path)
+        ref = media.MediaRef.from_dict(img)
+        assert ref.description == "D1" and ref.to_dict() == img
+        assert "description" not in media.make_ref(tmp_path / "a.png").to_dict()
+
+    def test_media_alone_has_no_empty_text_part(self, tmp_path, monkeypatch):
+        """설명 요청 — 매체만 든 메시지는 글 조각 없이(매체 다음에 지침 메시지)."""
+        monkeypatch.chdir(tmp_path)
+        img = media.make_ref(png(tmp_path / "a.png")).to_dict()
+        (m,) = media.expand(
+            [{"role": "user", "content": "", "media": [img]}],
+            seen=lambda _k: True,
+            parts={"image": lambda mime, b: {"img": mime}},
+        )
+        assert m["content"] == [{"img": "image/png"}]
 
 
 @pytest.fixture(autouse=True)

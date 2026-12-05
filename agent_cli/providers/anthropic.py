@@ -102,6 +102,7 @@ class AnthropicProvider:
                 "image": _images.anthropic_part
             },  # 영상 조각이 없다 — 언제나 못 봄 줄
             one_kind=capabilities.separate_media,
+            viewers=(kwargs.get("settings") or CallSettings()).media_viewers,
         )
         body: dict = {
             "model": model,

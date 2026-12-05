@@ -123,6 +123,9 @@ class CallSettings:
     #: None/빈 dict = 세션이 정한 값 없음 → 모델 엔트리(capabilities) → 보내지 않음.
     #: 해석은 :func:`resolve_sampling` 한 곳.
     sampling: dict | None = None
+    #: 영상 입력 4단계 — 그 루프에 보는 도구(`view_<kind>`)가 있는 매체 종류. 밀려 줄이 된 매체의 설명 뒤에
+    #: "다시 보려면" 안내를 붙일지(`media.expand(viewers=)`). 비면 안내 없음(옆 호출).
+    media_viewers: frozenset[str] = frozenset()
 
 
 #: 샘플링 노브 이름 — 요청 본문 키와 같다 (OpenAI·Anthropic 둘 다 이 이름).

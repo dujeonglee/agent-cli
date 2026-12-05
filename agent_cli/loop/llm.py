@@ -608,6 +608,10 @@ class LLMCaller:
             ),
             "tools": self._function_schemas(),
             "sampling": ctx.sampling if ctx else None,
+            # 밀린 매체의 설명 뒤 "다시 보려면" 안내 — 그 루프에 보는 도구가 있는 종류만 (§18)
+            "media_viewers": frozenset(
+                kind for kind in _media.KINDS if f"view_{kind}" in self.cfg.tools_list
+            ),
         }
 
     def _boundary_room(self) -> int:

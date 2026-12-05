@@ -93,6 +93,7 @@ class OpenAIProvider:
                 ),
             },
             one_kind=capabilities.separate_media,
+            viewers=(kwargs.get("settings") or CallSettings()).media_viewers,
         )
         msgs = [{"role": "system", "content": system}] + messages
 
