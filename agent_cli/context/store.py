@@ -91,13 +91,15 @@ def load_compaction(path: Path) -> dict | None:
     return data
 
 
-def fork_history(src: Path, dst_dir: Path) -> Path:
-    """history.jsonl 을 fork 대상 디렉토리로 복사 (delegate fork 모드)."""
+def fork_context(src_dir: Path, dst_dir: Path) -> Path:
+    """컨텍스트 폴더의 ``history.jsonl`` 과 ``compaction.json`` 을 fork 대상 폴더로 복사 — 대상 history 경로를
+    돌려준다(delegate fork 모드). 자식은 이것을 resume 한다: 부모가 마지막으로 본 것(요약 + 그 뒤 기록)을 그대로
+    받는다(F1 — 종전엔 history 만 복사해 자식이 부모의 요약 없이 기록의 일부만 받았다). 없는 파일은 건너뛴다."""
     dst_dir.mkdir(parents=True, exist_ok=True)
-    target = dst_dir / "history.jsonl"
-    if src.is_file():
-        shutil.copy2(src, target)
-    return target
+    for name in ("history.jsonl", "compaction.json"):
+        if (src_dir / name).is_file():
+            shutil.copy2(src_dir / name, dst_dir / name)
+    return dst_dir / "history.jsonl"
 
 
 def save_token_ratio(path: Path, ratio: float, samples: int) -> None:

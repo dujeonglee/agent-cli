@@ -211,17 +211,23 @@ class TestOffset:
 
 
 class TestFork:
-    def test_fork_copies_history_only(self, tmp_path):
-        """지금 값: fork 는 history.jsonl 만 복사한다 — 부모의 요약이 자식에 없다."""
+    def test_fork_carries_the_parents_summary(self, tmp_path):
+        """fork 는 compaction.json 도 복사한다 — 자식은 부모의 요약과 그 뒤 기록을 받는다 (종전: history 만, 요약 없음)."""
         parent = ContextManager(tmp_path / "p", max_context_tokens=100_000)
         parent.set_compactor(lambda msgs, **kw: "## Goal\nx\n## Progress\ny")
         for i in range(6):
             parent.add({"role": "user", "content": f"q{i} " * 40})
             parent.add({"role": "assistant", "content": f"a{i} " * 40})
         assert parent.compact_now().compacted
-        parent.fork_history_to(tmp_path / "child")
+        parent.fork_context_to(tmp_path / "child")
         child = ContextManager(
             tmp_path / "child", max_context_tokens=100_000, resume=True
         )
-        assert not (tmp_path / "child" / "compaction.json").exists()
-        assert child.summary == ""
+        assert (tmp_path / "child" / "compaction.json").exists()
+        assert child.summary == parent.summary
+
+        def shape(ctx):
+            return [(m["role"], m["content"]) for m in ctx.get_raw_messages()]
+
+        assert shape(child) == shape(parent)
+        assert child._cache_hidx == parent._cache_hidx

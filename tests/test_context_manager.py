@@ -420,7 +420,7 @@ class TestFork:
         )
 
         target = tmp_path / "delegate_coder_abc_123"
-        copied_path = ctx.fork_history_to(target)
+        copied_path = ctx.fork_context_to(target)
 
         assert copied_path.is_file()
         lines = copied_path.read_text().strip().split("\n")
@@ -433,7 +433,7 @@ class TestFork:
         _add(ctx, {"role": "user", "content": "parent msg"})
 
         target = tmp_path / "delegate_test"
-        ctx.fork_history_to(target)
+        ctx.fork_context_to(target)
 
         child = ContextManager(target, max_context_tokens=25, resume=True)
         assert len(child.get_raw_messages()) == 1
@@ -450,7 +450,7 @@ class TestFork:
         """Fork with no history creates empty target."""
         ctx = ContextManager(session_dir, max_context_tokens=25)
         target = tmp_path / "delegate_empty"
-        copied_path = ctx.fork_history_to(target)
+        copied_path = ctx.fork_context_to(target)
         # File doesn't exist since source doesn't exist
         assert not copied_path.is_file()
 

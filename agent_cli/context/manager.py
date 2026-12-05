@@ -1753,9 +1753,10 @@ class ContextManager:
 
     # ── Fork support ─────────────────────────────────
 
-    def fork_history_to(self, target_dir: Path) -> Path:
-        """Copy this context's history.jsonl to target_dir for fork mode."""
-        return store.fork_history(self._history_path, target_dir)
+    def fork_context_to(self, target_dir: Path) -> Path:
+        """Copy this context (history.jsonl + compaction.json) to target_dir for
+        fork mode — the child resumes what this context last had."""
+        return store.fork_context(self.session_dir, target_dir)
 
 
 def media_block_head(viewers: list[str] | None = None) -> str:
