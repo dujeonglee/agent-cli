@@ -165,7 +165,7 @@ v10.116.0 의 `test_app_markdown` 은 `js_text("main")` 을 `(function(){ … })
 | `boot.js` | [1] | 30 | 주소창 `?token=` 걷기·`showSetupHelp`. 첫 import |
 | `dom.js` | [2]+[5] | 33 | 공유 DOM 참조 + `el`·`elHtml` (+ v10.143.0 `foldOnClick`) |
 | `state.js` | [3] 의 상태 넷 | 33 | `export const session = { mainAsk, connId, workerBusy, stopRequested }` (6d·v10.177.0: `mainAsk` 를 지워 셋) |
-| `markdown.js` | [4] + `imageUrl` | 309 | 이스케이프·마크다운·diff 색칠·그림 주소. 순수 모듈 |
+| `markdown.js` | [4] + `imageUrl`(v10.183.0 부터 `mediaUrl`) | 309 | 이스케이프·마크다운·diff 색칠·그림 주소. 순수 모듈 |
 | `scroll.js` | [7] | 156 | 따라가기 |
 | `sse.js` | [24] | 108 | `export const es`·연결 표시·`copyToClipboard` |
 | `copy.js` | [9] | 76 | 복사, 훅 `__cardMarkdown`·`__timelineMarkdown` |
@@ -190,7 +190,7 @@ channels 에 점프 리스너 29줄, roster 에 id 칩 3줄; v10.120.0 에 `stuc
 
 브리프의 처음 표에서 바꾼 곳은 셋이다. 셋 다 실제 의존을 보고 정했다.
 
-- **`imageUrl` → `markdown.js`**: 마크다운의 그림 렌더가 `imageUrl`([14])을 부른다.
+- **`imageUrl` → `markdown.js`**: 마크다운의 그림 렌더가 `imageUrl`([14])을 부른다(v10.183.0 부터 이름은 `mediaUrl` — 영상도 같은 주소).
   `markdown.js` 가 `thumbs.js` 를 import 하면 DOM 을 쓰는 모듈 그래프가 딸려 와 node 가
   순수하게 import 할 수 없다. 함수와 그 주석 13줄을 옮겼다.
 - **`isBusyChat`·`updateSendEnabled` → `input.js`**: `updateSendEnabled` 가

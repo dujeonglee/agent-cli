@@ -185,7 +185,7 @@ tool 답을 채우는 자리)는 이 user 메시지를 "답 없는 호출"로 �
 | 표면 | 무엇 |
 |---|---|
 | **대기 줄·런 머리 (v10.61.3)** | main 대기열(`⏳[닉]`)·에이전트 채널 ⏳ 줄·런 머리 `← 본문` 의 요약 칸 끝에 28px 작은 썸네일 — 접힌 채로도 이미지가 있다는 사실이 보인다(사용자 실측: 대기열에 아무것도 안 보였다). 펼치면 160px |
-| **웹 사용자 카드** | 썸네일(최대 높이 160px) + 파일명·크기. 클릭하면 원본(새 탭). `GET /api/workspace/file?path=` 가 워크스페이스 안 **이미지만** 서빙(매직 바이트; 글 파일은 400). 본문의 `[image: …]` 자리표시 줄은 썸네일이 대신하므로 뗀다 ✅ |
+| **웹 사용자 카드** | 썸네일(최대 높이 160px) + 파일명·크기. 클릭하면 원본(새 탭). `GET /api/workspace/file?path=` 가 워크스페이스 안 **매체만** 서빙(매직 바이트; 글 파일은 400 — 영상은 §19). 본문의 `[image: …]` 자리표시 줄은 썸네일이 대신하므로 뗀다 ✅ |
 | **웹 관찰 카드** | `read_file`·`screenshot` 결과에 같은 썸네일 — 접힌 행 안이라 펼쳐야 로드된다(lazy). "컨텍스트 밖"(살아 있는 수 상한·압축)이면 지금 규칙대로 흐리게 ✅ |
 | **웹 재생(`_replay_record`)** | `images` 를 `push_user_message`/`observation` 페이로드에 실어 같은 카드 ✅ |
 | **인스펙터** | 대화는 챗이 곧 모델 시점이므로 카드로 충분. 글 보기는 자리표시 줄 |
@@ -476,3 +476,33 @@ gcode 과제 `-n 1` 40 트라이얼 중 3회(`tb21-glm53flash-oq4-off-n1-{base-8
   오르지 않는다. 머리 `media_block_head(viewers)`. 전사 모양 요약에 그림을 붙이지 않는다(§12.3 (c) 는 이 판에서 끝났다). 경계 모양은 본 호출의 접두라 그대로.
 - 모델 바꾸기(못 보는 종류)·resume·에이전트(자기 컨텍스트)·다시 보임은 새 설명을 만들지 않는다 — 있으면 쓴다.
 
+
+## 19. 웹 화면 (v10.183.0, 영상 입력 5단계 — `PROP-media-stage5.md`)
+
+웹이 영상을 붙이고, 그 자리에서 재생하고, 매체가 모델에게 어떻게 갔는지를 카드에 보인다. 범위 밖: 자르기·프레임 뽑기·fps·원격 URL·MCP 영상·소리.
+
+- **능력 질의 하나** `GET /api/media/support` — 종류 표의 키마다 아는 값(`capabilities.binding_knows_kind` — 그림은 `vision_known`, 모르면 `null`;
+  영상은 `binding_sees_kind`). 프로브하지 않는다. 옛 `GET /api/images/support` 는 호환층 없이 지웠다.
+- **첨부** 📎·붙여넣기·끌어놓기가 그림 넷과 MP4/MOV/WebM/MKV 를 받는다(형식이 비어 오면 확장자로 — 서버가 파일 머리로 다시 판정). 못 보는 종류는
+  칩 없이 한 줄(`This model takes no video input — describe it in words`). 둘 다 못 보면 📎 가 숨는다. `separate_media` 방도 그림과 영상을 함께
+  붙인다(사용자 결정 Q8 — CLI 의 `--image`·`--video` 와 같은 규칙, 밀린 종류는 설명을 단다). 영상 칩은 브라우저가 그린 첫 장면(`<video>`, 서버
+  디코딩 없음)과 `경로 · 길이 · 크기`, 못 푸는 형식은 🎞 상자.
+- **올리기의 메모리** 업로드 본문은 청크로 디스크에(상한 없음). `media.make_ref` 도 파일을 청크로 한 번 읽어 해시와 보관본을 같은 바이트로 짓는다
+  (`_copy_hashing`) — 크기를 재는 종류(그림)만 사본을 다시 읽는다. `/api/input` 의 재검증도 같은 길. 공급자 경계는 지금처럼 호출마다 읽어
+  base64 로(§16).
+- **서빙** `GET /api/workspace/file` 이 매체 표의 모든 형식을 준다(`media.sniff_file`, 그 밖은 400 `NOT_MEDIA`). `?v=<sha256>` 는
+  보관본(덮어쓴 파일도 그때의 영상). `Range` 는 하니스가 직접 처리한다(`web/server.requested_span`·`media_file_response`, 사용자 결정 Q2 —
+  의존성 하한을 올리지 않는다: `fastapi>=0.110` 의 Starlette 0.36 `FileResponse` 는 `Range` 를 모르고, 새 판은 처리해 판마다 달랐다).
+  한 구간(`bytes=a-b`·`a-`·`-n`)만 206, 시작 ≥ 크기는 416 `Content-Range: bytes */크기`, 여러 구간·다른 단위·틀린 모양·100자 넘는 머리는
+  무시하고 200 전체(RFC 9110 허용). 본문은 디스크에서 64 KB 청크로, `Accept-Ranges: bytes`·정확한 `Content-Length`. 그림도 같은 길.
+- **카드** 사용자 카드·관찰 행(`view_video`)의 영상은 `<video controls>`(가로 최대 480px·줄 폭, 높이 최대 240px), 캡션 `경로 (4.1 MB)` — 크기 글은
+  서버 `human_size` 와 같은 `humanSize`. 못 푸는 형식은 `This browser cannot play this file — download it`. 접힌 줄(대기·런 머리·로스터)의
+  영상은 🎞 상자 — 디코딩은 펼친 카드에서만.
+- **표시 줄** 규칙 하나: 그 내용(sha256)의 기록 칸 + 그 스코프의 마지막 호출 + 방의 능력. 우선순위 막힘 > 못 봄 > 빠짐, 설명은 접힌
+  `Description`. 막힘·못 봄은 흐리게, 빠짐은 그대로.
+  - 기록 칸: 참조에 실려 오고(재생·resume), 라이브는 `media_mark` 이벤트(버퍼) — `ContextManager.record_on_media` 가 `render_media_mark` 로.
+  - 마지막 호출: `media_view` 이벤트(스코프별 sticky, 바뀔 때만) — `separate_media` 모델의 본 호출마다 `media.left_out`(expand 와 같은 판정).
+    다른 모델은 보내지 않는다. 재시작한 세션은 다음 호출까지 없다.
+  - 결과 하나의 상한에 걸린 영상은 레코드에 매체가 없어 표시할 썸네일이 없다 — 관찰 행의 글이 말한다.
+- **런 시작 알림** 종류마다 그 종류의 능력으로(`web/surface.NOT_SEEN_NOTICES`).
+- **바뀌지 않는 것** 📁 서랍(미리보기가 원래 없다), 인스펙터 틀(대화의 매체는 챗 카드가 곧 모델 시점), agent-board.

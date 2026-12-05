@@ -318,11 +318,11 @@ agent_cli/
             ├── boot.js          주소창 `?token=` 걷기, 인증 없을 때 안내
             ├── dom.js           공유 DOM 참조와 `el`·`elHtml`, 접히는 요소의 클릭 규칙 `foldOnClick`
             ├── state.js         여러 모듈이 대입하는 세션 전역 상태 `session`
-            ├── markdown.js      HTML 이스케이프·최소 마크다운·diff 색칠·`imageUrl` (순수 모듈)
+            ├── markdown.js      HTML 이스케이프·최소 마크다운·diff 색칠·`mediaUrl`·`humanSize` (순수 모듈)
             ├── scroll.js        따라가기 — 자동 스크롤·새 줄 점프 버튼
             ├── sse.js           `EventSource` 하나(`es`)와 연결 상태, 클립보드 helper
             ├── copy.js          카드·타임라인 마크다운 복사
-            ├── attach.js        📎 이미지 첨부(버튼·붙여넣기·끌어놓기)와 업로드 칩
+            ├── attach.js        📎 매체 첨부(버튼·붙여넣기·끌어놓기)·업로드 칩·종류별 능력(`mediaSupport`)
             ├── send.js          보내기 한 번(`sendOnce` — 응답·오류·상한, 사유 읽기)
             ├── ledger.js        📋 열린 항목 띠
             ├── stuck.js         🔁 제자리 고리 띠
@@ -332,7 +332,7 @@ agent_cli/
             ├── timeline.js      카드 시각, 접히는 그룹, 타임라인 추가, `scope_*` 배선
             ├── frames.js        모델 시점(`ctx_view`)과 틀(맨 위 카드·맨 아래 띠 — 채널 것은 `#ctx-head`·`#ctx-tail` 고정 자리)
             ├── progress.js      스트림 무진전 표시와 생성 중 표시
-            ├── thumbs.js        사용자 말풍선과 이미지 썸네일 줄
+            ├── thumbs.js        사용자 말풍선과 매체 썸네일·플레이어 줄, 표시 줄(막힘·못 봄·빠짐·설명)
             ├── cards.js         한 줄 리듬 `makeRow`·도구 칩·스텝 카드
             ├── input.js         입력 — Send/Stop, POST, 확인 대기, 입력 바인딩
             ├── share.js         🔗 공유 링크·토큰 사용량·대화 카드 SSE 핸들러
