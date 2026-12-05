@@ -336,3 +336,85 @@ class TestOneKindPerCall:
             ([{"img": 1}], "a"),
             ([], "b\n(video v.mp4 not shown: the server rejected it — x)"),
         ]
+
+
+# ── 서버 거절 3단계 (결정 10·11) ─────────────────────────────────────────────
+
+
+def _400(message: str):
+    import json as _json
+
+    import requests
+
+    body = _json.dumps({"error": {"message": message, "type": "invalid_request_error"}})
+    r = requests.Response()
+    r.status_code = 400
+    r._content = body.encode()
+    return requests.HTTPError(f"400 Error: {body}", response=r)
+
+
+def _run_video(sdir, replies, *, query_media, resume=False):
+    """같은 세션에서 런 하나 — 영상을 받는 모델(``video_input: "video_url"``). 돌려주는 것은
+    (결과, 호출마다 요청에 실린 막힌 참조의 경로 집합)."""
+    import json as _json
+    from unittest.mock import MagicMock
+
+    from agent_cli.context.manager import ContextManager
+    from agent_cli.providers.base import LLMResponse
+    from agent_cli.providers.capabilities import ModelCapabilities
+    from tests.loop_ports import TEST_PORTS
+    from tests.loopkit import run_loop
+
+    provider = MagicMock()
+    provider.call.side_effect = [
+        r if isinstance(r, Exception) else LLMResponse(content=_json.dumps(r))
+        for r in replies
+    ]
+    result = run_loop(
+        ports=TEST_PORTS,
+        query="look",
+        provider=provider,
+        capabilities=ModelCapabilities(
+            32768, 4096, False, supports_vision=True, video_input="video_url"
+        ),
+        model="m",
+        ctx=ContextManager(session_dir=sdir, resume=resume),
+        max_turns=8,
+        query_media=query_media,
+    )
+    left_out = [
+        sorted(
+            r["path"]
+            for m in c.kwargs["messages"]
+            for r in m.get("media") or []
+            if r.get("blocked")
+        )
+        for c in provider.call.call_args_list
+    ]
+    return result, left_out
+
+
+def _blocked_in_history(sdir) -> dict[str, str]:
+    import json as _json
+
+    out = {}
+    for line in (sdir / "history.jsonl").read_text().splitlines():
+        for r in _json.loads(line).get("media") or []:
+            if r.get("blocked"):
+                out[r["path"]] = r["blocked"]
+    return out
+
+
+class TestVideoRejectionToday:
+    def test_a_video_400_fails_the_call(self, tmp_path, monkeypatch):
+        """지금: 영상 탓 400 도 다른 400 처럼 바로 실패 — 재시도·기록 없음."""
+        monkeypatch.chdir(tmp_path)
+        v = media.make_ref(write(tmp_path / "new.mp4", mp4_bytes()))
+        result, left_out = _run_video(
+            tmp_path / "s",
+            [_400("Could not decode video input.")],
+            query_media=[v.to_dict()],
+        )
+        assert not result.success and "LLM call failed" in result.error
+        assert left_out == [[]]
+        assert _blocked_in_history(tmp_path / "s") == {}
