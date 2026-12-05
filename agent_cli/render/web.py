@@ -240,6 +240,8 @@ class WebRenderer(Renderer):
         self._scope_usage: dict[str, dict[str, Any]] = {}
         # 스코프(프롬프트 스코프)별 마지막 ``ctx_view`` — resume 이 되살린다.
         self._scope_ctx_views: dict[str, dict[str, Any]] = {}
+        # 스코프별 마지막 ``media_view`` — 같은 것을 호출마다 다시 보내지 않는다.
+        self._media_views: dict[str, dict[str, Any]] = {}
         # 모델 시점 틀의 on-disk 사본 (스코프당 파일 하나). 스냅샷은 메모리에만
         # 있어 resume 하면 맨 위 카드·꼬리 띠가 비었다 — 마지막 호출 기준의
         # 틀을 그대로 되살리려고 남긴다. None(CLI·테스트) → 저장 안 함.
@@ -1646,6 +1648,28 @@ class WebRenderer(Renderer):
                 self._scope_ctx_views[prompt_scope] = payload
             if changed:
                 self._persist_prompt_view(prompt_scope)
+
+    def media_mark(self, field: str, values: dict[str, str]) -> None:
+        """매체 참조의 기록 칸 (영상 입력 5단계) — 버퍼에 남는 이벤트라 재접속한 뷰어도 같은 순서로 받는다
+        (카드를 그린 이벤트 뒤에 온다). 프런트는 그 sha256 의 모든 썸네일에 단다 — 처음 값이 남는다(기록과 같다).
+        resume 은 레코드의 참조에 칸이 이미 실려 온다."""
+        self._emit(
+            "media_mark", {"field": field, "values": dict(values)}, persistent=True
+        )
+
+    def media_view(self, left_out: dict[str, str]) -> None:
+        """이번 호출에서 빠진 매체 (영상 입력 5단계) — 스코프별 sticky ``media_view`` (``ctx_view`` 와 같은 스코프:
+        프런트는 채널·인라인 카드 열쇠로 푼다). 호출마다 오지만 바뀔 때만 보낸다. 재시작한 세션은 다음 호출까지
+        없다(마지막 호출을 모른다)."""
+        scope = self.current_scope()
+        payload = {"left_out": dict(left_out)}
+        if scope:
+            payload["task_id"] = scope
+        with self._lock:
+            if self._media_views.get(scope) == payload:
+                return
+            self._media_views[scope] = payload
+        self.set_sticky("media_view:" + scope, "media_view", payload)
 
     def compaction(
         self,

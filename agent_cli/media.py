@@ -595,6 +595,15 @@ def pushed_out(messages: list[dict], can_show: Callable[[str], bool]) -> list[Me
     return out
 
 
+def left_out(messages: list[dict], can_show: Callable[[str], bool]) -> dict[str, str]:
+    """:func:`pushed_out` 의 참조마다 나중 종류의 이름(``came_later`` — ``images``·``video``) — sha256 → 이름.
+    웹 카드의 "빠짐" 표시가 본다(``render_media_view``)."""
+    later = _later_kind(messages, can_show)
+    if later is None:
+        return {}
+    return {r.sha256: KINDS[later].came_later for r in pushed_out(messages, can_show)}
+
+
 def describe_request(ref: MediaRef) -> list[dict]:
     """설명 요청의 메시지 — 그 매체 하나(글 없이) 다음에 종류의 지침(결정 16 — 대화는 싣지 않는다)."""
     return [

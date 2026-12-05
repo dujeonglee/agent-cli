@@ -18,7 +18,7 @@ const $attach = document.getElementById("attach");
 const $attachInput = document.getElementById("attach-input");
 const $attachStrip = document.getElementById("attach-strip");
 const attachChips = []; // {chip, path, uploading}
-const mediaSupport = { image: null, video: false };
+export const mediaSupport = { image: null, video: false };
 let attachMsgTimer = null;
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];

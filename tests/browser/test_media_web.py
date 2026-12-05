@@ -125,8 +125,10 @@ def test_room_without_video_refuses_with_a_line(stack, page, ws):
         {"name": "demo.webm", "mimeType": "video/webm", "buffer": TINY_WEBM},
     )
     assert _wait(
-        lambda: "This model takes no video input — describe it in words"
-        in page.inner_text("#attach-strip")
+        lambda: (
+            "This model takes no video input — describe it in words"
+            in page.inner_text("#attach-strip")
+        )
     )
     assert page.locator("#attach-strip .attach-chip").count() == 0
 
@@ -153,11 +155,11 @@ def _plays(page, selector):
 def test_user_card_plays_the_video_in_place(stack, page, ws):
     ref = _recorded_webm(ws)
     _open(stack, page)
-    stack.renderer.push_user_message(
-        "look\n[video: demo.webm (3.0 KB)]", media=[ref]
-    )
+    stack.renderer.push_user_message("look\n[video: demo.webm (3.0 KB)]", media=[ref])
     page.wait_for_selector("#messages .card-user .thumbs video", timeout=8000)
-    assert _plays(page, "#messages .card-user .thumbs video"), "플레이어가 영상을 받지 못했다"
+    assert _plays(page, "#messages .card-user .thumbs video"), (
+        "플레이어가 영상을 받지 못했다"
+    )
     info = page.evaluate(
         """() => { const c = document.querySelector('#messages .card-user');
             return { src: c.querySelector('video').getAttribute('src'),
@@ -200,7 +202,9 @@ def test_unplayable_video_offers_a_download(stack, page, ws):
     page.wait_for_selector("#messages .card-user .no-play", timeout=8000)
     line = page.inner_text("#messages .card-user .no-play")
     assert line == "This browser cannot play this file — download it"
-    assert page.get_attribute("#messages .card-user .no-play a", "download") == "odd.mp4"
+    assert (
+        page.get_attribute("#messages .card-user .no-play a", "download") == "odd.mp4"
+    )
 
 
 def test_waiting_line_shows_a_film_box_for_video(stack, page, ws):
@@ -233,13 +237,156 @@ def test_file_endpoint_answers_ranges_and_keeps_the_recorded_copy(stack, page, w
     assert r.status == 206 and r.body() == TINY_WEBM[100:200]
 
 
-def test_blocked_image_has_no_mark(stack, page, ws):
-    """지금: 서버가 막은 그림도 표시 없이 보통 썸네일."""
-    stack.emit_ready()
-    page.goto(stack.url)
-    page.wait_for_selector("#attach", timeout=8000)
-    stack.renderer.push_user_message(
-        "look", media=[_image_ref(blocked="the server could not decode it")]
+def _marks(page, scope="#messages"):
+    """카드의 표시 줄 — [(sha 앞 4자, 표시 글, 흐림)]."""
+    return page.evaluate(
+        """(scope) => [...document.querySelectorAll(scope + ' .thumbs .media-item')].map(i => [
+            i.dataset.sha.slice(0, 4),
+            [...i.querySelectorAll('.media-mark span')].map(x => x.textContent).join(' '),
+            i.classList.contains('media-off')])""",
+        scope,
     )
-    page.wait_for_selector("#messages .card-user .thumbs img", timeout=8000)
-    assert "Blocked" not in page.inner_text("#messages .card-user")
+
+
+class _Ctx:
+    def __init__(self, msgs):
+        self._msgs = msgs
+
+    def get_raw_messages(self):
+        return self._msgs
+
+
+def test_resumed_blocked_media_show_the_reason_for_both_kinds(stack, page, ws):
+    """resume: 레코드의 참조에 실린 ``blocked`` 가 그림·영상 모두 표시 줄이 된다(흐리게) — 설명은 접힌 줄."""
+    _video_room(stack)
+    img = _image_ref(
+        blocked="the server could not decode it", description="A green box."
+    )
+    vid = _video_ref(blocked="the server rejected it — Could not decode video")
+    stack.emit_ready()
+    stack.renderer.replay_from_history(
+        _Ctx([{"role": "user", "content": "look", "media": [img, vid]}])
+    )
+    page.goto(stack.url)
+    page.wait_for_selector("#messages .card-user .media-mark", timeout=8000)
+    assert _marks(page) == [
+        ["aaaa", "⛔ Blocked by the server: the server could not decode it", True],
+        [
+            "bbbb",
+            "⛔ Blocked by the server: the server rejected it — Could not decode video",
+            True,
+        ],
+    ]
+    det = page.locator("#messages .card-user .media-desc")
+    assert det.count() == 1
+    assert det.locator("summary").inner_text() == "Description"
+    assert not det.evaluate("d => d.open")
+    det.locator("summary").click()
+    assert det.inner_text().endswith("A green box.")
+
+
+def test_room_that_cannot_see_a_kind_marks_it_not_shown(stack, page, ws):
+    from agent_cli.providers.capabilities import ModelCapabilities
+
+    stack.server.binding.capabilities = ModelCapabilities(
+        32768, 4096, True, supports_grammar=True, supports_vision=False
+    )
+    _open(stack, page)
+    stack.renderer.push_user_message("look", media=[_image_ref(), _video_ref()])
+    page.wait_for_selector("#messages .card-user .media-mark", timeout=8000)
+    assert _wait(lambda: len([m for m in _marks(page) if m[1]]) == 2), _marks(page)
+    assert _marks(page) == [
+        ["aaaa", "⊘ Not shown to the model — it cannot view images", True],
+        ["bbbb", "⊘ Not shown to the model — it takes no video input", True],
+    ]
+
+
+def test_live_events_update_the_marks_and_survive_a_reload(stack, page, ws):
+    """라이브: ``media_view`` 가 빠짐을 달고 떼며, ``media_mark`` 가 막힘·설명을 단다 — 새로고침 뒤에도 같다."""
+    _video_room(stack)
+    _open(stack, page)
+    stack.renderer.push_user_message("look", media=[_image_ref()])
+    stack.renderer.action("view_video", '{"path": "demo.webm"}', 1)
+    stack.renderer.observation(
+        "[video: demo.webm (3.0 KB)]", 1, "view_video", media=[_video_ref()]
+    )
+    page.wait_for_selector("#messages .card-user .media-item", timeout=8000)
+    page.wait_for_selector(
+        "#messages .step-body .media-item", state="attached", timeout=8000
+    )
+    assert [m[1] for m in _marks(page)] == ["", ""]
+
+    stack.renderer.media_view({"a" * 64: "video"})
+    assert _wait(
+        lambda: (
+            _marks(page, "#messages .card-user")
+            == [["aaaa", "↷ Left out of the last request — video came later", False]]
+        )
+    ), _marks(page)
+    stack.renderer.media_view({"b" * 64: "images"})
+    assert _wait(
+        lambda: _marks(page, "#messages .card-user") == [["aaaa", "", False]]
+    ), _marks(page)
+    assert _wait(
+        lambda: (
+            _marks(page, "#messages .step-body")
+            == [["bbbb", "↷ Left out of the last request — images came later", False]]
+        )
+    ), _marks(page)
+
+    stack.renderer.media_mark(
+        "blocked", {"b" * 64: "the server rejected it — no video"}
+    )
+    stack.renderer.media_mark("description", {"a" * 64: "A green box."})
+    expect = [
+        ["aaaa", "", False],
+        ["bbbb", "⛔ Blocked by the server: the server rejected it — no video", True],
+    ]
+    assert _wait(lambda: _marks(page) == expect), _marks(page)
+    assert (
+        page.locator("#messages .card-user .media-desc summary").inner_text()
+        == "Description"
+    )
+
+    page.reload()
+    page.wait_for_selector("#messages .card-user .media-desc", timeout=8000)
+    page.wait_for_selector(
+        "#messages .step-body .media-item", state="attached", timeout=8000
+    )
+    assert _wait(lambda: _marks(page) == expect), _marks(page)
+
+
+def test_phone_width_has_no_sideways_scroll(stack, browser, ws):
+    """휴대폰 폭(390px): 플레이어·칩·표시 줄이 가로를 넘지 않는다."""
+    _video_room(stack)
+    (ws / "demo.webm").write_bytes(TINY_WEBM)
+    from agent_cli import media
+
+    ref = media.make_ref(ws / "demo.webm").to_dict()
+    ref["blocked"] = "the server rejected it — " + "a very long reason " * 8
+    ctx = browser.new_context(viewport={"width": 390, "height": 800})
+    page = ctx.new_page()
+    try:
+        _open(stack, page)
+        stack.renderer.push_user_message("look " * 30, media=[ref, _image_ref()])
+        page.set_input_files(
+            "#attach-input",
+            {
+                "name": "a-rather-long-file-name-for-a-phone.webm",
+                "mimeType": "video/webm",
+                "buffer": TINY_WEBM,
+            },
+        )
+        page.wait_for_selector(
+            "#attach-strip .attach-chip:not(.uploading)", timeout=8000
+        )
+        page.wait_for_selector("#messages .card-user .media-mark", timeout=8000)
+        assert _plays(page, "#messages .card-user .thumbs video")
+        width = page.evaluate(
+            "() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]"
+        )
+        assert width[0] <= width[1], width
+        box = page.locator("#messages .card-user .thumbs video").bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= 390, box
+    finally:
+        ctx.close()

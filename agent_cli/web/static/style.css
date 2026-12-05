@@ -979,6 +979,17 @@ footer {
 /* 영상 (5단계) — 그 자리에서 재생, 가로는 줄을 넘지 않고 높이 최대 240px */
 .thumbs .media-item.video { width: min(480px, 100%); }
 .thumbs video { width: 100%; max-height: 240px; border-radius: 6px; border: 1px solid var(--border-2); display: block; background: var(--border-2); }
+.thumbs .media-item > a { display: block; }
+/* 표시 줄 (5단계) — 막힘·못 봄은 흐리게, 빠짐은 그대로; 설명은 접힌 줄 */
+.thumbs .media-item.media-off img,
+.thumbs .media-item.media-off video { opacity: .45; }
+.thumbs .media-state:empty { display: none; }
+.thumbs .media-mark { font-size: 11px; color: var(--muted); display: flex; gap: 4px; overflow-wrap: anywhere; }
+.thumbs .media-desc { font-size: 11px; color: var(--muted); }
+.thumbs .media-desc summary { cursor: pointer; }
+.thumbs .media-desc > div { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
+.card-user .thumbs .media-mark,
+.card-user .thumbs .media-desc { color: var(--on-accent); opacity: .85; }
 .thumbs .no-play { font-size: 12px; color: var(--muted); }
 .thumbs .no-play a { color: inherit; text-decoration: underline; }
 .thumbs .cap { font-size: 11px; color: var(--muted); font-family: "Jetendard", ui-monospace, monospace; overflow-wrap: anywhere; }

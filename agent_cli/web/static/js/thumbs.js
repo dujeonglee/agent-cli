@@ -4,7 +4,9 @@
 import { el, elHtml } from "./dom.js";
 import { escapeAndFormat, humanSize, mediaUrl } from "./markdown.js";
 import { scheduleScroll } from "./scroll.js";
+import { mediaSupport } from "./attach.js";
 import { finishCard, MAIN } from "./timeline.js";
+import { ctxViewKey } from "./frames.js";
 
 // ── Card renderers ─────────────────────────
 
@@ -52,26 +54,110 @@ function videoPlayer(ref, url) {
   });
   return v;
 }
-export function thumbStrip(media) {
+// ── 표시 줄 (5단계) — 썸네일·플레이어가 모델에게 어떻게 갔는가 ──────────────
+// 규칙 하나: 그 내용(sha256)의 기록 칸 + 그 스코프의 마지막 호출 + 방의 능력. 우선순위는
+// 막힘 > 못 봄 > 빠짐, 설명은 그 아래 접힌 줄. 막힘·못 봄은 흐리게(다시 실리지 않는다), 빠짐은
+// 흐리지 않는다(다음 호출에 돌아올 수 있다).
+// - 기록 칸(`blocked`·`description`): 참조에 실려 오고(재생·resume), 라이브는 `media_mark` 이벤트.
+//   처음 값이 남는다(기록의 `mark_refs` 와 같다).
+// - 마지막 호출(`media_view`, 스코프별): 그 호출에서 다른 종류가 나중이라 빠진 sha256 → 나중 종류.
+// - 방의 능력(`mediaSupport`, attach.js): 그 종류가 false 면 못 봄 — 값이 오면 `media-support`.
+const mediaMarks = {}; // sha256 → {blocked, description}
+const leftOut = {}; // 열쇠(ctxViewKey) → {sha256: "images" | "video"}
+function noteMarks(sha, marks) {
+  if (!sha) return;
+  const m = mediaMarks[sha] || (mediaMarks[sha] = {});
+  ["blocked", "description"].forEach(function (f) {
+    if (marks[f] && !m[f]) m[f] = marks[f];
+  });
+}
+function stateOf(item) {
+  const sha = item.dataset.sha;
+  const kind = item.dataset.kind;
+  const m = mediaMarks[sha] || {};
+  if (m.blocked) return { icon: "⛔", text: "Blocked by the server: " + m.blocked, off: true };
+  if (mediaSupport[kind] === false) {
+    return {
+      icon: "⊘",
+      text: kind === "video"
+        ? "Not shown to the model — it takes no video input"
+        : "Not shown to the model — it cannot view images",
+      off: true,
+    };
+  }
+  const later = (leftOut[ctxViewKey(item.dataset.scope)] || {})[sha];
+  if (later) return { icon: "↷", text: "Left out of the last request — " + later + " came later", off: false };
+  return null;
+}
+function applyState(item) {
+  const box = item.querySelector(".media-state");
+  box.textContent = "";
+  const st = stateOf(item);
+  item.classList.toggle("media-off", !!(st && st.off));
+  if (st) {
+    const line = el("div", ["media-mark"]);
+    line.appendChild(el("span", ["ic"], st.icon));
+    line.appendChild(el("span", [], st.text));
+    box.appendChild(line);
+  }
+  const d = (mediaMarks[item.dataset.sha] || {}).description;
+  if (d) {
+    const det = el("details", ["media-desc"]);
+    det.appendChild(el("summary", [], "Description"));
+    det.appendChild(el("div", [], d));
+    box.appendChild(det);
+  }
+}
+function applyAll() {
+  document.querySelectorAll(".thumbs .media-item").forEach(applyState);
+}
+// 이벤트 `media_mark` {field, values: {sha256: 값}} — 기록에 칸이 적혔다.
+export function noteMediaMark(d) {
+  const values = (d && d.values) || {};
+  Object.keys(values).forEach(function (sha) {
+    const marks = {};
+    marks[d.field] = values[sha];
+    noteMarks(sha, marks);
+  });
+  applyAll();
+}
+// 이벤트 `media_view` {left_out: {sha256: 나중 종류}, task_id} — 그 스코프의 마지막 호출.
+export function noteMediaView(d) {
+  leftOut[ctxViewKey((d && d.task_id) || "")] = (d && d.left_out) || {};
+  applyAll();
+}
+document.addEventListener("media-support", applyAll);
+
+// ``scope`` = 카드가 속한 스코프(이벤트의 task_id·에이전트 채널 key, main 은 "") — "빠짐" 을 그 스코프의
+// 마지막 호출로 본다.
+export function thumbStrip(media, scope) {
   const strip = el("div", ["thumbs"]);
   media.forEach(function (ref) {
     if (!ref || !ref.path) return;
     const url = mediaUrl(ref.path, refVersion(ref)); // 상대 URL — <base href> 아래로 풀린다
     const kind = refKind(ref);
-    const item = el(kind === "video" ? "div" : "a", ["media-item", kind]);
+    const item = el("div", ["media-item", kind]);
+    item.dataset.sha = ref.sha256 || "";
+    item.dataset.kind = kind;
+    item.dataset.scope = scope || "";
     if (kind === "video") {
       item.appendChild(videoPlayer(ref, url));
     } else {
-      item.href = url;
-      item.target = "_blank";
-      item.rel = "noopener";
+      const a = el("a");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener";
       const img = el("img");
       img.src = url;
       img.alt = ref.path;
       img.loading = "lazy";
-      item.appendChild(img);
+      a.appendChild(img);
+      item.appendChild(a);
     }
     item.appendChild(el("span", ["cap"], ref.path + " (" + refSize(ref) + ")"));
+    item.appendChild(el("div", ["media-state"]));
+    noteMarks(ref.sha256, ref);
+    applyState(item);
     strip.appendChild(item);
   });
   return strip;

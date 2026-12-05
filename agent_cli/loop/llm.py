@@ -25,6 +25,7 @@ from agent_cli.providers.base import CallSettings, thinking_switch
 from agent_cli.providers.capabilities import binding_sees_kind
 from agent_cli.recovery.observability import CallMetrics
 from agent_cli.render import (
+    render_media_view,
     render_spinner_start,
     render_spinner_stop,
     render_status,
@@ -428,13 +429,15 @@ class LLMCaller:
         self._grammar_used = bool(grammar)
 
         system, shared = self._request_head()
+        request_messages = _media.with_marks(
+            self.state.messages, "blocked", self._leave_out
+        )
+        self._show_left_out(request_messages)
         self.last_call = None
         started = time.monotonic()
         try:
             response = self.provider.call(
-                messages=_media.with_marks(
-                    self.state.messages, "blocked", self._leave_out
-                ),
+                messages=request_messages,
                 system=system,
                 model=self.cfg.model,
                 capabilities=self.cfg.capabilities,
@@ -720,6 +723,17 @@ class LLMCaller:
         messages = _media.with_marks(self.state.messages, "blocked", self._leave_out)
         refs = _media.pushed_out(messages, lambda k: binding_sees_kind(binding, k))
         return bool(self.describe_media(refs))
+
+    def _show_left_out(self, messages: list[dict]) -> None:
+        """한 호출에 한 종류만 싣는 모델(``separate_media``)에서 이번 호출에 빠지는 매체를 화면에 알린다(영상 입력
+        5단계) — `media.expand` 와 같은 판정(`media.left_out`). 다른 모델은 아무것도 보내지 않는다."""
+        caps = self.cfg.capabilities
+        binding = self.cfg.kind.binding
+        if caps is None or not caps.separate_media or binding is None:
+            return
+        render_media_view(
+            _media.left_out(messages, lambda k: binding_sees_kind(binding, k))
+        )
 
     def describe_media(self, refs: list) -> dict[str, str]:
         """매체마다 설명 호출 하나 — 그 매체 하나와 종류의 지침만(결정 16, `media.describe_request`), 시스템
