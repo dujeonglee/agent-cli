@@ -874,3 +874,111 @@ class TestStopRepliesAreStopped:
             (rec["success"], rec.get("stopped")),
             (peer_rec["success"], peer_rec.get("stopped")),
         ) == ((False, True), (False, True), (False, True))
+
+
+# ── 회신이 먼저 (PROP-reply-before-dead, v10.179.1) ────────────────────────────────────────
+#
+# 규칙(`AgentRegistry.awaited_replies` 의 docstring): 배달 먼저, 지우기는 뒤 — 요청자는 "받는 쪽이 죽었고 내 요청은
+# 세지 않는다" 또는 "내 요청의 줄이 닫혔다" 를 그 회신이 상자에 들기 **전에** 보지 않는다. 관찰 자리는 결정적이다 —
+# 워커 스레드가 그 일을 하는 순간 같은 스레드에서 읽는다: 내려오는 길은 ``state`` 가 "dead" 가 된 직후(`_Watched`),
+# 정지 길(집기 전 ✕ — 옛 R3)은 줄 선 요청의 줄을 닫은 직후(``_post.remove_queued``).
+
+
+class _Watched(AgentInstance):
+    """``state`` 가 "dead" 가 된 직후 ``probe(self)`` 를 부른다 — 그 대입을 한 스레드에서."""
+
+    probe = None
+
+    def __setattr__(self, name, value):
+        super().__setattr__(name, value)
+        if name == "state" and value == "dead" and type(self).probe is not None:
+            type(self).probe(self)
+
+
+def _replies_at_death(reg, tm, p6) -> dict:
+    """그 순간 요청자들이 볼 수 있는 것 — 회신이 상자에 있나, 줄이 아직 기다림으로 세어지나."""
+    return {
+        "main_reply": bool(main_mail(reg, "r-42")),
+        "peer_reply": any(i["re"] == "r-41" for i in peer_replies(p6)),
+        "main_awaits": [r["id"] for r in reg.awaited_replies("main")],
+    }
+
+
+class TestReplyBeforeDeadComingDown:
+    def _watch(self, reg, stage, *, run, tag, monkeypatch):
+        tm = spawn(reg, run=run)
+        p6 = TestGoneAgentQueue()._queue_behind(reg, stage, tm, tag)
+        seen: list[dict] = []
+        monkeypatch.setattr(
+            _Watched, "probe", lambda t: seen.append(_replies_at_death(reg, t, p6))
+        )
+        tm.__class__ = _Watched
+        stage.absorb[tag].set()
+        assert until(lambda: gone(tm))
+        return seen
+
+    def test_run_agent_that_finishes(self, reg, stage, monkeypatch):
+        seen = self._watch(reg, stage, run=True, tag="GATE81", monkeypatch=monkeypatch)
+        # 지금: "dead" 가 먼저 — 그 순간 회신은 아직 없고 main 의 기다림에서도 빠졌다
+        assert seen == [{"main_reply": False, "peer_reply": False, "main_awaits": []}]
+
+    def test_worker_that_dies(self, reg, stage, monkeypatch):
+        seen = self._watch(reg, stage, run=False, tag="DIE81", monkeypatch=monkeypatch)
+        assert seen == [{"main_reply": False, "peer_reply": False, "main_awaits": []}]
+
+
+class TestReplyBeforeDeadStopBeforePick:
+    """✕ 가 줄 선 요청을 집기 전에 온다 — 옛 R3. 줄이 닫히는 순간 회신이 상자에 있어야 한다."""
+
+    def test_row_closes_after_the_reply_is_in(self, reg, stage, monkeypatch):
+        p6 = peer(reg)
+        tm = spawn(reg)
+        busy_with(reg, stage, tm, "HOLD82", "r-80", author=f"agent:{p6.key}")
+        assert not reg.request(tm.key, "check names", author="main", item_id="r-81")
+        assert not reg.request(
+            tm.key, "NEXT parser", author=f"agent:{p6.key}", item_id="r-82"
+        )
+        seen: list[dict] = []
+        real = reg._post.remove_queued
+
+        def watched(addr):
+            real(addr)
+            if addr == f"agent:{tm.key}":
+                # `take_reply` 의 판정과 같은 것: 회신이 있으면 그것, 없고 줄이 닫혔으면 None(R3 의 증상)
+                row = reg._post.row("r-81")
+                seen.append(
+                    {
+                        "main_reply": bool(main_mail(reg, "r-81")),
+                        "peer_reply": any(i["re"] == "r-82" for i in peer_replies(p6)),
+                        "row_open": row is not None and row.state != "closed",
+                    }
+                )
+
+        monkeypatch.setattr(reg._post, "remove_queued", watched)
+        assert reg.kill(tm.key) == ""
+        assert until(lambda: gone(tm))
+        # 지금: 줄을 먼저 닫는다 — 그 순간 회신이 없어 `take_reply` 는 None 을 돌려줬을 것이다
+        assert seen == [{"main_reply": False, "peer_reply": False, "row_open": False}]
+
+
+class TestReplyBeforeDeadLateRequest:
+    """살아 있음 판정을 지난 요청이 넣기 전에 받는 쪽이 내려왔다."""
+
+    def test_late_request(self, reg, monkeypatch):
+        tm = peer(reg, key="agt-late0001")
+        calls = []
+        real = reg._agent_alive
+
+        def alive(addr):
+            # 첫 판정(요청의 문 앞)은 살아 있다 — 그 직후 내려온다
+            calls.append(addr)
+            if addr == f"agent:{tm.key}" and len(calls) == 1:
+                tm.state = "dead"
+                return True
+            return real(addr)
+
+        monkeypatch.setattr(reg, "_agent_alive", alive)
+        err = reg.request(tm.key, "late one", author="main", item_id="r-90")
+        # 지금: 받아들였다 — 죽은 상자에 줄 서고 회신은 영영 없다
+        assert err == ""
+        assert [v.id for v in reg.queued_for(f"agent:{tm.key}")] == ["r-90"]
