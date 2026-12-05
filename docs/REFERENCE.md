@@ -2084,7 +2084,32 @@ python -m agent_cli.prompts.inventory --html inventory.html   # 훑어보는 페
 
 ### 영상 입력 (v10.180.0)
 
-> 설계: `docs/vision/DESIGN.md` §16
+> 설계: `docs/vision/DESIGN.md` §16~§19, 실측과 열린 발견은 §20
+
+**쓰는 법 (v10.183.1 정리)**
+
+1. **모델 엔트리에 두 칸** — `~/.agent-cli/models.json` 의 그 서버·모델 칸에 적습니다. 하니스는 탐지하지 않습니다.
+   - `video_input` — 영상 조각의 모양. 값은 셋입니다.
+     - "video_url" — 데이터 URI. **oMLX(Qwen3.6-35B)로 확인했습니다.**
+     - "file" — LiteLLM 문서(Gemini·Vertex)의 모양. 살아 있는 서버로 확인하지 않았습니다.
+     - "input_video" — llama.cpp 서버 문서의 모양(base64 원문을 `data` 하나로). 살아 있는 서버로 확인하지 않았습니다.
+     - 키가 없으면 영상을 못 받는 모델입니다. 다른 값이면 부팅이 `models.json: video_input "<값>" is not one of video_url, file, input_video` 로 끝납니다(종료 `2`).
+   - `separate_media` — 값 `true` 이면 한 호출에 그림과 영상 중 한 종류만 싣습니다(가장 나중에 들어온 종류). 서버가 둘을 한 요청에 받지 못할 때 적습니다 — oMLX 의 Qwen3.6 은 `Video input cannot be combined with image or audio input in the same request.` 로 거절합니다.
+2. **보여 주기**
+   - CLI: `agent-cli run "…" --video demo.mp4` (반복 가능, `--image` 와 함께도 됩니다).
+   - 웹: 📎·붙여넣기·끌어놓기. 받는 형식은 MP4·MOV·WebM·MKV 입니다(파일 머리로 판정).
+3. **모델이 열기** — 영상을 받는 모델에는 `view_video` 도구가 있습니다. `read_file` 로 영상을 열면 하니스가 `view_video` 호출로 바꿉니다.
+4. **화면의 표시 줄** — 카드의 영상·그림 아래 `Blocked: <사유>` · `Not shown to the model — …` · `Left out of the last request — …` 와 접힌 `Description` (아래 "카드의 표시 줄").
+
+**한계**
+
+- **영상 하나의 크기** — 하니스는 상한을 두지 않습니다. oMLX 는 영상 하나 200 MB 가 상한입니다(서버의 `Video payload exceeds 209715200 bytes.`).
+- **한 호출에 한 종류** — `separate_media` 모델에서는 그림과 영상이 한 호출에 함께 가지 않습니다. 빠진 쪽은 한 줄(설명이 있으면 설명과 함께)이 됩니다.
+- **토큰** — 하니스는 영상 하나를 길이와 무관하게 12,000 토큰으로 셉니다(압축 판정과 결과 하나의 상한). 실측: 12초 클립은 약 2.8K, 60초·240초 클립은 약 12K 토큰이었습니다.
+- **디스크** — 첨부한 영상은 두 벌 남습니다(업로드 원본 `.agent-cli/tmp/uploads/` 와 보관본 `.agent-cli/media/`). 작업 폴더 안의 영상은 스냅샷 저장소에도 한 벌 더 들어갑니다. 보관소(`.agent-cli/media/`)를 지우는 정리는 없습니다.
+- **메모리** — 영상이 실린 호출 하나 동안 하니스 프로세스는 파일 크기의 약 6배를 씁니다(실측: 50 MB 영상 → 최대 365 MB, 200 MB 영상 → 최대 1,253 MB). 영상은 호출마다 읽어 인코딩하고 기억하지 않습니다.
+
+**자세히**
 
 - **보여 주기** — `agent-cli run "이 영상에서 마지막에 나오는 문장은?" --video demo.mp4`(반복 가능, MP4·MOV·WebM·MKV — 파일 머리로 판정, 확장자는 보지 않습니다). 모델 엔트리에 `video_input` 이 있어야 합니다 — 없으면 `--video: model '<m>' takes no video input (models.json video_input is not set).` 로 바로 끝납니다. `--image` 와 함께 주면 그림들 다음에 영상들이 실립니다. 웹은 아래 "웹" 항목.
 - **원본 그대로** — 하니스는 프레임을 뽑거나 줄이지 않고, 크기 상한도 두지 않습니다(서버의 상한은 서버의 거절로 옵니다). 기록에는 경로·mime·바이트·sha256 만, 글에는 `[video: demo.mp4 (4.1 MB)]` 자리표시가 남고 보관소(`.agent-cli/media/`)에 사본이 남습니다. 영상의 base64 는 메모리에 남기지 않고 호출마다 읽습니다(그림은 지금처럼 기억합니다). 토큰은 영상 하나 12,000 으로 셉니다(압축 시점만).
