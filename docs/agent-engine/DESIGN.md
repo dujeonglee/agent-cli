@@ -64,7 +64,7 @@ tool_bridge._invoke_agent ─▶ agent_modes.tool_agent(args, registry, caller=C
 
 ### 2.2 결과 = 회신 · 장부 · 제자리 대기
 
-- **보내기.** run 의 과제와 `message` 요청은 받는 쪽 받은편지함에 들어갈 때(`_enqueue`; main 앞이면 `message_to_main`)
+- **보내기.** run 의 과제와 `message` 요청은 받는 쪽 받은편지함에 들어갈 때(`_enqueue_in_section` — 받는 쪽이 살아 있는지 그 구간에서 다시 본다, v10.179.1; main 앞이면 `message_to_main`)
   보낸 쪽 기록 `_sent[요청자][r-…]` 에 적힌다. 받는 쪽 빚이 끝날 때 지운다(`_close_sent` — `reply` 로 갚음, 요청자에게
   `message` 로 갚음, 런 끝의 답 없음 회신, 정지로 버림). 받는 쪽이 죽었으면 보이지 않는다.
 - **장부.** `Ledger.awaited`(질문 포트 `awaited` → `awaited_replies`)가 그것을 읽어 `## Open Items` 의 둘째 절
@@ -174,7 +174,7 @@ Decide whether to continue another way or report back to the user.
 `answer_debts_as_stopped`)가, 런 없이 남은 빚·대기 요청·하위 run 은 워커가 죽을 때(`_answer_after_stop`) 보낸다.
 
 **스스로 내려간 에이전트 (v10.146.1).** 에이전트가 어떤 이유로든 내려가면(더는 상자를 읽지 않으면) 그 상자에 줄 선
-요청을 모두 닫고 요청자마다 사실 한 통을 보낸다 — ✕ 의 removed 와 같은 길(`_answer_queued`)이다. 사람의 정지가 아니라
+요청을 모두 닫고 요청자마다 사실 한 통을 보낸다 — ✕ 의 removed 와 같은 길(`_come_down`)이다. 사람의 정지가 아니라
 원인(`stop_cause`)이 비어 있는 두 경우: 과제를 끝낸 run 에이전트(표지 `ended`)와 예외로 죽은 워커(표지 `died`). 표지에
 `by` 가 없고, 회신은 요청자를 깨운다. 세션 종료는 여기에 들지 않는다(재시작은 줄 선 요청을 올리지 않는다, 5c-0).
 
@@ -182,6 +182,13 @@ Decide whether to continue another way or report back to the user.
 닫는다 — 정지의 stopped 와 같은 길(`_answer_debts`)이다. 죽은 런의 활동·생각은 믿을 수 없어 싣지 않는다. 요청자가 이미
 죽어 못 간 빚은 멈춘 런처럼 버린다(`run_ended(stopped=True)`). main 의 `died` 메일은 그대로 간다(main 이 요청자면 그
 메일과 회신을 함께 받는다). 과제를 끝낸 run 에이전트가 답하지 않고 남긴 빚은 런 끝의 답 없음 회신이 닫는다(이 규칙 밖).
+
+**회신이 먼저 (v10.179.1).** `_come_down` 은 줄 선 요청의 회신 배달·줄 닫기·(내려오는 길이면) `state = "dead"` 를
+**한 `_cv` 구간**에서 한다 — 요청자는 "받는 쪽이 죽었고(또는 내 줄이 닫혔고) 회신도 없다" 를 보지 않는다(`awaited_replies` 의
+규칙: 배달 먼저, 지우기는 뒤). 사망 통지와 집어 든 빚의 회신은 그 앞, 아직 살아 있는 동안 간다. 종전엔 "dead" 가 먼저
+찍히고 줄을 닫은 뒤 락 밖에서 회신해, 그 틈의 `wait` 가 `nothing would wake you` 로 거절됐다(오라클 s25 소크 750회 중 1회)
+— 정지 길에서는 `@<profile>` 명령의 `take_reply` 가 회신 없이 닫힌 줄을 보고 실패했다(R3). 정지 길의 "dead" 자리(정지가
+선 순간부터 회신까지 — 별도 제안)는 바뀌지 않았다.
 
 ```
 ── reply [n-5] from agt-B re [r-9] · ended ──

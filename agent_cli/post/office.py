@@ -186,7 +186,7 @@ class PostOffice:
 
     def remove_queued(self, addr: str) -> None:
         """✕ — 줄 선 봉투를 모두 뺀다. 줄이 있는 봉투(요청·사람의 말)는 dropped, 줄 없는 봉투는 그냥 지운다. 요청자에게
-        가는 회신은 부르는 쪽이 따로 보낸다(`AgentRegistry._answer_queued` — 표지 ``removed by …``·``stopped by …``·
+        가는 회신은 부르는 쪽이 같은 락 구간에서 먼저 보낸다(`AgentRegistry._come_down` — 표지 ``removed by …``·``stopped by …``·
         ``ended``·``died``)."""
         with self.cv:
             gone = self._box(addr).remove_all()
