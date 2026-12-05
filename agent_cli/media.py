@@ -202,18 +202,18 @@ def resolve_file(ref: MediaRef) -> Path | str:
     """기록된 그 내용을 담은 파일 — 보관본, 없으면 해시가 맞는 원본.
 
     실패하면 사유 문자열("file missing" · "file changed since it was recorded").
-    보관본이 없는 건 보관에 실패한 경우다. 해시가 없는 참조는 원본을 그대로 믿는다."""
-    if ref.sha256:
-        # mime 을 모르면(웹 ``?v=`` — 해시만 온다) 모든 형식을 다 본다.
-        mimes = (ref.mime,) if ref.mime in _EXT else tuple(_EXT)
-        for m in mimes:
-            kept = stored_path(ref.sha256, m)
-            if kept.is_file():
-                return kept
+    보관본이 없는 건 보관에 실패했거나 보관소를 지운 경우다. 참조는 모두 :func:`make_ref` 가
+    만들어 해시가 늘 있다."""
+    # mime 을 모르면(웹 ``?v=`` — 해시만 온다) 모든 형식을 다 본다.
+    mimes = (ref.mime,) if ref.mime in _EXT else tuple(_EXT)
+    for m in mimes:
+        kept = stored_path(ref.sha256, m)
+        if kept.is_file():
+            return kept
     p = Path(ref.path)
     if not p.is_file():
         return "file missing"
-    if ref.sha256 and _file_sha(p) != ref.sha256:
+    if _file_sha(p) != ref.sha256:
         return "file changed since it was recorded"
     return p
 
@@ -336,7 +336,7 @@ def encode(ref: MediaRef) -> tuple[str, str] | str:
     if isinstance(hit, str):  # 캐시된 실패 사유 — 같은 파일이면 같은 사유
         return hit
     sha, mime, b64 = hit
-    if ref.sha256 and sha != ref.sha256:
+    if sha != ref.sha256:
         return "file changed since it was recorded"
     return mime, b64
 
