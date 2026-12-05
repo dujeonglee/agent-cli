@@ -684,15 +684,35 @@ class LLMCaller:
         # 하나도 안 흘러 게이트웨이(LiteLLM)가 504 로 끊었다(5xx 재시도도 같은
         # 결과). 본 호출과 같은 ``stream_with_reconnect`` 경로·같은 무진전 노브를
         # 탄다. 요약 글은 화면에 그리지 않는다 — 콜백은 no-op, 결과는 응답에서.
-        response = self.provider.call(
+        response = self._side_call(
+            summarisation_prompt, messages, summary_max_output_tokens(caps)
+        )
+        return self._summary_text(response)
+
+    def _side_call(
+        self,
+        system: str,
+        messages: list[dict],
+        max_tokens: int,
+        *,
+        interrupt_check=None,
+    ):
+        """옆 호출 하나 — 본 호출이 아닌 짧은 요청(전사 모양 요약, 매체 설명). 사고는 끄고(명시), 출력은
+        ``max_tokens`` 까지, 도구·문법 없음, 스트리밍(콜백은 버린다 — 글은 응답에서). 세션의 샘플링·무진전
+        노브는 본 호출과 같다. 재시도 대기 중인 뺌(`_leave_out`)도 같이 얹는다.
+
+        ``interrupt_check``: 사람의 정지를 볼지 — 요약은 보지 않고(종전 그대로), 설명은 본다."""
+        caps = self.cfg.capabilities
+        return self.provider.call(
             messages=_media.with_blocked(messages, self._leave_out),
-            system=summarisation_prompt,
+            system=system,
             model=self.cfg.model,
             capabilities=caps,
             on_chunk=_discard_chunk,
+            interrupt_check=interrupt_check,
             settings=CallSettings(
                 thinking=False,
-                max_output_tokens=summary_max_output_tokens(caps),
+                max_output_tokens=max_tokens,
                 sampling=self.ctx.sampling if self.ctx else None,
                 stream_idle_timeout_s=(
                     self.ctx.stream_idle_timeout_s
@@ -704,7 +724,6 @@ class LLMCaller:
                 ),
             ),
         )
-        return self._summary_text(response)
 
     def _boundary_summary_call(self, messages: list[dict]):
         """경계 모양 요청 (v10.123.0) — 본 호출과 같은 머리, 사고 끔, 출력 상한.
