@@ -3481,16 +3481,58 @@ class TestWorkspaceFile:
 
 
 class TestWorkspaceFileVideo:
-    """``GET /api/workspace/file`` 와 영상 (영상 입력 5단계)."""
+    """``GET /api/workspace/file`` 와 영상 (영상 입력 5단계) — 서빙·범위 응답·보관본."""
 
-    def test_video_file_is_not_served(self, server_and_client, tmp_path):
+    def _video(self, server, tmp_path):
         from tests.test_media_video import mp4_bytes
 
+        server.workspace = tmp_path.resolve()
+        data = mp4_bytes() + bytes(range(256)) * 40
+        (tmp_path / "demo.mp4").write_bytes(data)
+        return data
+
+    def test_video_file_is_served_with_its_mime(self, server_and_client, tmp_path):
+        server, _, client = server_and_client
+        data = self._video(server, tmp_path)
+        r = client.get("/api/workspace/file?token=testtoken&path=demo.mp4")
+        assert r.status_code == 200 and r.content == data
+        assert r.headers["content-type"].startswith("video/mp4")
+        assert r.headers.get("accept-ranges") == "bytes"
+
+    def test_range_request_is_206_with_the_slice(self, server_and_client, tmp_path):
+        server, _, client = server_and_client
+        data = self._video(server, tmp_path)
+        r = client.get(
+            "/api/workspace/file?token=testtoken&path=demo.mp4",
+            headers={"Range": "bytes=100-199"},
+        )
+        assert r.status_code == 206
+        assert r.content == data[100:200]
+        assert r.headers["content-range"] == f"bytes 100-199/{len(data)}"
+
+    def test_store_copy_plays_what_was_recorded(self, server_and_client, tmp_path):
+        """덮어쓴 영상도 ``?v=sha`` 면 그때의 바이트 — 범위 요청도 보관본에서."""
+        from agent_cli import media
+
+        server, _, client = server_and_client
+        old = self._video(server, tmp_path)
+        ref = media.make_ref(tmp_path / "demo.mp4")
+        (tmp_path / "demo.mp4").write_bytes(old[:200])
+        url = f"/api/workspace/file?token=testtoken&path=demo.mp4&v={ref.sha256}"
+        r = client.get(url)
+        assert r.status_code == 200 and r.content == old
+        r = client.get(url, headers={"Range": "bytes=0-9"})
+        assert r.status_code == 206 and r.content == old[:10]
+
+    def test_text_file_names_both_kinds(self, server_and_client, tmp_path):
         server, _, client = server_and_client
         server.workspace = tmp_path.resolve()
-        (tmp_path / "demo.mp4").write_bytes(mp4_bytes())
-        r = client.get("/api/workspace/file?token=testtoken&path=demo.mp4")
-        assert r.status_code == 400 and "not an image" in r.text
+        (tmp_path / "t.txt").write_text("x")
+        r = client.get("/api/workspace/file?token=testtoken&path=t.txt")
+        assert r.status_code == 400
+        assert r.json()["detail"] == (
+            "not a PNG/JPEG/GIF/WebP image or MP4/MOV/WebM/MKV video"
+        )
 
 
 class TestWorkspaceFileVersion:

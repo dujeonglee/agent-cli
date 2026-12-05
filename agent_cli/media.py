@@ -193,6 +193,15 @@ def sniff(head: bytes) -> str | None:
     return None
 
 
+def sniff_file(path: Path) -> str | None:
+    """파일의 매체 형식(어느 종류든) — 못 읽거나 알아보는 형식이 아니면 None."""
+    try:
+        with open(path, "rb") as f:
+            return sniff(f.read(SNIFF_HEAD))
+    except OSError:
+        return None
+
+
 def make_ref(path: str | Path) -> MediaRef:
     """파일 → :class:`MediaRef`. 알아보는 형식이 아니면 ``ValueError``.
 

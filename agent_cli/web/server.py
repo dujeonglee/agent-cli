@@ -8,7 +8,7 @@ Endpoints (not exhaustive — see the route decorators):
   - ``POST /api/media/upload?name=`` — stage one image under
     ``.agent-cli/tmp/uploads/`` and return its ``MediaRef`` (v10.60.0)
   - ``GET  /api/images/support`` — ``{supported: true|false|null}`` without probing
-  - ``GET  /api/workspace/file?path=`` — serve one workspace **image** (thumbnails)
+  - ``GET  /api/workspace/file?path=`` — serve one workspace **media** file (thumbnails, players; ranges)
   - ``POST /api/stop``   — stop the in-flight chat/skill/agent turn; body ``{"scope"}`` (v10.142.0):
     ``"main"`` (default) · ``"agents"`` (every working agent's run) · ``"all"`` (both)
   - ``POST /api/agent/{key}/stop`` — ■ stop that agent's run (a run agent comes down, v10.142.0)
@@ -60,7 +60,6 @@ from fastapi.staticfiles import StaticFiles
 from sse_starlette.sse import EventSourceResponse
 from starlette.background import BackgroundTask
 
-from agent_cli import images as _images
 from agent_cli import media as _media
 from agent_cli.command_table import IMAGES_NOT_TAKEN, command_kind, web_input_is_command
 from agent_cli.confirm import ACTION_OF, answer_command
@@ -1304,13 +1303,14 @@ def create_app(server: WebServer) -> FastAPI:
 
     @app.get("/api/workspace/file")
     async def workspace_file(path: str = Query(..., min_length=1), v: str = ""):
-        """워크스페이스 안 **이미지** 하나를 그대로 준다 (v10.60.0) — 사용자·관찰
-        카드의 썸네일과 원본 보기. 범위는 워크스페이스 전부(사용자 결정) 이되
-        이미지만: 매직 바이트가 아니면 400. 밖이면 400, 없으면 404.
+        """워크스페이스 안 **매체**(그림·영상) 하나를 그대로 준다 (v10.60.0, 영상은 5단계) — 사용자·관찰
+        카드의 썸네일·플레이어와 원본 보기. 범위는 워크스페이스 전부(사용자 결정) 이되 매체만: 파일 머리가
+        알아보는 형식이 아니면 400. 밖이면 400, 없으면 404. ``Range`` 요청은 ``FileResponse`` 가 206 으로
+        답한다 — ``<video>`` 의 탐색이 그것으로 일부만 받는다.
 
         ``v`` (v10.101.0) = 참조의 ``sha256``: 그 내용의 보관본을 주고, 보관본이
-        없으면 해시가 맞는 원본만 준다 — 바뀌었으면 404. 카드는 그때의 그림을
-        그린다(지금 파일의 새 그림이 옛 카드에 나오지 않는다). ``v`` 가 없으면
+        없으면 해시가 맞는 원본만 준다 — 바뀌었으면 404. 카드는 그때의 매체를
+        그린다(지금 파일의 새 내용이 옛 카드에 나오지 않는다). ``v`` 가 없으면
         (마크다운 그림 — 참조가 없다) 지금 파일."""
         p = server._safe_workspace_path(path)
         if v:
@@ -1320,15 +1320,12 @@ def create_app(server: WebServer) -> FastAPI:
             got = _media.resolve_file(ref)
             if isinstance(got, str):
                 raise HTTPException(status_code=404, detail=got)
-            mime = _images.sniff_file(got)
-            if mime is None:
-                raise HTTPException(status_code=400, detail="not an image")
-            return FileResponse(got, media_type=mime, headers=_NO_CACHE_HEADERS)
-        if not p.is_file():
+            p = got
+        elif not p.is_file():
             raise HTTPException(status_code=404, detail="not found")
-        mime = _images.sniff_file(p)
+        mime = _media.sniff_file(p)
         if mime is None:
-            raise HTTPException(status_code=400, detail="not an image")
+            raise HTTPException(status_code=400, detail=_media.NOT_MEDIA)
         return FileResponse(p, media_type=mime, headers=_NO_CACHE_HEADERS)
 
     # ── Changes 패널 (v10.137.0, docs/snapshot/DESIGN.md §7) ──
