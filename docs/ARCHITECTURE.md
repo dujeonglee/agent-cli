@@ -78,7 +78,7 @@ agent_cli/
 ├── main_input.py            main 앞 사람의 입력 `MainInput` — 창구의 main 상자에 봉투로 넣기·보이기·취소·런을 열 것 기다리기
 ├── item_ids.py              열린 항목 id `<접두>-<토큰>` 의 할당·해석 — 접두가 닫는 법을 말한다 (docs/ledger/DESIGN.md)
 ├── images.py                그림 종류에 고유한 것 — 형식·크기 판정, 자리표시, 축소, 손상본 판정, 공급자 조각 모양, 능력 프로브 그림 (docs/vision/DESIGN.md)
-├── media.py                 매체 입력 — 종류 표 `KINDS`, 참조 `MediaRef`·보관본(`.agent-cli/images/`)·올리기·공급자 경계 `expand` (docs/vision/DESIGN.md §14)
+├── media.py                 매체 입력 — 종류 표 `KINDS`, 참조 `MediaRef`·보관본(`.agent-cli/media/`)·올리기·공급자 경계 `expand` (docs/vision/DESIGN.md §14)
 ├── memory.py                세션 메모리 `memory.jsonl` — 압축·resume 를 넘기는 노트와 꼬리 색인 (docs/session-memory/DESIGN.md)
 ├── jobs.py                  백그라운드 작업 `JobRegistry` — `shell` `background` 의 자식 프로세스·로그·종료 통지 (docs/jobs/DESIGN.md)
 ├── snapshot.py              워크스페이스 git 그림자 저장소 스냅샷 `GitSnapshot` (docs/snapshot/DESIGN.md)
@@ -582,8 +582,8 @@ assistant 레코드를 읽는 곳은 `session/records.py::iter_record_ops` 하�
 
 > 설계: `docs/context-compaction/DESIGN.md`. 이미지: `docs/vision/DESIGN.md`.
 
-레코드와 요청 메시지의 `content` 는 끝까지 문자열이다. 이미지는 user 레코드의 `images: [ImageRef]`(경로·크기·sha256)로 실리고
-`content` 에는 자리표시 줄 `[image: path (W×H)]` 이 들어간다. 파일은 공급자 경계(`images.expand`)에서만 읽는다.
+레코드와 요청 메시지의 `content` 는 끝까지 문자열이다. 매체(그림)는 user 레코드의 `media: [MediaRef]`(경로·크기·sha256)로 실리고
+`content` 에는 자리표시 줄 `[image: path (W×H)]` 이 들어간다. 파일은 공급자 경계(`media.expand`)에서만 읽는다.
 
 #### 세 흐름
 
