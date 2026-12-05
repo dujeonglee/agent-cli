@@ -308,10 +308,14 @@ class AgentLoop:
             # 미답 요청의 원문은 압축·FIFO 에서 핀 (v10.41.0) — 라이브로 읽는다:
             # 런 도중 흡수된 요청도, 답해서 빠진 요청도 다음 압축에 바로 반영.
             self.ctx.set_open_requests(self._state.ledger.pin_ids)
-            # 압축 뒤 이미지 목록이 다시 보는 도구를 이름으로 대게 (v10.77.0) —
+            # 압축 뒤 매체 목록이 다시 보는 도구를 이름으로 대게 (v10.77.0 그림, v10.182.0 매체) —
             # 그 도구가 이 루프에 있을 때만.
-            self.ctx.set_image_viewer(
-                "view_image" if "view_image" in self._config.tools_list else None
+            self.ctx.set_media_viewers(
+                [
+                    t
+                    for t in ("view_image", "view_video")
+                    if t in self._config.tools_list
+                ]
             )
 
     # ── property 브리지 ──────────────────────────────────────────

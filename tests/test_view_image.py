@@ -14,7 +14,7 @@ import json
 
 import pytest
 
-from agent_cli.context.manager import ContextManager, images_block_head
+from agent_cli.context.manager import ContextManager, media_block_head
 from agent_cli.dialects import get as get_dialect
 from agent_cli.dialects.base import Op
 from agent_cli.loop.reroute import reroute
@@ -278,7 +278,7 @@ def _block(ctx):
     return [
         m["content"]
         for m in ctx.get_messages()
-        if str(m.get("content", "")).startswith("## Images viewed")
+        if str(m.get("content", "")).startswith("## Media viewed")
     ]
 
 
@@ -287,29 +287,35 @@ class TestCompaction:
         ctx = _ctx(tmp_path)
         assert _block(ctx) == []
         ctx.compact_now()
-        assert ctx.image_list == ["a.jpg (1240×1754)", "b.jpg (1240×1754)"]
+        assert ctx.media_list == ["a.jpg (1240×1754)", "b.jpg (1240×1754)"]
         assert _block(ctx) == [
-            f"{images_block_head()}\n\n- a.jpg (1240×1754)\n- b.jpg (1240×1754)"
+            f"{media_block_head()}\n\n- a.jpg (1240×1754)\n- b.jpg (1240×1754)"
         ]
         heads = [str(m.get("content", "")) for m in ctx.get_messages()]
         summary = next(i for i, c in enumerate(heads) if c.startswith("## Summary"))
-        images = next(i for i, c in enumerate(heads) if c.startswith("## Images"))
+        images = next(i for i, c in enumerate(heads) if c.startswith("## Media"))
         assert summary < images
 
     def test_head_names_the_viewer_only_when_the_loop_has_it(self, tmp_path):
         ctx = _ctx(tmp_path)
         ctx.compact_now()
-        # 루프가 알려 주기 전(기본): 다시 보는 길을 말하지 않는다
+        # 루프가 알려 주기 전(기본): 다시 보는 길을 말하지 않는다 (v10.182.0 W9 — 종전 "## Images viewed …")
         assert _block(ctx)[0].split("\n")[0] == (
-            "## Images viewed in earlier turns — their pictures left with the "
-            "summarized turns"
+            "## Media viewed in earlier turns — they left with the summarized turns; "
+            "each line keeps its description"
         )
-        ctx.set_image_viewer("view_image")
-        assert _block(ctx)[0].startswith(
-            "## Images viewed in earlier turns — their pictures left with the "
-            "summarized turns; viewing one again with view_image shows it\n"
+        ctx.set_media_viewers(["view_image"])
+        assert _block(ctx)[0].split("\n")[0] == (
+            "## Media viewed in earlier turns — they left with the summarized turns; "
+            "each line keeps its description; view_image shows one again"
         )
-        ctx.set_image_viewer(None)
+        ctx.set_media_viewers(["view_image", "view_video"])
+        assert (
+            _block(ctx)[0]
+            .split("\n")[0]
+            .endswith("; view_image or view_video shows one again")
+        )
+        ctx.set_media_viewers([])
         assert "again" not in _block(ctx)[0]
 
     def test_loop_tells_the_context_its_viewer(self, tmp_path):
@@ -318,7 +324,7 @@ class TestCompaction:
         from tests.loop_ports import TEST_PORTS
         from tests.loopkit import make_loop
 
-        for vision, expect in ((True, "view_image"), (False, None)):
+        for vision, expect in ((True, ["view_image"]), (False, [])):
             ctx = ContextManager(tmp_path / f"s{vision}", max_context_tokens=100_000)
             make_loop(
                 ports=TEST_PORTS,
@@ -334,19 +340,16 @@ class TestCompaction:
                 dialect=get_dialect("json_fc"),
                 ctx=ctx,
             )
-            assert ctx._image_viewer == expect
+            assert ctx._media_viewers == expect
 
-    def test_summariser_sees_the_evicted_pictures_once_each(self, tmp_path):
+    def test_summariser_gets_no_pictures(self, tmp_path):
+        """v10.182.0 (§18): 전사 요약에 그림을 붙이지 않는다 — 무엇이었는지는 목록의 설명이 지킨다.
+        종전: 내보낸 그림을 한 번씩 붙이고 "The images from this transcript are attached below, …" 를 적었다."""
         seen: list = []
         ctx = _ctx(tmp_path, seen=seen)
         ctx.compact_now()
         (msg,) = seen[-1]
-        # a.jpg 를 두 번 봤어도 같은 그림은 한 번
-        assert [r["path"] for r in msg["media"]] == ["a.jpg", "b.jpg"]
-        assert msg["content"].endswith(
-            "The images from this transcript are attached below, in this order:"
-            "\n1. a.jpg\n2. b.jpg"
-        )
+        assert "media" not in msg and "attached below" not in msg["content"]
 
     def test_blind_model_summariser_gets_no_pictures(self, tmp_path):
         seen: list = []
@@ -359,12 +362,13 @@ class TestCompaction:
         ctx = _ctx(tmp_path)
         ctx.compact_now()
         again = ContextManager(tmp_path / "s", max_context_tokens=100_000, resume=True)
-        assert again.image_list == ctx.image_list
+        assert again.media_list == ctx.media_list
 
     def test_known_blind_model_gets_no_list(self, tmp_path):
+        """볼 수 없는 종류는 보인 적이 없으니 목록에 오르지 않는다(종전: 목록은 쌓되 블록만 숨겼다)."""
         ctx = _ctx(tmp_path, vision=False)
         ctx.compact_now()
-        assert ctx.image_list and _block(ctx) == []
+        assert ctx.media_list == [] and _block(ctx) == []
 
     def test_summary_prompt_asks_for_images_only_when_there_were_some(self):
         from unittest.mock import MagicMock

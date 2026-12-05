@@ -236,15 +236,6 @@ def test_a_blocked_ref_costs_no_tokens():
     assert media.message_media_tokens({"media": [blocked]}) == 0
 
 
-def test_the_summariser_does_not_get_a_blocked_image():
-    from agent_cli.context.manager import _evicted_image_refs
-
-    ok = {"path": "a.png", "mime": "image/png", "bytes": 1, "sha256": "a"}
-    bad = {"path": "b.png", "mime": "image/png", "bytes": 1, "sha256": "b"}
-    bad["blocked"] = images.SERVER_UNDECODABLE
-    assert _evicted_image_refs([{"media": [ok, bad]}]) == [ok]
-
-
 def test_new_media_is_what_came_after_the_last_assistant_message():
     def m(role, *shas, blocked=()):
         refs = [

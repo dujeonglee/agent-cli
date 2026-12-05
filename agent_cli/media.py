@@ -114,6 +114,8 @@ class MediaKind:
     measure: Callable[[bytes], tuple[int, int]] | None
     #: ``content`` 의 자리표시 줄.
     placeholder: Callable[[MediaRef], str]
+    #: 압축 목록 한 줄의 앞 — ``경로 (크기)`` (그림은 가로×세로, 영상은 바이트).
+    label: Callable[[MediaRef], str]
     #: 추정 토큰 (압축 시점 계산).
     tokens: Callable[[MediaRef], int]
     #: 이 종류를 못 보는 모델에 남기는 줄 — 한 메시지에서 같은 줄은 한 번. 설명이 있는 참조는 대신
@@ -142,6 +144,7 @@ KINDS: dict[str, MediaKind] = {
         sniff=images.sniff_image,
         measure=images.measure,
         placeholder=lambda r: images.placeholder_line(r.path, r.width, r.height),
+        label=lambda r: f"{r.path} ({r.width}×{r.height})",
         tokens=lambda r: images.pixel_tokens(r.width, r.height),
         unseen_line=lambda r: images.NOT_SHOWN_TEXT_MODEL,
         unseen_reason="this model cannot view images",
@@ -157,6 +160,7 @@ KINDS: dict[str, MediaKind] = {
         sniff=video.sniff_video,
         measure=None,
         placeholder=lambda r: video.placeholder_line(r.path, r.bytes),
+        label=lambda r: f"{r.path} ({video.human_size(r.bytes)})",
         tokens=lambda r: video.VIDEO_TOKENS,
         unseen_line=lambda r: video.NOT_SHOWN_NO_VIDEO.format(path=r.path),
         unseen_reason="this model takes no video input",

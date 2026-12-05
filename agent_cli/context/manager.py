@@ -55,6 +55,7 @@ from agent_cli.context.render import (
 )
 from agent_cli.dialects import get as _get_dialect
 from agent_cli.prompts.compaction import boundary_instruction, looks_like_summary
+from agent_cli.providers.capabilities import binding_sees_kind
 from agent_cli.render import (
     get_renderer,
     render_compaction_progress,
@@ -376,12 +377,12 @@ class ContextManager:
         # [index:]`` to avoid replaying the summarised prefix.
         self._summary: str = ""
         self._file_list: list[str] = []
-        # 압축이 내보낸 레코드의 이미지 (v10.77.0) — 요약 뒤 목록 블록. 요약기는
-        # 그림을 못 받으므로 무엇을 봤는지는 하니스가 결정적으로 적는다.
-        self._image_list: list[str] = []
-        # 이미지를 다시 보는 도구 이름 (v10.77.0) — 루프가 시작할 때 알려 준다
-        # (`set_image_viewer`). 없으면 목록 머리줄은 도구 이름 없이.
-        self._image_viewer: str | None = None
+        # 압축이 내보낸 레코드의 매체 (v10.77.0 그림, v10.182.0 매체) — 요약 뒤 목록 블록, 줄마다 그 매체의 설명.
+        # 무엇을 봤는지는 하니스가 결정적으로 적는다(docs/vision/DESIGN.md §18).
+        self._media_list: list[str] = []
+        # 매체를 다시 보는 도구 이름들 — 루프가 시작할 때 알려 준다(`set_media_viewers`). 없으면 목록 머리줄은 도구
+        # 이름 없이.
+        self._media_viewers: list[str] = []
         self._compaction_count: int = 0
         self._last_compacted_at: str = ""
         self._last_summary_shape: str = ""
@@ -440,12 +441,13 @@ class ContextManager:
         self._compactor_callback = callback
         self._boundary_room = boundary_room if callback is not None else None
 
-    def set_image_viewer(self, tool: str | None) -> None:
-        """이미지를 다시 보는 도구 이름 — 루프가 시작할 때 알려 준다 (v10.77.0).
+    def set_media_viewers(self, tools: list[str]) -> None:
+        """매체를 다시 보는 도구 이름들(`view_image`·`view_video` 가운데 그 루프에 있는 것) — 루프가 시작할 때
+        알려 준다 (v10.77.0 그림, v10.182.0 매체).
 
-        컨텍스트는 루프의 도구 목록을 모른다. 도구를 좁힌 에이전트도 채널·
-        screenshot 으로 그림을 보므로, 이름은 그 도구가 있는 루프만 싣는다."""
-        self._image_viewer = tool
+        컨텍스트는 루프의 도구 목록을 모른다. 도구를 좁힌 에이전트도 채널·screenshot 으로 매체를 보므로, 이름은
+        그 도구가 있는 루프만 싣는다."""
+        self._media_viewers = list(tools)
 
     def set_recorder(self, recorder) -> None:
         """Register a TurnRecorder instance for compaction event logging
@@ -711,11 +713,11 @@ class ContextManager:
                     "content": (f"## Files touched in earlier turns\n\n{listing}"),
                 }
             )
-        if self._image_list and self._shows_images():
-            # 압축 때만 바뀐다 — 다시 본 그림도 목록에서 빼지 않는다(빼면 이
+        if self._media_list:
+            # 압축 때만 바뀐다 — 다시 본 매체도 목록에서 빼지 않는다(빼면 이
             # 앞자리 블록이 바뀌어 대화 전체를 다시 prefill 한다).
-            listing = "\n".join(f"- {p}" for p in self._image_list)
-            head = images_block_head(self._image_viewer)
+            listing = "\n".join(f"- {p}" for p in self._media_list)
+            head = media_block_head(self._media_viewers)
             result.append({"role": "user", "content": f"{head}\n\n{listing}"})
 
         # Dynamic slice: served from the incremental render mirror. ``None``
@@ -896,14 +898,20 @@ class ContextManager:
         return list(self._file_list)
 
     @property
-    def image_list(self) -> list[str]:
+    def media_list(self) -> list[str]:
         """테스트가 보는 창 — 제품은 부르지 않는다."""
-        return list(self._image_list)
+        return list(self._media_list)
 
-    def _shows_images(self) -> bool:
-        """못 본다고 알려진 모델이면 그림이 보인 적이 없다 — 목록을 싣지 않는다."""
-        caps = self.binding.capabilities if self.binding is not None else None
-        return not (caps is not None and caps.supports_vision is False)
+    def _shows(self, kind: str) -> bool:
+        """이 세션의 모델이 그 매체 종류를 보였을 수 있는가 — 볼 수 없다고 알려진 종류는 보인 적이 없으니 목록에
+        오르지 않는다. 그림은 등록값만 본다(``supports_vision`` 이 거짓으로 알려졌을 때만 아님 — 압축이 프로브하지
+        않는다, 종전 그대로), 영상은 `binding_sees_kind`(탐지 없음). 바인딩이 없으면(테스트·옛 호출자) 본다고 둔다."""
+        if self.binding is None:
+            return True
+        if kind == "image":
+            caps = self.binding.capabilities
+            return not (caps is not None and caps.supports_vision is False)
+        return binding_sees_kind(self.binding, kind)
 
     # ── Compaction / eviction ────────────────────────
 
@@ -1003,8 +1011,8 @@ class ContextManager:
             # Cap and store.
             self._summary = new_summary[:_SUMMARY_CHAR_CAP]
             self._file_list = self._merge_file_lists(self._file_list, new_paths)
-            self._image_list = self._merge_file_lists(
-                self._image_list, _evicted_images(evict_set)
+            self._media_list = self._merge_file_lists(
+                self._media_list, _evicted_media(evict_set, self._shows)
             )
             # P0-8a: hidx 재조립 — 레코드 동일성으로 따라간다. 핀된 요청은
             # evict 구간 **안**에서 retained 로 옮겨지므로 슬라이스로는 안 된다.
@@ -1165,20 +1173,9 @@ class ContextManager:
             )
         else:
             content = "Transcript to summarise:\n\n" + transcript
-        summary_msg: dict = {"role": "user", "content": content}
-        # 그림도 요약기에 (v10.77.0, docs/vision/DESIGN.md §12.3 c): 내보내는
-        # 구간의 그림은 이미 그 구간의 토큰 안에 있었으므로 요약 호출은
-        # 내보내는 절반을 넘지 않는다 — 상한을 따로 두지 않는다. 조각에는
-        # 이름이 없어 순서를 글로 적는다.
-        refs = _evicted_image_refs(evict_set) if self._shows_images() else []
-        if refs:
-            order = "\n".join(f"{i}. {r['path']}" for i, r in enumerate(refs, 1))
-            summary_msg["content"] = (
-                f"{content}\n\nThe images from this transcript are attached "
-                f"below, in this order:\n{order}"
-            )
-            summary_msg["media"] = refs
-        return [summary_msg]
+        # 매체는 붙이지 않는다 (v10.182.0, §18) — 매체가 무엇이었는지는 요약 뒤 목록의 설명이 지킨다(같은 내용을
+        # 두 번 보내지 않는다). 전사의 자리표시 줄로 요약기는 매체가 있었음을 안다.
+        return [{"role": "user", "content": content}]
 
     def _boundary_prefix(self, evict_set: list[dict]) -> tuple[list[dict], int] | None:
         """본 호출 요청 messages 의 **진짜 접두** — 마지막 축출 레코드까지 (v10.123.0).
@@ -1264,7 +1261,7 @@ class ContextManager:
         est = self._sum_tokens(self._cache[rest_start : through + 1])
         if rest_start:
             est += self._scaled_tokens(self._cache[0])
-        heads = [self._summary, *self._file_list, *self._image_list, instruction]
+        heads = [self._summary, *self._file_list, *self._media_list, instruction]
         est += sum(self.estimate_text_tokens(t) for t in heads if t)
         return messages, est
 
@@ -1672,7 +1669,7 @@ class ContextManager:
             {
                 "summary": self._summary,
                 "file_list": list(self._file_list),
-                "image_list": list(self._image_list),
+                "media_list": list(self._media_list),
                 "compaction_count": self._compaction_count,
                 "last_compacted_at": self._last_compacted_at,
                 "dynamic_start_index": self._dynamic_start_index,
@@ -1692,7 +1689,8 @@ class ContextManager:
             return
         self._summary = data.get("summary", "") or ""
         self._file_list = list(data.get("file_list", []) or [])
-        self._image_list = list(data.get("image_list", []) or [])
+        # 옛 ``image_list`` 는 읽지 않는다(1단계와 같은 규칙 — 호환층 없음)
+        self._media_list = list(data.get("media_list", []) or [])
         self._compaction_count = int(data.get("compaction_count", 0) or 0)
         self._last_compacted_at = data.get("last_compacted_at", "") or ""
         self._last_summary_shape = data.get("last_summary_shape", "") or ""
@@ -1763,18 +1761,15 @@ class ContextManager:
         return store.fork_history(self._history_path, target_dir)
 
 
-#: 요약 뒤 이미지 목록 블록의 머리 (v10.77.0, docs/vision/DESIGN.md §12.3).
-#: 다시 보라고 시키지 않는다. "다시 볼 수 있다" 는 루프가 ``set_image_viewer``
-#: 로 그 도구를 알려 줄 때만 말한다.
-def images_block_head(viewer: str | None = None) -> str:
-    """``## Images viewed in earlier turns`` 블록의 머리줄. 다시 보는 길은 그
-    도구가 있을 때만 말한다 — 없는 루프에선 read_file 이 이미지를 못 열고,
+def media_block_head(viewers: list[str] | None = None) -> str:
+    """``## Media viewed in earlier turns`` 블록의 머리줄 (v10.182.0, docs/vision/DESIGN.md §18). 다시 보는 길은
+    그 도구가 그 루프에 있을 때만, 있는 도구만 이름으로 — 없는 루프에선 read_file 이 매체를 못 열고,
     screenshot·MCP 를 다시 부르면 새 그림이라 거짓 약속이 된다."""
     head = (
-        "## Images viewed in earlier turns — their pictures left with the "
-        "summarized turns"
+        "## Media viewed in earlier turns — they left with the summarized turns; "
+        "each line keeps its description"
     )
-    return f"{head}; viewing one again with {viewer} shows it" if viewer else head
+    return f"{head}; {' or '.join(viewers)} shows one again" if viewers else head
 
 
 def _image_refs(rec: dict) -> list[dict]:
@@ -1787,32 +1782,19 @@ def _image_refs(rec: dict) -> list[dict]:
     ]
 
 
-def _evicted_image_refs(records: list[dict]) -> list[dict]:
-    """내보낸 레코드들의 이미지 참조 — 같은 경로·내용은 한 번만, 처음 본 순서. 막힌 참조는
-    뺀다(요약기에 붙지 않으므로 "attached below, in this order" 목록에도 없다)."""
-    seen: set[tuple[str, str]] = set()
-    out: list[dict] = []
-    for rec in records:
-        for r in _image_refs(rec):
-            if not r.get("path") or r.get("blocked"):
-                continue
-            key = (str(r.get("path")), str(r.get("sha256") or ""))
-            if key in seen:
-                continue
-            seen.add(key)
-            out.append(dict(r))
-    return out
-
-
-def _evicted_images(records: list[dict]) -> list[str]:
-    """내보낸 레코드들의 이미지 — ``경로 (W×H)``, 처음 본 순서."""
+def _evicted_media(records: list[dict], shows) -> list[str]:
+    """내보낸 레코드들의 매체 — ``경로 (크기) — 설명``(설명 없으면 ``경로 (크기)``), 처음 본 순서. 모델이 볼 수
+    없는 종류(``shows``)와 막힌 매체는 보인 적이 없으니 빠진다."""
     out: list[str] = []
     for rec in records:
-        for r in _image_refs(rec):
-            if not r.get("path"):
+        for r in rec.get("media") or []:
+            if not isinstance(r, dict) or not r.get("path") or r.get("blocked"):
                 continue
             ref = _media.MediaRef.from_dict(r)
-            out.append(f"{ref.path} ({ref.width}×{ref.height})")
+            if ref.kind not in _media.KINDS or not shows(ref.kind):
+                continue
+            line = _media.KINDS[ref.kind].label(ref)
+            out.append(f"{line} — {ref.description}" if ref.description else line)
     return out
 
 
