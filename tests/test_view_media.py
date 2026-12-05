@@ -1,0 +1,101 @@
+"""매체를 보는 도구 (영상 입력 3단계, PROP-media-stage3) — `view_image`·`view_video` 의 한 바탕, 바꿔 주기,
+결과 하나의 상한 문장.
+
+`view_image` 의 문구는 바이트 그대로여야 한다 — 여기와 `test_view_image.py` 가 고정한다.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from agent_cli.dialects.base import Op
+from agent_cli.loop.reroute import reroute
+from agent_cli.tools import TOOLS
+from agent_cli.tools.result import ToolResult
+from tests.test_images import _bridge
+from tests.test_media_video import mp4_bytes, write
+
+
+class TestViewImageWording:
+    def test_description_and_schema(self):
+        t = TOOLS["view_image"]
+        assert t.description == (
+            "Show an image file to you. A PNG, JPEG, GIF or WebP file is attached to this "
+            "result as an image and stays in your context like any other result; read text "
+            "files with `read_file`."
+        )
+        assert t.parameters == {
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Image file path.",
+                },
+            },
+            "required": ["path"],
+        }
+
+    def test_path_not_one(self):
+        r = TOOLS["view_image"].run({"path": ["a.png", "b.png"]})
+        assert r.error == (
+            "view_image: path must be one file path; to view several images, "
+            "call `view_image` once per image"
+        )
+
+
+def _cap_line(media: list[dict]) -> str:
+    bridge = _bridge(120_000)  # 상한 12,000
+    body, kept = bridge.observe(
+        "view_image", ToolResult(True, output="x", media=media), {}
+    )
+    assert kept == []
+    return body.split("\n", 1)[1]
+
+
+class TestCapLine:
+    def test_image(self):
+        ref = {
+            "path": "h.png",
+            "mime": "image/png",
+            "width": 4000,
+            "height": 4000,
+            "bytes": 1,
+            "sha256": "x",
+        }
+        assert _cap_line([ref]) == (
+            "[image not attached: ~16,000 tokens exceeds the 12,000-token per-result cap "
+            "— downscale it (e.g. with a script) and view the smaller file]"
+        )
+
+    def test_video_today(self):
+        """지금: 영상도 그림 문장 — "image"·"downscale" 둘 다 영상에 거짓."""
+        ref = {"path": "v.mp4", "mime": "video/mp4", "bytes": 1, "sha256": "x"}
+        bridge = _bridge(100_000)  # 상한 10,000 < 영상 12,000
+        body, kept = bridge.observe(
+            "view_image", ToolResult(True, output="x", media=[ref]), {}
+        )
+        assert kept == [] and body == (
+            "x\n[image not attached: ~12,000 tokens exceeds the 10,000-token per-result cap "
+            "— downscale it (e.g. with a script) and view the smaller file]"
+        )
+
+
+class TestRerouteVideoToday:
+    def test_read_file_of_a_video_is_left_alone(self, tmp_path, monkeypatch):
+        """지금: 영상 파일의 `read_file` 은 바꾸지 않는다 — 도구가 `read_file: … is not a text file` 로 끝난다."""
+        monkeypatch.chdir(tmp_path)
+        write(tmp_path / "demo.mp4", mp4_bytes() + b"\xff\xfe")
+        op = Op(action="read_file", action_input={"path": "demo.mp4"})
+        assert reroute([op], ["read_file", "view_image"]) == []
+        r = TOOLS["read_file"].run({"path": "demo.mp4"})
+        assert r.error == "read_file: demo.mp4 is not a text file"
+
+
+@pytest.fixture(autouse=True)
+def _no_cache():
+    from agent_cli import media
+
+    media._encode_cache.clear()
+    yield
+    media._encode_cache.clear()
