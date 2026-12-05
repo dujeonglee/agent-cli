@@ -270,10 +270,10 @@ def test_resumed_blocked_media_show_the_reason_for_both_kinds(stack, page, ws):
     page.goto(stack.url)
     page.wait_for_selector("#messages .card-user .media-mark", timeout=8000)
     assert _marks(page) == [
-        ["aaaa", "⛔ Blocked by the server: the server could not decode it", True],
+        ["aaaa", "⛔ Blocked: the server could not decode it", True],
         [
             "bbbb",
-            "⛔ Blocked by the server: the server rejected it — Could not decode video",
+            "⛔ Blocked: the server rejected it — Could not decode video",
             True,
         ],
     ]
@@ -340,7 +340,7 @@ def test_live_events_update_the_marks_and_survive_a_reload(stack, page, ws):
     stack.renderer.media_mark("description", {"a" * 64: "A green box."})
     expect = [
         ["aaaa", "", False],
-        ["bbbb", "⛔ Blocked by the server: the server rejected it — no video", True],
+        ["bbbb", "⛔ Blocked: the server rejected it — no video", True],
     ]
     assert _wait(lambda: _marks(page) == expect), _marks(page)
     assert (

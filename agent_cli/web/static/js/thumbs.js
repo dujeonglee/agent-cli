@@ -75,7 +75,7 @@ function stateOf(item) {
   const sha = item.dataset.sha;
   const kind = item.dataset.kind;
   const m = mediaMarks[sha] || {};
-  if (m.blocked) return { icon: "⛔", text: "Blocked by the server: " + m.blocked, off: true };
+  if (m.blocked) return { icon: "⛔", text: "Blocked: " + m.blocked, off: true };
   if (mediaSupport[kind] === false) {
     return {
       icon: "⊘",
