@@ -408,10 +408,10 @@ gcode 과제 `-n 1` 40 트라이얼 중 3회(`tb21-glm53flash-oq4-off-n1-{base-8
 - **뺄 것 정하기:** 400 + `is_undecodable_image_error` 면 요청의 마지막 `assistant` 메시지 뒤에 실린, 막히지 않은 매체
   (`media.new_media`) — 마지막으로 성공한 호출 뒤 들어온 것. 성공한 호출의 응답은 assistant 레코드로 남으므로 기록만으로
   정해진다. 없으면 재시도 없이 실패.
-- **재시도:** 뺄 것은 `LLMCaller._leave_out`(sha256 → 사유)에 담아 재시도 요청의 **사본**에만 얹는다(`media.with_blocked`;
+- **재시도:** 뺄 것은 `LLMCaller._leave_out`(sha256 → 사유)에 담아 재시도 요청의 **사본**에만 얹는다(`media.with_marks`;
   본 호출·경계 요약·전사 요약 모두 같게). 기록·캐시는 아직 그대로. 재시도는 한 번 — 대기 중에 다시 400 이면 비우고 실패,
   **아무것도 적지 않는다**.
-- **적기:** 재시도가 성공한 직후 `ContextManager.record_blocked_media(_leave_out)` — 캐시의 같은 sha256 참조를 모두 막고(렌더
+- **적기:** 재시도가 성공한 직후 `ContextManager.record_on_media("blocked", _leave_out)` — 캐시의 같은 sha256 참조를 모두 막고(렌더
   캐시·토큰 합 다시 셈) history.jsonl 을 `store.rewrite_records` 로 다시 쓴다: 줄 수·순서 그대로, 바뀐 레코드의 줄만 다시
   직렬화, 원자 교체. history.jsonl 의 덧붙이기 전용 규칙의 유일한 예외다(사용자 승인 Q1). 덧붙이는 쪽과 같은 스레드(루프)
   에서만 부른다 — main 컨텍스트에 쓰는 길은 모두 루프 스레드다.

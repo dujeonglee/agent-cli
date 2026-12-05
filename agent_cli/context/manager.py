@@ -1,7 +1,7 @@
 """Context manager with token-budget compaction and history.jsonl persistence.
 
 Stores full conversation in history.jsonl (JSON Lines, append-only — the one
-in-place change is a media reference's ``blocked`` field, ``record_blocked_media``).
+in-place change is a field on a media reference, ``record_on_media``).
 Maintains an in-memory context cache that fits within a token budget.
 
 Before each LLM call the loop calls ``ensure_within(target)`` (flow 1),
@@ -249,7 +249,7 @@ class ContextManager:
     """Conversation history with token-budget compaction + persistence.
 
     - history.jsonl: append-only JSON Lines, every message ever added. The one
-      in-place change: ``record_blocked_media`` writes ``blocked`` onto a media
+      in-place change: ``record_on_media`` writes ``blocked``/``description`` onto a media
       reference (line count and order unchanged, ``store.rewrite_records``).
     - In-memory cache: messages within ``max_context_tokens``, refined by
       preventive compaction before each call (flow 1, ``ensure_within``)
@@ -786,26 +786,31 @@ class ContextManager:
         counter / agent registry); ``""`` disables it. Never persisted."""
         self._session_state = text or ""
 
-    def record_blocked_media(self, reasons: dict[str, str]) -> None:
-        """서버가 거절한 매체를 그 참조에 적는다 (docs/vision/DESIGN.md §15) — ``reasons``
-        는 sha256 → 모델에게 갈 사유 문장. 같은 내용의 참조는 어느 레코드에 있든 모두 막는다.
-        루프가 그 매체를 뺀 재시도가 **성공한 뒤에만** 부른다 — 그때부터 요청은 기록만으로
-        그 매체를 사유 줄로 보내고, 새 런·resume 에도 그대로다.
+    def record_on_media(self, field: str, values: dict[str, str]) -> None:
+        """매체 참조에 칸 하나를 적는다 — ``values`` 는 sha256 → 값. 같은 내용의 참조는 어느 레코드에 있든 모두,
+        이미 그 칸이 있는 참조는 그대로(`media.mark_refs`). 칸은 둘이다:
 
-        캐시의 레코드를 고치고(렌더 캐시·토큰 합은 다시 센다) history.jsonl 의 같은 레코드를
-        줄 단위로 다시 쓴다(``store.rewrite_records`` — 줄 수·순서 그대로)."""
+        - ``blocked`` — 서버가 거절한 매체의 사유 (docs/vision/DESIGN.md §15). 루프가 그 매체를 뺀 재시도가
+          **성공한 뒤에만** 부른다 — 그때부터 요청은 기록만으로 그 매체를 사유 줄로 보낸다.
+        - ``description`` — 매체가 한 줄로 바뀔 때 싣는 설명 (§18). 설명 호출이 성공한 뒤에 부른다.
+
+        캐시의 레코드는 제자리에서 고치고(압축이 레코드의 동일성으로 서수를 따라가므로 새 dict 로 바꾸지 않는다;
+        렌더 캐시·토큰 합은 다시 센다) history.jsonl 의 같은 레코드를 줄 단위로 다시 쓴다(``store.rewrite_records``
+        — 줄 수·순서 그대로)."""
 
         def change(rec: dict) -> dict | None:
             refs = rec.get("media")
-            blocked = (
-                _media.block_refs(refs, reasons) if isinstance(refs, list) else None
+            marked = (
+                _media.mark_refs(refs, field, values)
+                if isinstance(refs, list)
+                else None
             )
-            return {**rec, "media": blocked} if blocked is not None else None
+            return {**rec, "media": marked} if marked is not None else None
 
-        for i, rec in enumerate(self._cache):
+        for rec in self._cache:
             new = change(rec)
             if new is not None:
-                self._cache[i] = new
+                rec["media"] = new["media"]
         self._nl_cache = None
         self._cache_tokens = self._sum_tokens(self._cache)
         if self._history_path.is_file():

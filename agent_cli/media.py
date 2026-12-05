@@ -55,7 +55,7 @@ class MediaRef:
     width: int = 0
     height: int = 0
     #: 서버가 거절해 막은 매체의 사유 — 모델에게 가는 문장. 비면 막히지 않았다. 재시도가
-    #: 성공한 뒤에만 기록에 적힌다(:func:`block_refs`, ``ContextManager.record_blocked_media``).
+    #: 성공한 뒤에만 기록에 적힌다(:func:`mark_refs`, ``ContextManager.record_on_media``).
     blocked: str = ""
 
     @property
@@ -493,28 +493,29 @@ def _later_kind(
 # ── 서버가 거절한 매체 막기 (docs/vision/DESIGN.md §15) ──────────────────
 
 
-def block_refs(refs: list, reasons: dict[str, str]) -> list | None:
-    """참조 목록에서 ``reasons`` 의 sha256 인 참조에 ``blocked`` 를 얹은 새 목록 —
-    바뀐 것이 없으면 None. 이미 막힌 참조는 그대로 둔다(처음 사유가 남는다)."""
+def mark_refs(refs: list, field: str, values: dict[str, str]) -> list | None:
+    """참조 목록에서 sha256 이 ``values`` 에 있는 참조에 칸 ``field`` 를 얹은 새 목록 — 바뀐 것이 없으면 None.
+    이미 그 칸이 있는 참조는 그대로 둔다(처음 값이 남는다 — 막음의 첫 사유, 한 번 만든 설명). 칸은 ``blocked``
+    (서버가 거절한 사유, §15)와 ``description``(설명, §18)."""
     out, changed = [], False
     for r in refs:
-        if isinstance(r, dict) and not r.get("blocked") and r.get("sha256") in reasons:
-            r = {**r, "blocked": reasons[r["sha256"]]}
+        if isinstance(r, dict) and not r.get(field) and r.get("sha256") in values:
+            r = {**r, field: values[r["sha256"]]}
             changed = True
         out.append(r)
     return out if changed else None
 
 
-def with_blocked(messages: list[dict], reasons: dict[str, str]) -> list[dict]:
-    """요청 메시지의 **사본** — ``reasons`` 의 매체를 막은 모양. 재시도가 아직 기록하지 않은
-    뺌을 요청에만 얹을 때 쓴다(기록·캐시는 그대로). ``reasons`` 가 비면 그대로 돌려준다."""
-    if not reasons:
+def with_marks(messages: list[dict], field: str, values: dict[str, str]) -> list[dict]:
+    """요청 메시지의 **사본** — ``values`` 의 매체에 칸 ``field`` 를 얹은 모양. 재시도가 아직 기록하지 않은
+    뺌(``blocked``)을 요청에만 얹을 때 쓴다(기록·캐시는 그대로). ``values`` 가 비면 그대로 돌려준다."""
+    if not values:
         return messages
     out = []
     for m in messages:
         refs = m.get("media")
-        blocked = block_refs(refs, reasons) if isinstance(refs, list) else None
-        out.append({**m, "media": blocked} if blocked is not None else m)
+        marked = mark_refs(refs, field, values) if isinstance(refs, list) else None
+        out.append({**m, "media": marked} if marked is not None else m)
     return out
 
 

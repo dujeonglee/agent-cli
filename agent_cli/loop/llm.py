@@ -86,8 +86,8 @@ class LLMCaller:
         # 축소-재시도한 횟수. _MAX_OVERFLOW_RETRIES 로 유계.
         self.overflow_retries = 0
         # 서버가 거절한 매체 (v10.113.0 그림, docs/vision/DESIGN.md §15) — 400 뒤 재시도가
-        # 뺄 매체(sha256 → 사유). 재시도 요청에만 얹고(``media.with_blocked``), 그 호출이
-        # 성공하면 기록에 적고(``ctx.record_blocked_media``) 비운다. 재시도도 실패하면 아무것도
+        # 뺄 매체(sha256 → 사유). 재시도 요청에만 얹고(``media.with_marks``), 그 호출이
+        # 성공하면 기록에 적고(``ctx.record_on_media``) 비운다. 재시도도 실패하면 아무것도
         # 적지 않고 비운다. 비어 있지 않은 동안은 재시도 중이다.
         self._leave_out: dict[str, str] = {}
         # 그 뒤에 남은 재시도 단계 — ``(뺄 매체, 상태 줄)``. 그림 디코딩 불가는 단계가 하나, 영상 거절은 둘까지
@@ -422,7 +422,9 @@ class LLMCaller:
         started = time.monotonic()
         try:
             response = self.provider.call(
-                messages=_media.with_blocked(self.state.messages, self._leave_out),
+                messages=_media.with_marks(
+                    self.state.messages, "blocked", self._leave_out
+                ),
                 system=system,
                 model=self.cfg.model,
                 capabilities=self.cfg.capabilities,
@@ -469,7 +471,9 @@ class LLMCaller:
                     + request_bytes(self.state.messages, self._function_schemas()),
                     outside_bytes=utf8_len(outside_text) + self._state_bytes,
                     image_tokens=_media.messages_media_tokens(
-                        _media.with_blocked(self.state.messages, self._leave_out)
+                        _media.with_marks(
+                            self.state.messages, "blocked", self._leave_out
+                        )
                     ),
                 )
                 self.last_input_split = self._input_split(
@@ -481,7 +485,7 @@ class LLMCaller:
             self.overflow_retries = 0
             if self._leave_out and self.ctx:
                 # 뺀 재시도가 성공했다 — 이제야 기록에 적는다.
-                self.ctx.record_blocked_media(self._leave_out)
+                self.ctx.record_on_media("blocked", self._leave_out)
             self._leave_out = {}
             self._retry_steps = []
             return response
@@ -704,7 +708,7 @@ class LLMCaller:
         ``interrupt_check``: 사람의 정지를 볼지 — 요약은 보지 않고(종전 그대로), 설명은 본다."""
         caps = self.cfg.capabilities
         return self.provider.call(
-            messages=_media.with_blocked(messages, self._leave_out),
+            messages=_media.with_marks(messages, "blocked", self._leave_out),
             system=system,
             model=self.cfg.model,
             capabilities=caps,
@@ -735,7 +739,7 @@ class LLMCaller:
         caps = self.cfg.capabilities
         system, shared = self._request_head()
         return self.provider.call(
-            messages=_media.with_blocked(messages, self._leave_out),
+            messages=_media.with_marks(messages, "blocked", self._leave_out),
             system=system,
             model=self.cfg.model,
             capabilities=caps,
