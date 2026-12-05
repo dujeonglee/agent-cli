@@ -3480,6 +3480,181 @@ class TestWorkspaceFile:
         )
 
 
+class TestRequestedSpan:
+    """``Range`` 머리 → 보낼 구간 (``requested_span``) — None 은 전체 200, 빈 range 는 416."""
+
+    @pytest.mark.parametrize(
+        "header,size,want",
+        [
+            ("bytes=0-0", 10, range(1)),
+            ("bytes=9-9", 10, range(9, 10)),  # 마지막 바이트
+            ("bytes=9-", 10, range(9, 10)),
+            ("bytes=2-", 10, range(2, 10)),
+            ("bytes=3-500", 10, range(3, 10)),  # 끝이 크기를 넘으면 자른다
+            ("bytes=-3", 10, range(7, 10)),
+            ("bytes=-500", 10, range(10)),  # 꼬리가 크기보다 길면 전체
+            ("BYTES = 1-2", 10, range(1, 3)),  # 단위는 대소문자 무관, 공백 허용
+            ("bytes=10-", 10, range(0)),  # 시작 ≥ 크기 → 416
+            ("bytes=10-20", 10, range(0)),
+            ("bytes=0-", 0, range(0)),  # 빈 파일
+            ("bytes=-5", 0, range(0)),
+            ("bytes=-0", 10, range(0)),  # 길이 0 의 꼬리
+            (None, 10, None),
+            ("", 10, None),
+            ("bytes=5-2", 10, None),  # 거꾸로 — 무시
+            ("bytes=0-1,4-5", 10, None),  # 여러 구간 — 무시하고 전체
+            ("items=0-1", 10, None),  # 바이트가 아닌 단위
+            ("bytes=abc", 10, None),
+            ("bytes=-", 10, None),
+            ("bytes=1-2-3", 10, None),
+            ("bytes=+1-2", 10, None),
+            ("bytes=１-2", 10, None),  # 전각 숫자는 숫자가 아니다
+            ("bytes 0-1", 10, None),
+            ("bytes=0-" + "9" * 200, 10, None),  # 너무 긴 머리
+        ],
+    )
+    def test_edges(self, header, size, want):
+        from agent_cli.web.server import requested_span
+
+        assert requested_span(header, size) == want
+
+
+class TestWorkspaceFileVideo:
+    """``GET /api/workspace/file`` 와 영상 (영상 입력 5단계) — 서빙·범위 응답(하니스가 직접)·보관본."""
+
+    def _video(self, server, tmp_path):
+        from tests.test_media_video import mp4_bytes
+
+        server.workspace = tmp_path.resolve()
+        data = mp4_bytes() + bytes(range(256)) * 40
+        (tmp_path / "demo.mp4").write_bytes(data)
+        return data
+
+    _URL = "/api/workspace/file?token=testtoken&path=demo.mp4"
+
+    def test_video_file_is_served_whole_with_its_mime(
+        self, server_and_client, tmp_path
+    ):
+        server, _, client = server_and_client
+        data = self._video(server, tmp_path)
+        r = client.get(self._URL)
+        assert r.status_code == 200 and r.content == data
+        assert r.headers["content-type"].startswith("video/mp4")
+        assert r.headers["accept-ranges"] == "bytes"
+        assert r.headers["content-length"] == str(len(data))
+        assert "content-range" not in r.headers
+        assert "no-cache" in r.headers["cache-control"]
+
+    def test_range_request_is_206_with_the_slice(self, server_and_client, tmp_path):
+        server, _, client = server_and_client
+        data = self._video(server, tmp_path)
+        for header, lo, hi in [
+            ("bytes=100-199", 100, 200),
+            ("bytes=0-0", 0, 1),
+            (f"bytes={len(data) - 1}-", len(data) - 1, len(data)),
+            ("bytes=-16", len(data) - 16, len(data)),
+            (f"bytes=5-{len(data) * 2}", 5, len(data)),
+        ]:
+            r = client.get(self._URL, headers={"Range": header})
+            assert r.status_code == 206, header
+            assert r.content == data[lo:hi], header
+            assert r.headers["content-range"] == f"bytes {lo}-{hi - 1}/{len(data)}"
+            assert r.headers["content-length"] == str(hi - lo)
+            assert r.headers["accept-ranges"] == "bytes"
+
+    def test_unsatisfiable_range_is_416(self, server_and_client, tmp_path):
+        server, _, client = server_and_client
+        data = self._video(server, tmp_path)
+        r = client.get(self._URL, headers={"Range": f"bytes={len(data)}-"})
+        assert r.status_code == 416 and r.content == b""
+        assert r.headers["content-range"] == f"bytes */{len(data)}"
+
+    def test_ignored_ranges_send_the_whole_file(self, server_and_client, tmp_path):
+        """여러 구간·다른 단위·틀린 모양은 머리를 무시하고 200 전체 (RFC 9110 이 허용)."""
+        server, _, client = server_and_client
+        data = self._video(server, tmp_path)
+        for header in ("bytes=0-1,4-5", "items=0-1", "bytes=zz", "bytes=9-3"):
+            r = client.get(self._URL, headers={"Range": header})
+            assert r.status_code == 200 and r.content == data, header
+
+    def test_the_span_is_read_in_chunks(self, server_and_client, tmp_path, monkeypatch):
+        """범위 응답도 파일을 통째로 읽지 않는다 — 청크보다 큰 구간이 청크 크기 이하의 읽기로 온다."""
+        import builtins
+
+        from agent_cli.web import server as server_mod
+
+        server, _, client = server_and_client
+        server.workspace = tmp_path.resolve()
+        from tests.test_media_video import ebml_bytes
+
+        big = ebml_bytes(b"webm") + bytes(range(256)) * 1000  # 약 256 KB
+        (tmp_path / "big.webm").write_bytes(big)
+        reads: list[int] = []
+        real_open = builtins.open
+
+        def spy_open(file, mode="r", *a, **kw):
+            f = real_open(file, mode, *a, **kw)
+            if str(file).endswith("big.webm") and "b" in mode:
+                real_read = f.read
+
+                def read(n=-1):
+                    reads.append(n)
+                    return real_read(n)
+
+                f.read = read
+            return f
+
+        monkeypatch.setattr(builtins, "open", spy_open)
+        r = client.get(
+            "/api/workspace/file?token=testtoken&path=big.webm",
+            headers={"Range": "bytes=10-200009"},
+        )
+        assert r.status_code == 206 and r.content == big[10:200010]
+        # 머리 판정(64 바이트) 한 번 + 구간을 청크로 — 어느 읽기도 청크보다 크지 않다.
+        assert len(reads) >= 4 and all(0 < n <= server_mod._MEDIA_CHUNK for n in reads)
+
+    def test_store_copy_plays_what_was_recorded(self, server_and_client, tmp_path):
+        """덮어쓴 영상도 ``?v=sha`` 면 그때의 바이트 — 범위 요청도 보관본에서."""
+        from agent_cli import media
+
+        server, _, client = server_and_client
+        old = self._video(server, tmp_path)
+        ref = media.make_ref(tmp_path / "demo.mp4")
+        (tmp_path / "demo.mp4").write_bytes(old[:200])
+        url = f"{self._URL}&v={ref.sha256}"
+        r = client.get(url)
+        assert r.status_code == 200 and r.content == old
+        r = client.get(url, headers={"Range": "bytes=0-9"})
+        assert r.status_code == 206 and r.content == old[:10]
+        r = client.get(url, headers={"Range": f"bytes={len(old)}-"})
+        assert r.status_code == 416
+
+    def test_images_take_the_same_path(self, server_and_client, tmp_path):
+        """그림도 같은 응답 — 전체는 바이트 그대로 200, 범위 요청은 206."""
+        server, _, client = server_and_client
+        server.workspace = tmp_path.resolve()
+        png = _png_bytes()
+        (tmp_path / "a.png").write_bytes(png)
+        r = client.get("/api/workspace/file?token=testtoken&path=a.png")
+        assert r.status_code == 200 and r.content == png
+        assert r.headers["content-type"].startswith("image/png")
+        r = client.get(
+            "/api/workspace/file?token=testtoken&path=a.png",
+            headers={"Range": "bytes=0-7"},
+        )
+        assert r.status_code == 206 and r.content == png[:8]
+
+    def test_text_file_names_both_kinds(self, server_and_client, tmp_path):
+        server, _, client = server_and_client
+        server.workspace = tmp_path.resolve()
+        (tmp_path / "t.txt").write_text("x")
+        r = client.get("/api/workspace/file?token=testtoken&path=t.txt")
+        assert r.status_code == 400
+        assert r.json()["detail"] == (
+            "not a PNG/JPEG/GIF/WebP image or MP4/MOV/WebM/MKV video"
+        )
+
+
 class TestWorkspaceFileVersion:
     """``?v=<sha256>`` (v10.101.0) — 그 내용의 보관본, 없으면 해시가 맞는 원본만."""
 
@@ -3604,13 +3779,14 @@ class TestChatWithImages:
         assert server.main_input.wait_to_open(0)["message"]["media"] == []
 
 
-class TestImageSupportEndpoint:
-    """``GET /api/images/support`` — 아는 값만, 프로브 없음."""
+class TestMediaSupportEndpoint:
+    """``GET /api/media/support`` — 종류 표의 키마다 아는 값만, 프로브 없음 (영상 입력 5단계)."""
 
     def test_no_binding_is_unknown(self, server_and_client):
         _, _, client = server_and_client
-        assert client.get("/api/images/support?token=testtoken").json() == {
-            "supported": None
+        assert client.get("/api/media/support?token=testtoken").json() == {
+            "image": None,
+            "video": None,
         }
 
     def test_registered_value_and_memo_without_probing(self, server_and_client):
@@ -3622,24 +3798,39 @@ class TestImageSupportEndpoint:
             capabilities=ModelCapabilities(1, 1, False, supports_vision=False),
             model="m",
         )
-        assert client.get("/api/images/support?token=testtoken").json() == {
-            "supported": False
+        assert client.get("/api/media/support?token=testtoken").json() == {
+            "image": False,
+            "video": False,
         }
         # 등록값이 없으면 프로세스 메모 — 없으면 None 이고, 프로브는 없다.
         server.binding = make_binding(
             capabilities=ModelCapabilities(1, 1, False), model="m-unknown"
         )
-        assert client.get("/api/images/support?token=testtoken").json() == {
-            "supported": None
-        }
+        assert client.get("/api/media/support?token=testtoken").json()["image"] is None
         key = (server.binding.base_url.rstrip("/"), "m-unknown")
         caps_mod._vision_probed[key] = True
         try:
-            assert client.get("/api/images/support?token=testtoken").json() == {
-                "supported": True
-            }
+            assert (
+                client.get("/api/media/support?token=testtoken").json()["image"] is True
+            )
         finally:
             caps_mod._vision_probed.pop(key, None)
+
+    def test_video_follows_video_input_on_openai(self, server_and_client):
+        from agent_cli.providers.capabilities import ModelCapabilities
+
+        server, _, client = server_and_client
+        caps = ModelCapabilities(1, 1, False, video_input="video_url")
+        server.binding = make_binding(capabilities=caps, model="m")
+        assert client.get("/api/media/support?token=testtoken").json()["video"] is True
+        server.binding = make_binding(
+            capabilities=caps, model="m", provider_name="anthropic"
+        )
+        assert client.get("/api/media/support?token=testtoken").json()["video"] is False
+
+    def test_the_image_only_endpoint_is_gone(self, server_and_client):
+        _, _, client = server_and_client
+        assert client.get("/api/images/support?token=testtoken").status_code == 404
 
 
 class TestAgentInputImages:

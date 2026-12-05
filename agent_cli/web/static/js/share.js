@@ -16,7 +16,7 @@ import {
   sysLine,
 } from "./frames.js";
 import { genSlot, GRAMMAR, hideGenerating, renderStreamStall, showGenerating } from "./progress.js";
-import { renderUserMessage } from "./thumbs.js";
+import { noteMediaMark, noteMediaView, renderUserMessage } from "./thumbs.js";
 import { renderAssistantTurn, renderError, renderObservation } from "./cards.js";
 import { ovOnAgentCleared, ovOnAgentMsg } from "./runs.js";
 import { qOnUserMsg } from "./roster.js";
@@ -231,6 +231,15 @@ es.addEventListener("ctx_view", function (e) {
   const key = ctxViewKey(d.task_id || "");
   ctxViews[key] = d;
   ctxApplyView(key);
+});
+
+// 매체의 표시 줄 (영상 입력 5단계, thumbs.js): 기록 칸(버퍼 — 재접속에도 같은 순서)과 스코프별
+// 마지막 호출의 "빠짐"(sticky).
+es.addEventListener("media_mark", function (e) {
+  noteMediaMark(JSON.parse(e.data || "{}"));
+});
+es.addEventListener("media_view", function (e) {
+  noteMediaView(JSON.parse(e.data || "{}"));
 });
 
 // 턴 사이의 **진행 해설** — 재시도·열화·부팅 고지. 종전엔 이 이벤트에

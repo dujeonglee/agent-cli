@@ -59,6 +59,26 @@ class TestVideoRow:
             "." + name.rsplit(".", 1)[1]
         )
 
+    def test_make_ref_does_not_read_the_whole_video(self, tmp_path, monkeypatch):
+        """참조를 지을 때 영상 파일을 통째로 읽지 않는다 — 청크로 해시·사본 (5단계). 사본은 원본과 같은 바이트."""
+        monkeypatch.chdir(tmp_path)
+        whole = []
+        real = Path.read_bytes
+
+        def spy(self):
+            data = real(self)
+            whole.append(self.name)
+            return data
+
+        data = mp4_bytes() + bytes(range(256)) * 9000
+        with monkeypatch.context() as m:
+            m.setattr(Path, "read_bytes", spy)
+            ref = media.make_ref(write(tmp_path / "big.mp4", data))
+        assert whole == []
+        kept = media.stored_path(ref.sha256, ref.mime)
+        assert kept.read_bytes() == data and ref.bytes == len(data)
+        assert not [p for p in kept.parent.iterdir() if p.name.startswith(".")]
+
     def test_sniff_keeps_images_and_rejects_the_rest(self):
         assert media.sniff(b"\x89PNG\r\n\x1a\n" + b"\0" * 56) == "image/png"
         assert media.sniff(b"hello world" * 6) is None

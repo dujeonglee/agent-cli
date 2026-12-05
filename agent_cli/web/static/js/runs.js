@@ -74,7 +74,7 @@ function runItem(d) {
   if (imgs.length) sCell.appendChild(miniThumbs(imgs)); // 접힌 채로도 보인다 (v10.61.3)
   if (text.trim() !== first || imgs.length) {
     var body = elHtml("div", ["run-item-body", "md"], escapeAndFormat(text));
-    if (imgs.length) body.appendChild(thumbStrip(imgs)); // 창에서 붙인 이미지 (v10.61.0)
+    if (imgs.length) body.appendChild(thumbStrip(imgs, d.key)); // 창에서 붙인 매체 (v10.61.0)
     body.hidden = true;
     it.appendChild(body);
     it.classList.add("can");
@@ -351,7 +351,7 @@ export function ovOnAgentMsg(d) {
     var card = el("div", ["card", "card-queued"]);
     card.dataset.item = item;
     var hasImgs = Array.isArray(d.media) && d.media.length > 0;
-    var qRow = makeRow("⏳", "Queued", firstLineOf(d.text), hasImgs ? thumbStrip(d.media) : null,
+    var qRow = makeRow("⏳", "Queued", firstLineOf(d.text), hasImgs ? thumbStrip(d.media, key) : null,
                        ["queued"], el("span", ["peer"], peerLabel(d.author)));
     if (hasImgs) qRow.querySelector(".s").appendChild(miniThumbs(d.media)); // 접힌 채로도 보인다
     card.appendChild(qRow);

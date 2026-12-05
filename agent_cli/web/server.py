@@ -7,8 +7,8 @@ Endpoints (not exhaustive — see the route decorators):
     a confirmation command (``/approve|/allow|/deny <c-N>``) is answered here, not queued (6d)
   - ``POST /api/media/upload?name=`` — stage one image under
     ``.agent-cli/tmp/uploads/`` and return its ``MediaRef`` (v10.60.0)
-  - ``GET  /api/images/support`` — ``{supported: true|false|null}`` without probing
-  - ``GET  /api/workspace/file?path=`` — serve one workspace **image** (thumbnails)
+  - ``GET  /api/media/support`` — ``{image: true|false|null, video: true|false}`` without probing
+  - ``GET  /api/workspace/file?path=`` — serve one workspace **media** file (thumbnails, players; ranges)
   - ``POST /api/stop``   — stop the in-flight chat/skill/agent turn; body ``{"scope"}`` (v10.142.0):
     ``"main"`` (default) · ``"agents"`` (every working agent's run) · ``"all"`` (both)
   - ``POST /api/agent/{key}/stop`` — ■ stop that agent's run (a run agent comes down, v10.142.0)
@@ -55,18 +55,24 @@ from pathlib import Path
 from queue import Empty, SimpleQueue
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from sse_starlette.sse import EventSourceResponse
 from starlette.background import BackgroundTask
 
-from agent_cli import images as _images
 from agent_cli import media as _media
 from agent_cli.command_table import IMAGES_NOT_TAKEN, command_kind, web_input_is_command
 from agent_cli.confirm import ACTION_OF, answer_command
 from agent_cli.constants import EMPTY_WORDS, is_blank_words
 from agent_cli.knobs import web_states
 from agent_cli.main_input import EmptyWords, MainInput, human_addr
+from agent_cli.providers.capabilities import binding_knows_kind
 from agent_cli.render.web import WebRenderer
 from agent_cli.render.web_hub import WebConnection
 from agent_cli.session_slots import get_job_registry, get_schedule_registry
@@ -87,6 +93,81 @@ _STATIC_DIR = Path(__file__).resolve().parent / "static"
 # bypassed cache manually.
 _NO_CACHE_HEADERS = {"Cache-Control": "no-cache, must-revalidate"}
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
+
+#: 매체 파일 응답의 청크 — 범위 응답도 메모리에 이만큼만 든다.
+_MEDIA_CHUNK = 64 * 1024
+#: 이보다 긴 ``Range`` 머리는 보지 않는다(파싱은 길이에 비례할 뿐이지만, 상대의 입력을 한도 안에서만 읽는다).
+_RANGE_HEADER_MAX = 100
+_DIGITS = frozenset("0123456789")
+
+
+def requested_span(header: str | None, size: int) -> range | None:
+    """``Range`` 머리 → 크기 ``size`` 인 파일에서 보낼 바이트 구간 (영상 입력 5단계 — ``<video>`` 의 탐색).
+
+    - ``None`` — 범위 없음: 파일 전체를 200 으로. 머리가 없거나, 바이트 단위가 아니거나, 여러 구간
+      (``a-b,c-d``)이거나, 모양이 틀렸거나, 너무 길면 머리를 무시한다 — RFC 9110 §14.2 는 서버가
+      ``Range`` 를 무시하고 전체를 200 으로 보내는 것을 허용한다(여러 구간의 multipart 응답은 만들지 않는다).
+    - 빈 ``range`` — 만족할 수 없음(시작 ≥ 크기, 빈 파일, 길이 0 의 꼬리): 416.
+    - 그 밖 — 보낼 구간 ``range(시작, 끝+1)``: 206. 끝이 크기를 넘으면 마지막 바이트까지로 자르고,
+      꼬리(``bytes=-n``)가 크기보다 길면 파일 전체.
+
+    정규식 없이 자르고 숫자만 본다 — 되돌아감이 없다."""
+    if not header or len(header) > _RANGE_HEADER_MAX:
+        return None
+    unit, eq, spec = header.partition("=")
+    if not eq or unit.strip().lower() != "bytes" or "," in spec:
+        return None
+    first, dash, last = spec.strip().partition("-")
+    first, last = first.strip(), last.strip()
+    if not dash or not set(first) <= _DIGITS or not set(last) <= _DIGITS:
+        return None
+    if not first:
+        if not last:
+            return None
+        n = int(last)
+        return range(max(size - n, 0), size) if n and size else range(0)
+    start = int(first)
+    if last and int(last) < start:
+        return None  # 거꾸로 된 구간 — 틀린 모양
+    if start >= size:
+        return range(0)
+    end = min(int(last), size - 1) if last else size - 1
+    return range(start, end + 1)
+
+
+def _read_span(path: Path, span: range):
+    """파일의 ``span`` 을 청크로 — 통째로 메모리에 올리지 않는다. 읽는 사이 파일이 짧아지면 거기서 멈춘다."""
+    with open(path, "rb") as f:
+        f.seek(span.start)
+        left = len(span)
+        while left > 0:
+            chunk = f.read(min(_MEDIA_CHUNK, left))
+            if not chunk:
+                return
+            left -= len(chunk)
+            yield chunk
+
+
+def media_file_response(path: Path, mime: str, range_header: str | None) -> Response:
+    """매체 파일 하나의 응답 — 범위 요청을 하니스가 직접 처리한다(설치된 Starlette 의 판과 무관하게 같은 동작:
+    ``FileResponse`` 는 판에 따라 ``Range`` 를 처리하기도 안 하기도 한다). 200·206 은 디스크에서 청크로 흘리고
+    ``Accept-Ranges: bytes``·정확한 ``Content-Length``, 416 은 ``Content-Range: bytes */크기``. 그림도 같은 길."""
+    size = path.stat().st_size
+    span = requested_span(range_header, size)
+    headers = {**_NO_CACHE_HEADERS, "Accept-Ranges": "bytes"}
+    if span is not None and not span:
+        headers["Content-Range"] = f"bytes */{size}"
+        return Response(status_code=416, headers=headers)
+    status = 200
+    if span is None:
+        span = range(size)
+    else:
+        status = 206
+        headers["Content-Range"] = f"bytes {span.start}-{span.stop - 1}/{size}"
+    headers["Content-Length"] = str(len(span))
+    return StreamingResponse(
+        _read_span(path, span), status_code=status, media_type=mime, headers=headers
+    )
 
 
 #: Changes 입구가 꺼진 방에서 보일 문장 — ``snapshot.OFF_CAUSES`` 와 키가 같다(테스트가
@@ -1266,14 +1347,14 @@ def create_app(server: WebServer) -> FastAPI:
         )
 
     @app.post("/api/media/upload")
-    async def image_upload(request: Request, name: str = Query(..., min_length=1)):
-        """이미지 하나를 ``.agent-cli/tmp/uploads/<epoch>-<name>`` 에 들여온다
-        (v10.60.0, docs/vision/DESIGN.md §5) — 붙여넣기·끌어놓기·📎 가 쓰고,
+    async def media_upload(request: Request, name: str = Query(..., min_length=1)):
+        """매체(그림·영상) 하나를 ``.agent-cli/tmp/uploads/<epoch>-<name>`` 에 들여온다
+        (v10.60.0, 영상은 5단계 — docs/vision/DESIGN.md §5) — 붙여넣기·끌어놓기·📎 가 쓰고,
         돌려받은 ``path`` 를 ``POST /api/input`` 의 ``media`` 에 싣는다.
 
-        Body = 파일 바이트(``/api/workspace/upload`` 와 같은 스트리밍). ``name``
-        은 한 조각(디렉토리 없음) — 자리는 서버가 정한다. 매직 바이트가
-        PNG/JPEG/GIF/WebP 가 아니면 파일을 지우고 400: 확장자는 믿지 않는다.
+        Body = 파일 바이트(``/api/workspace/upload`` 와 같은 스트리밍 — 크기 상한 없음, 메모리엔
+        청크 하나). ``name`` 은 한 조각(디렉토리 없음) — 자리는 서버가 정한다. 파일 머리가 매체 표의
+        형식이 아니면 파일을 지우고 400: 확장자는 믿지 않는다. 참조도 청크로 짓는다(``media.make_ref``).
         응답은 ``MediaRef`` dict(경로·mime·크기·바이트·sha256)."""
         if "/" in name or "\\" in name or name in (".", ".."):
             raise HTTPException(status_code=400, detail="invalid filename")
@@ -1289,28 +1370,30 @@ def create_app(server: WebServer) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(e)) from None
         return JSONResponse(ref.to_dict())
 
-    @app.get("/api/images/support")
-    async def image_support():
-        """이 세션의 모델이 이미지를 보는가 — ``{supported: true|false|null}``.
-        ``null`` = 아직 모름(등록값 없음·프로브 전). **프로브하지 않는다**: 값은
-        첫 이미지 런이 정하고(``vision_support``), 프런트는 런이 끝날 때마다
-        다시 묻는다. 📎 는 ``false`` 일 때만 숨는다."""
-        from agent_cli.providers.capabilities import vision_known
-
+    @app.get("/api/media/support")
+    async def media_support():
+        """이 방의 모델이 매체 종류마다 보는가 — 종류 표(``media.KINDS``)의 키마다 ``true|false|null``
+        (영상 입력 5단계). ``null`` = 아직 모름(그림만 — 등록값 없음·프로브 전). **프로브하지 않는다**:
+        그림의 값은 첫 그림 런이 정하고(``vision_support``), 프런트는 런이 끝날 때마다 다시 묻는다.
+        📎 는 모든 종류가 ``false`` 일 때만 숨고, 못 보는 종류는 칩 대신 한 줄로 알린다."""
         b = server.binding
-        if b is None:
-            return {"supported": None}
-        return {"supported": vision_known(b.capabilities, b.base_url, b.model)}
+        return {
+            kind: (binding_knows_kind(b, kind) if b is not None else None)
+            for kind in _media.KINDS
+        }
 
     @app.get("/api/workspace/file")
-    async def workspace_file(path: str = Query(..., min_length=1), v: str = ""):
-        """워크스페이스 안 **이미지** 하나를 그대로 준다 (v10.60.0) — 사용자·관찰
-        카드의 썸네일과 원본 보기. 범위는 워크스페이스 전부(사용자 결정) 이되
-        이미지만: 매직 바이트가 아니면 400. 밖이면 400, 없으면 404.
+    async def workspace_file(
+        request: Request, path: str = Query(..., min_length=1), v: str = ""
+    ):
+        """워크스페이스 안 **매체**(그림·영상) 하나를 그대로 준다 (v10.60.0, 영상은 5단계) — 사용자·관찰
+        카드의 썸네일·플레이어와 원본 보기. 범위는 워크스페이스 전부(사용자 결정) 이되 매체만: 파일 머리가
+        알아보는 형식이 아니면 400. 밖이면 400, 없으면 404. ``Range`` 요청은 하니스가 직접 206·416 으로
+        답한다(:func:`media_file_response`) — ``<video>`` 의 탐색이 그것으로 일부만 받는다.
 
         ``v`` (v10.101.0) = 참조의 ``sha256``: 그 내용의 보관본을 주고, 보관본이
-        없으면 해시가 맞는 원본만 준다 — 바뀌었으면 404. 카드는 그때의 그림을
-        그린다(지금 파일의 새 그림이 옛 카드에 나오지 않는다). ``v`` 가 없으면
+        없으면 해시가 맞는 원본만 준다 — 바뀌었으면 404. 카드는 그때의 매체를
+        그린다(지금 파일의 새 내용이 옛 카드에 나오지 않는다). ``v`` 가 없으면
         (마크다운 그림 — 참조가 없다) 지금 파일."""
         p = server._safe_workspace_path(path)
         if v:
@@ -1320,16 +1403,13 @@ def create_app(server: WebServer) -> FastAPI:
             got = _media.resolve_file(ref)
             if isinstance(got, str):
                 raise HTTPException(status_code=404, detail=got)
-            mime = _images.sniff_file(got)
-            if mime is None:
-                raise HTTPException(status_code=400, detail="not an image")
-            return FileResponse(got, media_type=mime, headers=_NO_CACHE_HEADERS)
-        if not p.is_file():
+            p = got
+        elif not p.is_file():
             raise HTTPException(status_code=404, detail="not found")
-        mime = _images.sniff_file(p)
+        mime = _media.sniff_file(p)
         if mime is None:
-            raise HTTPException(status_code=400, detail="not an image")
-        return FileResponse(p, media_type=mime, headers=_NO_CACHE_HEADERS)
+            raise HTTPException(status_code=400, detail=_media.NOT_MEDIA)
+        return media_file_response(p, mime, request.headers.get("range"))
 
     # ── Changes 패널 (v10.137.0, docs/snapshot/DESIGN.md §7) ──
     # 얇다: 세션의 스냅샷 저장소(runtime 이 만든 것 — 여기서는 만들지 않는다)의 메서드를

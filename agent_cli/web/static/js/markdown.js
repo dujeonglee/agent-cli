@@ -1,4 +1,4 @@
-// markdown.js — HTML 이스케이프 + 최소 마크다운 파이프라인 + diff 색칠 + 이미지 주소(imageUrl).
+// markdown.js — HTML 이스케이프 + 최소 마크다운 파이프라인 + diff 색칠 + 매체 주소(mediaUrl)·크기 글(humanSize).
 // 순수 모듈: import 가 없고 top-level 에서 DOM·window 를 건드리지 않는다 —
 // node 테스트(tests/test_app_markdown.py)가 이 파일을 그대로 import 한다.
 // (v10.117.0, docs/web-modules/DESIGN.md §8 — 옛 main.js 의 절 [4])
@@ -257,7 +257,7 @@ function renderImages(html) {
           );
         }
         if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.indexOf("//") === 0) return all;
-        const url = escapeHtml(imageUrl(unescapeHtml(src), "", drawn));
+        const url = escapeHtml(mediaUrl(unescapeHtml(src), "", drawn));
         return (
           '<a class="md-img-wrap" href="' + url + '" target="_blank" rel="noopener">' +
           '<img class="md-img" src="' + url + '" alt="' + alt + '" loading="lazy"></a>'
@@ -303,9 +303,27 @@ export function escapeAndFormat(s) {
 // (v10.101.0: 옛 카드는 새로고침 뒤에도 그때의 그림). 참조가 없는 마크다운
 // 그림은 ``t=<그린 시각>`` 으로 주소만 가른다 — 서버는 ``t`` 를 보지 않고
 // 지금 파일을 준다.
-export function imageUrl(path, sha, drawn) {
+export function mediaUrl(path, sha, drawn) {
   let url = "api/workspace/file?path=" + encodeURIComponent(path);
   if (sha) url += "&v=" + sha;
   else if (drawn) url += "&t=" + drawn;
   return url;
+}
+
+// 바이트 수 → ``512 B`` · ``5.3 KB`` · ``4.1 MB`` · ``1.2 GB`` — 서버 ``video.human_size`` 와 같은 글
+// (영상 자리표시 줄 ``[video: path (4.1 MB)]`` 과 칩·캡션이 같은 숫자를 말한다). 1024 단위, 소수 한 자리,
+// 정확히 반이면 짝수 쪽(파이썬 서식과 같게 — ``toFixed`` 는 반을 올린다).
+export function humanSize(n) {
+  if (n < 1024) return n + " B";
+  const units = ["KB", "MB", "GB"];
+  let value = n / 1024;
+  let i = 0;
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024;
+    i += 1;
+  }
+  const tenths = value * 10;
+  let r = Math.round(tenths);
+  if (tenths - Math.floor(tenths) === 0.5 && r % 2 === 1) r -= 1;
+  return (r / 10).toFixed(1) + " " + units[i];
 }

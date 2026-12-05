@@ -102,28 +102,26 @@ class TestRunStarting:
         return MagicMock(media=images)
 
     def test_images_to_a_blind_model_are_announced(self, parts):
-        from agent_cli.web.surface import NO_VISION_NOTICE
+        from agent_cli.web.surface import NOT_SEEN_NOTICES
 
         surface, renderer, *_ = parts
         with patch(
-            "agent_cli.providers.capabilities.binding_sees_images", return_value=False
+            "agent_cli.web.surface.binding_sees_kind", return_value=False
         ) as sees:
-            surface.run_starting(self._req([{"path": "a.png"}]))
-        sees.assert_called_once_with(surface._binding)
-        renderer.status.assert_called_once_with("error", NO_VISION_NOTICE)
+            surface.run_starting(self._req([{"path": "a.png", "mime": "image/png"}]))
+        sees.assert_called_once_with(surface._binding, "image")
+        renderer.status.assert_called_once_with("error", NOT_SEEN_NOTICES["image"])
 
     def test_a_seeing_model_gets_no_notice(self, parts):
         surface, renderer, *_ = parts
-        with patch(
-            "agent_cli.providers.capabilities.binding_sees_images", return_value=True
-        ):
-            surface.run_starting(self._req([{"path": "a.png"}]))
+        with patch("agent_cli.web.surface.binding_sees_kind", return_value=True):
+            surface.run_starting(self._req([{"path": "a.png", "mime": "image/png"}]))
         renderer.status.assert_not_called()
 
-    def test_no_images_no_probe(self, parts):
-        """이미지가 없으면 능력을 묻지도 않는다 — 프로브는 이미지 런에서만."""
+    def test_no_media_no_probe(self, parts):
+        """매체가 없으면 능력을 묻지도 않는다 — 프로브는 그림 런에서만."""
         surface, renderer, *_ = parts
-        with patch("agent_cli.providers.capabilities.binding_sees_images") as sees:
+        with patch("agent_cli.web.surface.binding_sees_kind") as sees:
             surface.run_starting(self._req([]))
         sees.assert_not_called()
         renderer.status.assert_not_called()

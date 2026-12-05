@@ -243,6 +243,18 @@ def render_context_view(view: dict) -> None:
     _renderer.context_view(view)
 
 
+def render_media_mark(field: str, values: dict[str, str]) -> None:
+    """매체 참조에 기록 칸(``blocked``·``description``)이 적혔다 — ``ContextManager.record_on_media`` 가
+    부른다. CLI 는 no-op, web 은 ``media_mark`` 이벤트 (영상 입력 5단계)."""
+    _renderer.media_mark(field, values)
+
+
+def render_media_view(left_out: dict[str, str]) -> None:
+    """이번 호출에서 다른 종류가 나중이라 빠진 매체(sha256 → 나중 종류) — ``separate_media`` 모델에서
+    본 호출마다 루프가 부른다. CLI 는 no-op, web 은 스코프별 sticky ``media_view`` (영상 입력 5단계)."""
+    _renderer.media_view(left_out)
+
+
 def render_compaction_progress(
     *,
     phase: str,

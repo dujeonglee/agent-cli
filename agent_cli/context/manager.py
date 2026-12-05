@@ -60,6 +60,7 @@ from agent_cli.render import (
     get_renderer,
     render_compaction_progress,
     render_context_view,
+    render_media_mark,
 )
 from agent_cli.session.records import (
     _classify_record,
@@ -806,7 +807,7 @@ class ContextManager:
 
         캐시의 레코드는 제자리에서 고치고(압축이 레코드의 동일성으로 서수를 따라가므로 새 dict 로 바꾸지 않는다;
         렌더 캐시·토큰 합은 다시 센다) history.jsonl 의 같은 레코드를 줄 단위로 다시 쓴다(``store.rewrite_records``
-        — 줄 수·순서 그대로)."""
+        — 줄 수·순서 그대로). 화면에도 알린다(``render_media_mark`` — 웹은 그 내용의 썸네일에 표시)."""
 
         def change(rec: dict) -> dict | None:
             refs = rec.get("media")
@@ -825,6 +826,7 @@ class ContextManager:
         self._cache_tokens = self._sum_tokens(self._cache)
         if self._history_path.is_file():
             store.rewrite_records(self._history_path, change)
+        render_media_mark(field, values)
 
     def get_raw_messages(self) -> list[dict]:
         """Return cached messages as raw JSON dicts (no conversion)."""

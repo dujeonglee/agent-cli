@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import io
 import os
-from pathlib import Path
 
 #: 토큰 추정 — 픽셀 수 / 이 값. Qwen3.6(omlx) 실측 ≈ 1K px/token
 #: (480×240 ≈ 130, 1280×720 ≈ 890, 1920×1080 ≈ 2,050). Anthropic 공식은
@@ -78,15 +77,6 @@ def sniff_image(head: bytes) -> str | None:
     if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
         return "image/webp"
     return None
-
-
-def sniff_file(path: Path) -> str | None:
-    """파일의 이미지 형식 — 못 읽거나 이미지가 아니면 None."""
-    try:
-        with open(path, "rb") as f:
-            return sniff_image(f.read(16))
-    except OSError:
-        return None
 
 
 def placeholder_line(path: str, width: int, height: int) -> str:

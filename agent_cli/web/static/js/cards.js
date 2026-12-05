@@ -561,7 +561,7 @@ export function renderObservation(d) {
   if (Array.isArray(d.media) && d.media.length) {
     const wrap = el("div", ["obs-images"]);
     wrap.appendChild(body);
-    wrap.appendChild(thumbStrip(d.media));
+    wrap.appendChild(thumbStrip(d.media, d.task_id));
     body = wrap;
   }
   // 실패도 **접어 둔다**(v10.19.0) — 펼쳐진 실패가 화면을 차지해 바로 옆의

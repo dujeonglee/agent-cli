@@ -603,6 +603,15 @@ class Renderer(ABC):
         기본 no-op — CLI 는 타임라인을 다시 그리지 않는다. web 이 스코프별 sticky
         ``ctx_view`` 로 override."""
 
+    def media_mark(self, field: str, values: dict[str, str]) -> None:
+        """매체 참조에 기록 칸이 적혔다 (영상 입력 5단계) — ``field`` 는 ``blocked``·``description``,
+        ``values`` 는 sha256 → 값 (``ContextManager.record_on_media`` 와 같은 모양). 기본 no-op — web 이
+        ``media_mark`` 이벤트로 그 내용의 모든 썸네일에 표시를 단다."""
+
+    def media_view(self, left_out: dict[str, str]) -> None:
+        """이번 호출에서 다른 종류가 나중이라 빠진 매체 (``separate_media`` 모델, 영상 입력 5단계) — sha256 →
+        나중 종류의 이름(``images``·``video``). 기본 no-op — web 이 스코프별 sticky ``media_view`` 로."""
+
     def push_user_message(
         self,
         content: str,
