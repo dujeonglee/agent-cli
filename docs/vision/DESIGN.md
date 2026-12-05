@@ -452,3 +452,27 @@ gcode 과제 `-n 1` 40 트라이얼 중 3회(`tb21-glm53flash-oq4-off-n1-{base-8
 - **에이전트 사이** — 모델에게 매체 인자는 없다(그림과 같다). 사람이 에이전트에게 붙인 매체는 1단계의 공용 키 `media` 로 그대로 간다.
 - 웹 화면(결과 행 썸네일)은 5단계, 압축 때의 영상 설명은 4단계.
 
+## 18. 설명 (v10.182.0, 영상 입력 4단계 — `PROP-media-stage4.md`)
+
+매체가 모델에게 더는 실리지 않게 될 때 줄에 설명을 싣는다(결정 16~18). 설명은 따로 부른 호출이 쓴다 — 모델이 본 적 없는 매체의 것일 수 있어
+"보였을 때 쓴" 이라 하지 않는다(문구는 `— description: …`).
+
+- **칸** 참조의 `description`(비면 없음, 줄바꿈은 공백으로 접힘). 적는 일은 막음과 같은 원시 동작 하나 `ContextManager.record_on_media(field,
+  values)`·`media.mark_refs` — 같은 sha 의 참조 모두, 이미 있는 칸은 덮지 않는다(한 번 만든 설명은 다시 만들지 않는다). 캐시 레코드는 제자리에서 고친다.
+- **요청** `media.describe_request(ref)` — 그 매체만 든 user 메시지(글 조각 없음) 다음에 종류의 지침(`KINDS[…].describe_instruction` —
+  그림은 측정 `exp.py` 의 지침, 영상은 §6 의 지침). 시스템 프롬프트 없음(공급자가 빈 시스템을 보내지 않는다), 사고 끔, 출력 1,024, 정지를 본다.
+  요약과 같은 옆 호출 `LLMCaller._side_call`.
+- **장치** `LLMCaller.describe_media(refs)` — 설명이 있는 것·이 루프에서 실패한 sha·못 보는 종류(`binding_sees_kind`, 결정 17)는 건너뛰고, 같은 sha 는
+  한 번. 실패·빈 글·비정상 종료·영상 400 은 아무것도 적지 않는다(막음은 본 호출의 일). 상태 줄 `Describing <path> for later turns...`, 본 호출의
+  `CallMetrics.describes` → turns.jsonl `describes`.
+- **때 ①** (`_describe_pushed_out`) — `separate_media` 모델에서 이번 본 호출에 밀릴 매체(`media.pushed_out` — `expand` 의 `one_kind` 와 같은 판정),
+  본 호출 직전. 같은 묶음으로 들어와 그 종류가 답한 호출에 실린 적이 없어도 된다(요청이 그 매체 하나라).
+- **때 ②** (`ContextManager._describe_evicted`, 압축의 호출 자리 하나 — `set_describer`) — 내보낼 매체, 요약 직전. 이 커밋 하나를 되돌리면 압축은
+  설명 호출을 하지 않고 목록 줄은 이미 있는 설명만 싣는다.
+- **줄** `media._line` — `({kind} {path} not shown: {사유} — description: {설명}[ — call `view_{kind}` to see it again])`. 안내는 밀린 종류이고
+  그 루프에 보는 도구가 있을 때만(`CallSettings.media_viewers`). 못 보는 모델의 그림은 설명이 있으면 참조마다
+  `(image {path} not shown: this model cannot view images — description: …)`, 없으면 지금처럼 메시지에 한 번.
+- **압축 목록** `_media_list`(compaction.json `media_list`, 옛 `image_list` 는 읽지 않는다) — 줄 `경로 (크기) — 설명`, 볼 수 없다고 알려진 종류·막힌 매체는
+  오르지 않는다. 머리 `media_block_head(viewers)`. 전사 모양 요약에 그림을 붙이지 않는다(§12.3 (c) 는 이 판에서 끝났다). 경계 모양은 본 호출의 접두라 그대로.
+- 모델 바꾸기(못 보는 종류)·resume·에이전트(자기 컨텍스트)·다시 보임은 새 설명을 만들지 않는다 — 있으면 쓴다.
+
