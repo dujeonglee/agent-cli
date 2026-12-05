@@ -193,6 +193,13 @@ class AgentLoop:
             if binding.capabilities is not None
             and binding.capabilities.supports_vision is False
             else True,
+            # ``view_video`` (v10.181.0) — 영상을 받는 모델(models.json ``video_input``)이고 공급자가 영상 조각을
+            # 가질 때(OpenAI 호환)만. 영상에는 "모름" 이 없다(탐지하지 않는다).
+            "video": True
+            if binding.capabilities is not None
+            and binding.capabilities.video_input is not None
+            and binding.provider_name == "openai"
+            else None,
         }
 
         def gate(tool_name, tool, tools_list):

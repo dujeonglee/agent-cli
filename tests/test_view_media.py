@@ -99,3 +99,105 @@ def _no_cache():
     media._encode_cache.clear()
     yield
     media._encode_cache.clear()
+
+
+# ── view_video ──────────────────────────────────────────────────────
+
+
+class TestViewVideo:
+    @pytest.mark.parametrize("name", ["demo.mp4", "demo.mov", "demo.webm", "demo.mkv"])
+    def test_attaches_each_format(self, tmp_path, monkeypatch, name):
+        from tests.test_media_video import FORMATS
+
+        monkeypatch.chdir(tmp_path)
+        data = {n.rsplit(".", 1)[1]: d for n, d, _m in FORMATS}[name.rsplit(".", 1)[1]]
+        write(tmp_path / name, data)
+        r = TOOLS["view_video"].run({"path": name})
+        assert r.success
+        (ref,) = r.media
+        assert r.output == (
+            f"[video: {name} ({ref['bytes']} B)]\n"
+            f"{ref['mime']}, {ref['bytes']:,} bytes — the video is attached to this result."
+        )
+
+    def test_wording(self):
+        t = TOOLS["view_video"]
+        assert t.description == (
+            "Show a video file to you. An MP4, MOV, WebM or MKV file is attached to this "
+            "result as a video and stays in your context like any other result; read text "
+            "files with `read_file`."
+        )
+        assert t.parameters["properties"]["path"]["description"] == "Video file path."
+        assert t.requires_handler == "video"
+        order = list(TOOLS)
+        assert order.index("view_image") + 1 == order.index("view_video")
+
+    def test_not_a_video(self, tmp_path):
+        from agent_cli.tools.base import RunContext
+
+        p = tmp_path / "notes.txt"
+        p.write_text("hi")
+        tools = frozenset({"read_file", "view_video"})
+        r = TOOLS["view_video"].run(
+            {"path": str(p)}, ctx=RunContext(tools_available=tools)
+        )
+        assert r.error == (
+            f"view_video: {p} is not an MP4, MOV, WebM or MKV video"
+            " — read text files with `read_file`"
+        )
+        r = TOOLS["view_video"].run(
+            {"path": str(p)}, ctx=RunContext(tools_available=frozenset())
+        )
+        assert r.error == f"view_video: {p} is not an MP4, MOV, WebM or MKV video"
+
+    def test_path_not_one_and_missing(self, tmp_path):
+        r = TOOLS["view_video"].run({"path": ["a.mp4", "b.mp4"]})
+        assert r.error == (
+            "view_video: path must be one file path; to view several videos, "
+            "call `view_video` once per video"
+        )
+        r = TOOLS["view_video"].run({"path": str(tmp_path / "x.mp4")})
+        assert r.error.startswith("view_video failed: [Errno 2]")
+
+    def test_an_image_is_not_a_video(self, tmp_path, monkeypatch):
+        from PIL import Image
+
+        monkeypatch.chdir(tmp_path)
+        Image.new("RGB", (8, 4)).save(tmp_path / "a.png", format="PNG")
+        r = TOOLS["view_video"].run({"path": "a.png"})
+        assert r.error.startswith(
+            "view_video: a.png is not an MP4, MOV, WebM or MKV video"
+        )
+
+
+class TestVideoAdvertised:
+    def _tools(self, *, video_input=None, provider_name="openai"):
+        from unittest.mock import MagicMock
+
+        from agent_cli.dialects import get as get_dialect
+        from agent_cli.providers.capabilities import ModelCapabilities
+        from tests.loop_ports import TEST_PORTS
+        from tests.loopkit import make_loop
+
+        loop = make_loop(
+            ports=TEST_PORTS,
+            query="Q",
+            provider=MagicMock(),
+            capabilities=ModelCapabilities(
+                32768, 4096, False, supports_vision=True, video_input=video_input
+            ),
+            model="m",
+            dialect=get_dialect("json_fc"),
+            provider_name=provider_name,
+        )
+        return loop._llm.cfg.tools_list
+
+    def test_video_model_gets_it(self):
+        tools = self._tools(video_input="video_url")
+        assert "view_video" in tools and "view_image" in tools
+
+    def test_others_do_not(self):
+        assert "view_video" not in self._tools()
+        assert "view_video" not in self._tools(
+            video_input="video_url", provider_name="anthropic"
+        )
