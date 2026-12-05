@@ -107,15 +107,17 @@ class AnthropicProvider:
         body: dict = {
             "model": model,
             "max_tokens": capabilities.max_output_tokens,
-            "system": [
+            "messages": messages,
+        }
+        # 빈 시스템은 보내지 않는다 — 설명 호출(영상 입력 4단계)은 시스템 프롬프트 없이
+        if system:
+            body["system"] = [
                 {
                     "type": "text",
                     "text": system,
                     "cache_control": {"type": "ephemeral"},
                 }
-            ],
-            "messages": messages,
-        }
+            ]
 
         # 사고 스위치 (v10.72.0): 지원 모델이고 세션이 켰을 때만 ``thinking`` 블록
         # (``ANTHROPIC_THINKING_ON``), 끔이면 블록 없음(모델 기본 — 끔을 말하는 ``disabled`` 는

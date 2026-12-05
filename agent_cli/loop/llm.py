@@ -22,6 +22,7 @@ from agent_cli.loop.state import _RETRY, LoopConfig, LoopState
 from agent_cli.prompts.compaction import SUMMARY_HEADINGS, SUMMARY_IMAGES_LINE
 from agent_cli.prompts.session_state import COMPACTION_NOTICE_STEPS
 from agent_cli.providers.base import CallSettings, thinking_switch
+from agent_cli.providers.capabilities import binding_sees_kind
 from agent_cli.recovery.observability import CallMetrics
 from agent_cli.render import (
     render_spinner_start,
@@ -93,6 +94,10 @@ class LLMCaller:
         # 그 뒤에 남은 재시도 단계 — ``(뺄 매체, 상태 줄)``. 그림 디코딩 불가는 단계가 하나, 영상 거절은 둘까지
         # (결정 11: 이전 영상을 뺀다 → 새 영상을 뺀다). 재시도가 같은 종류의 거절로 실패하면 다음 단계로.
         self._retry_steps: list[tuple[dict[str, str], str]] = []
+        # 설명 (영상 입력 4단계, docs/vision/DESIGN.md §18) — 이 본 호출 앞에서 한 설명 호출의 기록(turns.jsonl 의
+        # ``describes``)과, 이 루프에서 설명에 실패한 sha256(같은 루프 안에서는 다시 시도하지 않는다 — 다음 런·resume 에서).
+        self._describes: list[tuple] = []
+        self._describe_failed: set[str] = set()
         # Size of the last session-state block, reserved from the next turn's
         # compaction budget (see _call_llm).
         self._state_tokens = 0
@@ -298,6 +303,7 @@ class LLMCaller:
 
     def _call_llm(self):
         """LLM call with overflow retry and streaming. Returns response or sentinel."""
+        self._describes = []
         # flow 1 — preventive compaction before the call. The threshold
         # uses the live system-prompt size and the model's window, so it
         # reflects real headroom (not a fixed budget). ``sys_tokens`` is
@@ -332,6 +338,10 @@ class LLMCaller:
             self._state_bytes = utf8_len(state)
             self.ctx.set_session_state(state)
             self.state.messages = self.ctx.get_messages()
+            if self._describe_pushed_out():
+                self.state.messages = (
+                    self.ctx.get_messages()
+                )  # 줄에 설명이 실린 모양으로
             # 요청 max_tokens 를 남은 창에 맞춰 클램프 (모듈 상수 주석 참조)
             prompt_est = (
                 sys_tokens + self._state_tokens + self.ctx.get_estimated_tokens()
@@ -457,6 +467,7 @@ class LLMCaller:
                 llm_ms=round((time.monotonic() - started) * 1000),
                 output_chars=len(response.content or ""),
                 thinking_chars=len(response.thinking or ""),
+                describes=tuple(self._describes),
             )
             # flow 1 (part B) — re-anchor the cache to the server's actual
             # input count and refresh the tokens-per-byte ratio from it, so an
@@ -697,6 +708,73 @@ class LLMCaller:
         )
         return self._summary_text(response)
 
+    def _describe_pushed_out(self) -> bool:
+        """한 호출에 한 종류만 싣는 모델(``separate_media``)에서 이번 본 호출에 처음 밀려 줄이 될 매체에 설명을
+        만든다 (영상 입력 4단계 (a), §18) — 본 호출 **직전**. 밀릴지는 `media.expand` 와 같은 판정
+        (`media.pushed_out` — 볼 수 있는 종류는 `binding_sees_kind`). 설명이 있는 것·이 루프에서 실패한 것은
+        건너뛴다. 하나라도 적었으면 참(요청을 다시 그린다)."""
+        caps = self.cfg.capabilities
+        binding = self.cfg.kind.binding
+        if not (self.ctx and caps is not None and caps.separate_media and binding):
+            return False
+        messages = _media.with_marks(self.state.messages, "blocked", self._leave_out)
+        refs = _media.pushed_out(messages, lambda k: binding_sees_kind(binding, k))
+        return bool(self.describe_media(refs))
+
+    def describe_media(self, refs: list) -> dict[str, str]:
+        """매체마다 설명 호출 하나 — 그 매체 하나와 종류의 지침만(결정 16, `media.describe_request`), 시스템
+        프롬프트 없이, 사고 끔, 출력 :data:`DESCRIBE_MAX_OUTPUT_TOKENS`, 정지를 본다. 성공한 것은 기록에
+        적는다(`ctx.record_on_media("description", …)` — 같은 sha256 의 참조 모두). 돌려주는 것은 적은 sha256 → 설명.
+
+        건너뛰는 것: 설명이 있는 것, 이 루프에서 이미 실패한 것, 같은 sha256 의 두 번째. 실패·빈 글·비정상 종료(설명
+        호출이 영상 400 을 받은 것도)는 아무것도 적지 않고 그 sha256 을 실패로 기억한다 — 막음은 본 호출의 일이다.
+        정지가 서면 남은 것을 하지 않는다."""
+        written: dict[str, str] = {}
+        for ref in refs:
+            if ref.description or ref.sha256 in self._describe_failed:
+                continue
+            if ref.sha256 in written:
+                continue
+            if self._interrupt_check():
+                break
+            render_status("running", f"Describing {ref.path} for later turns...")
+            started = time.monotonic()
+            result, text, usage = "failed", "", None
+            try:
+                response = self._side_call(
+                    "",
+                    _media.describe_request(ref),
+                    DESCRIBE_MAX_OUTPUT_TOKENS,
+                    interrupt_check=self._interrupt_check,
+                )
+                usage = response.usage
+                if getattr(response, "stop_reason", None) == "interrupted":
+                    result = "stopped"
+                else:
+                    text = " ".join(self._summary_text(response).split())
+                    result = "ok" if text else "failed"
+            except Exception as e:  # 설명은 덤이다 — 실패해도 본 호출은 간다
+                _debug_log(f"describe failed: {ref.path}: {e}")
+            self._describes.append(
+                (
+                    ref.kind,
+                    ref.sha256[:16],
+                    result,
+                    round((time.monotonic() - started) * 1000),
+                    usage.total_input_tokens if usage else 0,
+                    usage.output_tokens if usage else 0,
+                )
+            )
+            if result == "stopped":
+                break
+            if result == "ok":
+                written[ref.sha256] = text
+            else:
+                self._describe_failed.add(ref.sha256)
+        if written and self.ctx:
+            self.ctx.record_on_media("description", written)
+        return written
+
     def _side_call(
         self,
         system: str,
@@ -794,6 +872,10 @@ def summary_max_output_tokens(capabilities) -> int:
 _SUMMARY_ABNORMAL_STOPS = frozenset(
     {STOP_SERVER_ERROR, STOP_INCOMPLETE_TOOL_CALL, "runaway"}
 )
+
+
+#: 설명 호출의 출력 상한 (영상 입력 4단계) — 지침이 200 단어 이하라 그 두 배 남짓.
+DESCRIBE_MAX_OUTPUT_TOKENS = 1_024
 
 
 def _discard_chunk(_text: str) -> None:

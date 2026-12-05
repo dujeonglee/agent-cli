@@ -95,7 +95,8 @@ class OpenAIProvider:
             one_kind=capabilities.separate_media,
             viewers=(kwargs.get("settings") or CallSettings()).media_viewers,
         )
-        msgs = [{"role": "system", "content": system}] + messages
+        # 빈 시스템은 보내지 않는다 — 설명 호출(영상 입력 4단계)은 시스템 프롬프트 없이 그 매체와 지침만(측정과 같다)
+        msgs = ([{"role": "system", "content": system}] if system else []) + messages
 
         body: dict = {
             "model": model,

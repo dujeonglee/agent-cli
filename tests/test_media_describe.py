@@ -25,6 +25,10 @@ def png(path, size=(80, 40), color=(0, 0, 255)):
 class FakeProvider:
     """호출을 적고 차례로 답한다 — ``replies`` 의 dict 는 본 호출의 응답(JSON 으로), 글은 그대로."""
 
+    capability_transport = (
+        None  # 능력은 등록값(supports_vision True) — 프로브하지 않는다
+    )
+
     def __init__(self, replies):
         self.replies = list(replies)
         self.calls: list[dict] = []
@@ -34,6 +38,8 @@ class FakeProvider:
         r = self.replies.pop(0)
         if isinstance(r, Exception):
             raise r
+        if isinstance(r, LLMResponse):
+            return r
         return LLMResponse(content=json.dumps(r) if isinstance(r, dict) else r)
 
 
@@ -74,16 +80,150 @@ def history(tmp_path) -> list[dict]:
 DONE = {"action": "complete", "result": "done"}
 
 
-class TestToday:
-    """지금: 밀린 매체는 줄만 — 설명 호출 없음, 참조의 ``description`` 은 줄에 오르지 않는다."""
+def turns(tmp_path) -> list[dict]:
+    p = tmp_path / "s" / "turns.jsonl"
+    return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
 
-    def test_flip_makes_no_extra_call(self, tmp_path, monkeypatch):
+
+def described(tmp_path) -> dict[str, str]:
+    """history.jsonl 에 적힌 설명 — 경로 → 설명."""
+    out = {}
+    for rec in history(tmp_path):
+        for r in rec.get("media") or []:
+            if r.get("description"):
+                out[r["path"]] = r["description"]
+    return out
+
+
+class TestPushedOut:
+    """(a) `separate_media` — 처음 밀릴 매체에 본 호출 직전 설명 호출 하나 (종전: 설명 호출 없이 줄만)."""
+
+    def _setup(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         img = media.make_ref(png(tmp_path / "a.png")).to_dict()
         write(tmp_path / "demo.mp4", mp4_bytes())
-        p = FakeProvider([{"action": "view_video", "path": "demo.mp4"}, DONE])
+        return img
+
+    def test_flip_describes_the_image_first(self, tmp_path, monkeypatch):
+        img = self._setup(tmp_path, monkeypatch)
+        p = FakeProvider(
+            [
+                {"action": "view_video", "path": "demo.mp4"},
+                "A blue box.\nIt reads   42.",
+                DONE,
+            ]
+        )
         assert run(tmp_path, p, query_media=[img]).success
+        assert len(p.calls) == 3
+        desc = p.calls[1]
+        assert desc["system"] == ""
+        assert desc["messages"] == [
+            {"role": "user", "content": "", "media": [img]},
+            {
+                "role": "user",
+                "content": (
+                    "Write a description of the image above for later reference: it "
+                    "will be replaced by this description in later turns. Copy every "
+                    "visible text, number and name exactly. Up to 200 words."
+                ),
+            },
+        ]
+        assert desc["settings"].thinking is False
+        assert desc["settings"].max_output_tokens == 1024
+        assert described(tmp_path) == {"a.png": "A blue box. It reads 42."}
+        main = p.calls[2]["messages"]
+        assert main[0]["media"][0]["description"] == "A blue box. It reads 42."
+        (row,) = [t for t in turns(tmp_path) if t.get("describes")]
+        (d,) = row["describes"]
+        assert d[:3] == ["image", img["sha256"][:16], "ok"]
+
+    def test_the_video_instruction(self, tmp_path, monkeypatch):
+        """영상 지침(설계 §6) — 그림 뒤에 영상이 밀리는 장면."""
+        monkeypatch.chdir(tmp_path)
+        vid = media.make_ref(write(tmp_path / "v.mp4", mp4_bytes())).to_dict()
+        png(tmp_path / "a.png")
+        p = FakeProvider([{"action": "view_image", "path": "a.png"}, "D", DONE])
+        assert run(tmp_path, p, query_media=[vid]).success
+        assert p.calls[1]["messages"][1]["content"] == (
+            "Write a description of the video above for later reference: it will be "
+            "replaced by this description in later turns. Cover what happens in order "
+            "with approximate times, and copy every visible text, number and name "
+            "exactly. Up to 200 words."
+        )
+        assert described(tmp_path) == {"v.mp4": "D"}
+
+    def test_a_failure_writes_nothing_and_is_not_retried_in_this_loop(
+        self, tmp_path, monkeypatch
+    ):
+        img = self._setup(tmp_path, monkeypatch)
+        p = FakeProvider(
+            [
+                {"action": "view_video", "path": "demo.mp4"},
+                RuntimeError("boom"),
+                {"action": "view_video", "path": "demo.mp4"},
+                DONE,
+            ]
+        )
+        assert run(tmp_path, p, query_media=[img]).success
+        assert len(p.calls) == 4  # 두 번째 밀림에서 다시 부르지 않는다
+        assert described(tmp_path) == {}
+        (row,) = [t for t in turns(tmp_path) if t.get("describes")]
+        assert row["describes"][0][2] == "failed"
+
+    def test_an_empty_reply_is_a_failure(self, tmp_path, monkeypatch):
+        img = self._setup(tmp_path, monkeypatch)
+        p = FakeProvider([{"action": "view_video", "path": "demo.mp4"}, "  \n ", DONE])
+        assert run(tmp_path, p, query_media=[img]).success
+        assert described(tmp_path) == {}
+
+    def test_no_describe_without_separate_media(self, tmp_path, monkeypatch):
+        img = self._setup(tmp_path, monkeypatch)
+        p = FakeProvider([{"action": "view_video", "path": "demo.mp4"}, DONE])
+        assert run(tmp_path, p, query_media=[img], separate=False).success
         assert len(p.calls) == 2
+
+    def test_an_existing_description_is_not_regenerated(self, tmp_path, monkeypatch):
+        img = self._setup(tmp_path, monkeypatch)
+        p = FakeProvider([{"action": "view_video", "path": "demo.mp4"}, DONE])
+        assert run(tmp_path, p, query_media=[{**img, "description": "old"}]).success
+        assert len(p.calls) == 2
+        assert described(tmp_path) == {"a.png": "old"}
+
+    def test_a_blocked_image_is_not_described(self, tmp_path, monkeypatch):
+        img = self._setup(tmp_path, monkeypatch)
+        p = FakeProvider([{"action": "view_video", "path": "demo.mp4"}, DONE])
+        assert run(tmp_path, p, query_media=[{**img, "blocked": "R"}]).success
+        assert len(p.calls) == 2
+
+    def test_same_content_twice_is_described_once(self, tmp_path, monkeypatch):
+        img = self._setup(tmp_path, monkeypatch)
+        p = FakeProvider(
+            [
+                {"action": "view_image", "path": "a.png"},
+                {"action": "view_video", "path": "demo.mp4"},
+                "D",
+                DONE,
+            ]
+        )
+        assert run(tmp_path, p, query_media=[img]).success
+        assert len(p.calls) == 4
+        # 같은 sha 의 두 참조(질의·view_image 결과)에 모두 적힌다
+        refs = [
+            r
+            for rec in history(tmp_path)
+            for r in rec.get("media") or []
+            if r.get("sha256") == img["sha256"]
+        ]
+        assert len(refs) == 2 and all(r["description"] == "D" for r in refs)
+
+    def test_a_stop_during_the_describe_writes_nothing(self, tmp_path, monkeypatch):
+        img = self._setup(tmp_path, monkeypatch)
+        stopped = LLMResponse(content="", stop_reason="interrupted")
+        p = FakeProvider([{"action": "view_video", "path": "demo.mp4"}, stopped, DONE])
+        assert run(tmp_path, p, query_media=[img]).success
+        assert described(tmp_path) == {}
+        (row,) = [t for t in turns(tmp_path) if t.get("describes")]
+        assert row["describes"][0][2] == "stopped"
 
 
 class TestLines:

@@ -39,6 +39,12 @@ OVER_CAP_LINE = (
     "[image not attached: ~{n:,} tokens exceeds the {cap:,}-token per-result cap — "
     "downscale it (e.g. with a script) and view the smaller file]"
 )
+#: 설명 지침 (영상 입력 4단계, 측정 `exp.py` 의 그림 지침 그대로) — 그림 하나만 실은 따로 호출의 끝 메시지.
+DESCRIBE_INSTRUCTION = (
+    "Write a description of the image above for later reference: it will be replaced "
+    "by this description in later turns. Copy every visible text, number and name "
+    "exactly. Up to 200 words."
+)
 #: 그림을 못 보는 모델에 남기는 줄 (그림 종류의 ``unseen_line``) — 한 메시지에 한 번.
 NOT_SHOWN_TEXT_MODEL = (
     "(image not shown: this model cannot view images — describe it another way, "

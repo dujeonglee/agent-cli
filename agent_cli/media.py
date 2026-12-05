@@ -121,6 +121,8 @@ class MediaKind:
     unseen_line: Callable[[MediaRef], str]
     #: 못 보는 모델의 사유 — 설명이 있는 참조의 줄에 든다.
     unseen_reason: str
+    #: 설명 지침 — 이 종류 하나만 실은 따로 호출의 끝 메시지(§18).
+    describe_instruction: str
     #: 보내기 전 ``(mime, bytes)``. 보낼 수 없으면 사유를 담은 ``ValueError``.
     prepare: Callable[[bytes, str], tuple[str, bytes]]
     #: 도구 결과 하나의 상한(창의 1/10)을 이 종류의 매체가 넘겨 붙이지 않을 때 본문 끝 줄 — ``{n}`` 추정 토큰,
@@ -143,6 +145,7 @@ KINDS: dict[str, MediaKind] = {
         tokens=lambda r: images.pixel_tokens(r.width, r.height),
         unseen_line=lambda r: images.NOT_SHOWN_TEXT_MODEL,
         unseen_reason="this model cannot view images",
+        describe_instruction=images.DESCRIBE_INSTRUCTION,
         prepare=images.prepare_for_sending,
         over_cap_line=images.OVER_CAP_LINE,
         came_later="images",
@@ -157,6 +160,7 @@ KINDS: dict[str, MediaKind] = {
         tokens=lambda r: video.VIDEO_TOKENS,
         unseen_line=lambda r: video.NOT_SHOWN_NO_VIDEO.format(path=r.path),
         unseen_reason="this model takes no video input",
+        describe_instruction=video.DESCRIBE_INSTRUCTION,
         prepare=video.prepare_for_sending,
         over_cap_line=video.OVER_CAP_LINE,
         came_later="video",
@@ -438,7 +442,7 @@ def expand(
     조각이 있으면 ``content`` 가 ``[{"type":"text",…}, 조각, …]`` 가 되고, 줄은 글 끝에
     붙는다. 레코드는 건드리지 않는다.
     """
-    keep = _later_kind(messages, seen, parts) if one_kind else None
+    keep = _later_kind(messages, lambda k: k in parts and seen(k)) if one_kind else None
     out: list[dict] = []
     for m in messages:
         refs = m.get("media")
@@ -499,21 +503,46 @@ def _line(ref: MediaRef, reason: str, *, again: bool = False) -> str:
     return f"({ref.kind} {ref.path} not shown: {reason}{tail})"
 
 
-def _later_kind(
-    messages: list[dict],
-    seen: Callable[[str], bool],
-    parts: dict[str, Callable[[str, str], dict]],
-) -> str | None:
-    """실릴 참조(볼 수 있는 종류·조각이 있음·막히지 않음) 가운데 가장 나중의 것의 종류 — 없으면 None."""
+def _later_kind(messages: list[dict], can_show: Callable[[str], bool]) -> str | None:
+    """실릴 참조(보일 수 있는 종류 — ``can_show`` — 이고 막히지 않음) 가운데 가장 나중의 것의 종류 — 없으면 None."""
     later = None
     for m in messages:
         for r in m.get("media") or []:
             if not isinstance(r, dict):
                 continue
             ref = MediaRef.from_dict(r)
-            if not ref.blocked and ref.kind in parts and seen(ref.kind):
+            if not ref.blocked and can_show(ref.kind):
                 later = ref.kind
     return later
+
+
+def pushed_out(messages: list[dict], can_show: Callable[[str], bool]) -> list[MediaRef]:
+    """한 호출에 한 종류만 싣는 모델에서 이 호출에 밀려 줄이 될 참조 — :func:`expand` 의 ``one_kind`` 와 같은
+    판정(:func:`_later_kind`). 보일 수 있는 종류이고 막히지 않았는데 가장 나중 종류가 아닌 것, 같은 sha256 은 한 번.
+    설명 호출(§18)이 이 목록을 본다."""
+    keep = _later_kind(messages, can_show)
+    out: list[MediaRef] = []
+    for m in messages:
+        for r in m.get("media") or []:
+            if not isinstance(r, dict):
+                continue
+            ref = MediaRef.from_dict(r)
+            if (
+                not ref.blocked
+                and can_show(ref.kind)
+                and ref.kind != keep
+                and ref.sha256 not in {x.sha256 for x in out}
+            ):
+                out.append(ref)
+    return out
+
+
+def describe_request(ref: MediaRef) -> list[dict]:
+    """설명 요청의 메시지 — 그 매체 하나(글 없이) 다음에 종류의 지침(결정 16 — 대화는 싣지 않는다)."""
+    return [
+        {"role": "user", "content": "", "media": [ref.to_dict()]},
+        {"role": "user", "content": KINDS[ref.kind].describe_instruction},
+    ]
 
 
 # ── 서버가 거절한 매체 막기 (docs/vision/DESIGN.md §15) ──────────────────
