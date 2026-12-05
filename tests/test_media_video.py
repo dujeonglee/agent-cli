@@ -59,6 +59,21 @@ class TestVideoRow:
             "." + name.rsplit(".", 1)[1]
         )
 
+    def test_make_ref_reads_the_whole_video(self, tmp_path, monkeypatch):
+        """참조를 지을 때 파일 전체를 메모리에 올린다 (5단계 앞의 값)."""
+        monkeypatch.chdir(tmp_path)
+        whole = []
+        real = Path.read_bytes
+
+        def spy(self):
+            data = real(self)
+            whole.append(self.name)
+            return data
+
+        monkeypatch.setattr(Path, "read_bytes", spy)
+        media.make_ref(write(tmp_path / "big.mp4", mp4_bytes() + b"\0" * 300_000))
+        assert whole == ["big.mp4"]
+
     def test_sniff_keeps_images_and_rejects_the_rest(self):
         assert media.sniff(b"\x89PNG\r\n\x1a\n" + b"\0" * 56) == "image/png"
         assert media.sniff(b"hello world" * 6) is None

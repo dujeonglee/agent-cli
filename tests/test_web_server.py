@@ -3480,6 +3480,19 @@ class TestWorkspaceFile:
         )
 
 
+class TestWorkspaceFileVideo:
+    """``GET /api/workspace/file`` 와 영상 (영상 입력 5단계)."""
+
+    def test_video_file_is_not_served(self, server_and_client, tmp_path):
+        from tests.test_media_video import mp4_bytes
+
+        server, _, client = server_and_client
+        server.workspace = tmp_path.resolve()
+        (tmp_path / "demo.mp4").write_bytes(mp4_bytes())
+        r = client.get("/api/workspace/file?token=testtoken&path=demo.mp4")
+        assert r.status_code == 400 and "not an image" in r.text
+
+
 class TestWorkspaceFileVersion:
     """``?v=<sha256>`` (v10.101.0) — 그 내용의 보관본, 없으면 해시가 맞는 원본만."""
 
