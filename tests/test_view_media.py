@@ -217,3 +217,158 @@ class TestVideoAdvertised:
         assert "view_video" not in self._tools(
             video_input="video_url", provider_name="anthropic"
         )
+
+
+# ── 도구 결과의 영상 — 지금 길 그대로 (§2.3) ─────────────────────────────
+
+
+def _video_ref(name="demo.mp4") -> dict:
+    from agent_cli import media
+
+    return media.MediaRef(name, "video/mp4", 4260297, "v").to_dict()
+
+
+def _image_ref(name="a.png") -> dict:
+    from agent_cli import media
+
+    return media.MediaRef(name, "image/png", 1, "i", 80, 40).to_dict()
+
+
+DIALECTS = ["json_fc", "xml_fc", "hermes_json", "glm_argkey", "native_fc"]
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_view_video_result_rides_a_user_message(tmp_path, dialect):
+    """방언 다섯 모두 — 결과의 영상은 user 메시지에(native_fc 는 tool 메시지 뒤 user). tool 메시지엔 없다."""
+    from agent_cli.context.manager import ContextManager
+    from agent_cli.dialects import get as get_dialect
+
+    ctx = ContextManager(
+        tmp_path, max_context_tokens=100_000, dialect=get_dialect(dialect)
+    )
+    ctx.add({"role": "user", "content": "q"})
+    ctx.add(
+        {
+            "role": "assistant",
+            "thought": "",
+            "ops": [{"action": "view_video", "action_input": {"path": "demo.mp4"}}],
+        }
+    )
+    ctx.add(
+        {
+            "role": "user",
+            "tool": "view_video",
+            "success": True,
+            "content": "Observation: [video: demo.mp4 (4.1 MB)]\nvideo/mp4, 4,260,297 bytes",
+            "media": [_video_ref()],
+        }
+    )
+    msgs = ctx.get_messages()
+    carriers = [m for m in msgs if m.get("media")]
+    assert [m["role"] for m in carriers] == ["user"]
+    assert carriers[0]["media"] == [_video_ref()]
+    assert all("media" not in m for m in msgs if m.get("role") == "tool")
+
+
+def test_the_follow_up_line_is_a_harness_line():
+    """native_fc 의 뒤 user 메시지(`[video: …`)는 하니스의 말이다 — 사용자 요청이 아니다(그림과 같다)."""
+    from agent_cli.dialects import all_system_user_prefixes
+
+    assert {"[image: ", "[video: "} <= set(all_system_user_prefixes())
+
+
+class TestToolResultsAndOneKind:
+    """`separate_media` — 도구 결과로 들어온 종류가 그 호출의 남는 종류를 정한다 (§0.3, 결정 7 그대로)."""
+
+    @staticmethod
+    def _kept(msgs):
+        from agent_cli import media
+
+        out = media.expand(
+            msgs,
+            seen=lambda _k: True,
+            parts={"image": lambda m, b: {"img": 1}, "video": lambda m, b: {"vid": 1}},
+            one_kind=True,
+        )
+        return [
+            [p for p in m["content"][1:]] if isinstance(m["content"], list) else []
+            for m in out
+        ]
+
+    def test_video_result_after_images_pushes_images_out(self, tmp_path, monkeypatch):
+        from PIL import Image
+
+        from agent_cli import media
+
+        monkeypatch.chdir(tmp_path)
+        Image.new("RGB", (8, 4)).save(tmp_path / "a.png", format="PNG")
+        img = media.make_ref(tmp_path / "a.png").to_dict()
+        vid = media.make_ref(write(tmp_path / "demo.mp4", mp4_bytes())).to_dict()
+        image_first = [
+            {"role": "user", "content": "q", "media": [img]},
+            {"role": "user", "content": "Observation: …", "media": [vid]},
+        ]
+        assert self._kept(image_first) == [[], [{"vid": 1}]]
+        video_first = [
+            {"role": "user", "content": "q", "media": [vid]},
+            {"role": "user", "content": "Observation: …", "media": [img]},
+        ]
+        assert self._kept(video_first) == [[], [{"img": 1}]]
+
+
+class TestAgentChannelVideo:
+    """사람이 에이전트에게 붙인 영상 — 그 런의 첫 user 레코드 `media` (코드 변경 없음, 1단계의 공용 키)."""
+
+    def test_request_carries_the_video(self, tmp_path):
+        from agent_cli.subagent.agents_live import AgentRegistry
+        from tests.test_agent_stop import peer
+
+        reg = AgentRegistry(tmp_path / "sess", runtime={})
+        tm = peer(reg, key="agt-vid00001")
+        assert (
+            reg.request(tm.key, "what happens?", author="main", media=[_video_ref()])
+            == ""
+        )
+        (item,) = [dict(e.payload) for e in reg._post.queued(f"agent:{tm.key}")]
+        assert item["media"] == [_video_ref()]
+
+    def test_receiving_model_without_video_gets_the_line(self, tmp_path, monkeypatch):
+        """받는 에이전트의 모델이 영상을 못 받으면 경계가 W2 줄을 남긴다."""
+        from agent_cli import media
+
+        monkeypatch.chdir(tmp_path)
+        ref = media.make_ref(write(tmp_path / "demo.mp4", mp4_bytes())).to_dict()
+        (m,) = media.expand(
+            [{"role": "user", "content": "[agent:main]: look", "media": [ref]}],
+            seen=lambda k: k == "image",
+            parts={"image": lambda m, b: {}},
+        )
+        assert m["content"] == (
+            "[agent:main]: look\n(video demo.mp4 not shown: this model takes no video input)"
+        )
+
+
+def test_a_tool_result_video_is_left_out_by_step_two(tmp_path, monkeypatch):
+    """거절 3단계는 도구 결과의 영상에도 — 방금 본 영상이 "새 영상" 이라 ② 로 막힌다."""
+    from tests.test_media_video import (
+        DONE,
+        REASON,
+        _400,
+        _blocked_in_history,
+        _run_video,
+    )
+
+    monkeypatch.chdir(tmp_path)
+    write(tmp_path / "demo.mp4", mp4_bytes())
+    result, left_out = _run_video(
+        tmp_path / "s",
+        [
+            {"action": "view_video", "path": "demo.mp4"},
+            _400("Could not decode video input."),
+            DONE,
+        ],
+        query_media=None,
+        window=262_144,  # 결과 하나의 상한(창의 1/10)이 영상 12,000 을 넘게
+    )
+    assert result.success and left_out == [[], [], ["demo.mp4"]]
+    assert _blocked_in_history(tmp_path / "s") == {"demo.mp4": REASON}

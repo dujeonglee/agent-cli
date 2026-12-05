@@ -168,10 +168,10 @@ def render_history_message(
             msg, index=index, assistant_index=assistant_index
         )
         if rendered is not None:
-            return _with_observation_images(list(rendered), msg)
+            return _with_observation_media(list(rendered), msg)
         return [_convert_observation(msg)]
     if role == "user":
-        return [_with_images({"role": "user", "content": msg.get("content", "")}, msg)]
+        return [_with_media({"role": "user", "content": msg.get("content", "")}, msg)]
     try:
         rendered = dialect.render_assistant_from_history(
             _context_view(msg), index=index
@@ -186,7 +186,7 @@ def render_history_message(
     return [rendered, extra] if extra else [rendered]
 
 
-def _with_images(message: dict, record: dict) -> dict:
+def _with_media(message: dict, record: dict) -> dict:
     """레코드의 ``media`` 참조를 요청 메시지에 싣는다 (v10.59.0) — 아직
     참조뿐이고 파일은 안 읽는다(공급자 경계가 읽는다)."""
     refs = record.get("media")
@@ -195,10 +195,10 @@ def _with_images(message: dict, record: dict) -> dict:
     return message
 
 
-def _with_observation_images(rendered: list[dict], record: dict) -> list[dict]:
-    """서버 파싱 방언의 관찰(``tool`` 메시지)에 이미지를 붙이는 법 (v10.59.0).
+def _with_observation_media(rendered: list[dict], record: dict) -> list[dict]:
+    """서버 파싱 방언의 관찰(``tool`` 메시지)에 매체를 붙이는 법 (v10.59.0 그림, 영상도 같다).
 
-    ``tool`` 메시지에는 이미지를 넣지 않는다 — omlx 가 조용히 버리고(실측)
+    ``tool`` 메시지에는 매체를 넣지 않는다 — omlx 가 그림도 영상도 조용히 버리고(실측)
     OpenAI 규격도 tool 은 글만이다. 바로 뒤에 자리표시 줄만 담은 user
     메시지를 두고 거기에 참조를 싣는다 — 꼬리가 이미 같은 길을 간다
     (``ContextManager.get_messages``, "OpenAI 규격상 허용").
@@ -207,7 +207,7 @@ def _with_observation_images(rendered: list[dict], record: dict) -> list[dict]:
     if not (isinstance(refs, list) and refs):
         return rendered
     if rendered and rendered[-1].get("role") == "user":
-        rendered[-1] = _with_images(dict(rendered[-1]), record)
+        rendered[-1] = _with_media(dict(rendered[-1]), record)
         return rendered
     lines = [
         _media.MediaRef.from_dict(r).placeholder for r in refs if isinstance(r, dict)
@@ -292,7 +292,7 @@ def _convert_observation(msg: dict) -> dict:
     if artifact:
         parts.append(f"→ {artifact}")
 
-    return _with_images({"role": "user", "content": "\n".join(parts)}, msg)
+    return _with_media({"role": "user", "content": "\n".join(parts)}, msg)
 
 
 def message_display_text(msg: dict) -> str:

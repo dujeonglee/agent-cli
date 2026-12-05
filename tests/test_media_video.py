@@ -355,7 +355,7 @@ def _400(message: str):
     return requests.HTTPError(f"400 Error: {body}", response=r)
 
 
-def _run_video(sdir, replies, *, query_media, resume=False):
+def _run_video(sdir, replies, *, query_media, resume=False, window=32768):
     """같은 세션에서 런 하나 — 영상을 받는 모델(``video_input: "video_url"``). 돌려주는 것은
     (결과, 호출마다 요청에 실린 막힌 참조의 경로 집합)."""
     import json as _json
@@ -377,7 +377,7 @@ def _run_video(sdir, replies, *, query_media, resume=False):
         query="look",
         provider=provider,
         capabilities=ModelCapabilities(
-            32768, 4096, False, supports_vision=True, video_input="video_url"
+            window, 4096, False, supports_vision=True, video_input="video_url"
         ),
         model="m",
         ctx=ContextManager(session_dir=sdir, resume=resume),
