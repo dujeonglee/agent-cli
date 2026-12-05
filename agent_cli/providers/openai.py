@@ -84,7 +84,6 @@ class OpenAIProvider:
                 )
             ),
             parts={"image": _images.openai_part},
-            blocked=(kwargs.get("settings") or CallSettings()).blocked_images,
         )
         msgs = [{"role": "system", "content": system}] + messages
 

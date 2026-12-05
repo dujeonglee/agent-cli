@@ -934,21 +934,21 @@ class TestUndecodableServerError:
 
 
 class TestExpandBlocked:
-    def test_blocked_sha_becomes_a_reason_line(self, tmp_path):
+    def test_a_blocked_ref_becomes_its_reason_line(self, tmp_path):
         good = media.make_ref(make_png(tmp_path / "a.png"))
         other = media.make_ref(make_png(tmp_path / "b.png", color=(0, 255, 0)))
         msgs = [
             {
                 "role": "user",
                 "content": "two",
-                "media": [good.to_dict(), other.to_dict()],
+                "media": [
+                    {**good.to_dict(), "blocked": images.SERVER_UNDECODABLE},
+                    other.to_dict(),
+                ],
             }
         ]
         (m,) = media.expand(
-            msgs,
-            seen=lambda _k: True,
-            parts={"image": images.openai_part},
-            blocked={good.sha256},
+            msgs, seen=lambda _k: True, parts={"image": images.openai_part}
         )
         parts = [p for p in m["content"] if p.get("type") == "image_url"]
         assert len(parts) == 1  # 막힌 그림만 빠진다

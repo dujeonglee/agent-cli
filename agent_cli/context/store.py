@@ -10,16 +10,19 @@
 
 저장 패턴은 :mod:`agent_cli.fsio` 규율을 따른다 — compaction.json 은
 원자 교체(이전의 고정-tmp 는 v4.27.1 status.json 레이스와 같은 패턴이라
-유니크 tmp 로 교정), history.jsonl 은 가드 append.
+유니크 tmp 로 교정), history.jsonl 은 가드 append. history.jsonl 을 다시 쓰는 길은
+:func:`rewrite_records` 하나 — 줄 수·순서는 그대로 두고 바뀐 레코드의 줄만 다시
+직렬화한다(서버가 거절한 매체를 그 참조에 적을 때, docs/vision/DESIGN.md §15).
 """
 
 from __future__ import annotations
 
 import json
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
-from agent_cli.fsio import append_line, atomic_write_json
+from agent_cli.fsio import append_line, atomic_write_json, atomic_write_text
 
 # Bump when the compaction.json schema changes incompatibly — loader
 # ignores files with a different version (falls back to fresh state).
@@ -29,6 +32,32 @@ COMPACTION_JSON_VERSION = 1
 def append_record(path: Path, record: dict) -> None:
     """history.jsonl 에 레코드 1건 append (가드 append 패턴)."""
     append_line(path, json.dumps(record, ensure_ascii=False))
+
+
+def rewrite_records(path: Path, change: Callable[[dict], dict | None]) -> None:
+    """history.jsonl 의 레코드를 제자리에서 고친다 — ``change`` 가 새 레코드를 돌려준 줄만
+    다시 직렬화하고(``append_record`` 와 같은 꼴), 나머지 줄은 원문 바이트 그대로. 줄 수·
+    순서가 같아 줄 번호로 레코드를 가리키는 읽는 쪽(재생의 서수, ``history`` 의 ``loc``,
+    resume 의 ``dynamic_start_index``)이 그대로 맞는다. 원자 교체라 읽는 쪽은 옛 파일이나
+    새 파일 하나만 본다. 덧붙이는 쪽과 같은 스레드(루프)에서만 부른다."""
+    with open(path, "r", encoding="utf-8") as f:
+        lines = f.read().splitlines(keepends=True)
+    out: list[str] = []
+    changed = False
+    for line in lines:
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            out.append(line)
+            continue
+        new = change(rec) if isinstance(rec, dict) else None
+        if new is None:
+            out.append(line)
+            continue
+        out.append(json.dumps(new, ensure_ascii=False) + "\n")
+        changed = True
+    if changed:
+        atomic_write_text(path, "".join(out))
 
 
 def load_records(path: Path) -> list[dict]:

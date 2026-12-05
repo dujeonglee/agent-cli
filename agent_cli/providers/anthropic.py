@@ -99,7 +99,6 @@ class AnthropicProvider:
                 )
             ),
             parts={"image": _images.anthropic_part},
-            blocked=(kwargs.get("settings") or CallSettings()).blocked_images,
         )
         body: dict = {
             "model": model,

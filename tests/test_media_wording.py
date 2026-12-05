@@ -79,12 +79,15 @@ def test_reason_lines_in_ref_order(tmp_path, monkeypatch):
             {
                 "role": "user",
                 "content": "q",
-                "media": [bad.to_dict(), gone.to_dict(), good.to_dict()],
+                "media": [
+                    {**bad.to_dict(), "blocked": UNDECODABLE},
+                    gone.to_dict(),
+                    good.to_dict(),
+                ],
             }
         ],
         seen=lambda _k: True,
         parts={"image": images.openai_part},
-        blocked={bad.sha256},
     )
     assert m["content"][0] == {
         "type": "text",

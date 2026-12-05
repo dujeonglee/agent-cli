@@ -54,6 +54,9 @@ class MediaRef:
     sha256: str
     width: int = 0
     height: int = 0
+    #: 서버가 거절해 막은 매체의 사유 — 모델에게 가는 문장. 비면 막히지 않았다. 재시도가
+    #: 성공한 뒤에만 기록에 적힌다(:func:`block_refs`, ``ContextManager.record_blocked_media``).
+    blocked: str = ""
 
     @property
     def kind(self) -> str:
@@ -61,7 +64,7 @@ class MediaRef:
         return self.mime.split("/", 1)[0]
 
     def to_dict(self) -> dict:
-        return {
+        d = {
             "path": self.path,
             "mime": self.mime,
             "width": self.width,
@@ -69,6 +72,9 @@ class MediaRef:
             "bytes": self.bytes,
             "sha256": self.sha256,
         }
+        if self.blocked:
+            d["blocked"] = self.blocked
+        return d
 
     @classmethod
     def from_dict(cls, d: dict) -> MediaRef:
@@ -79,6 +85,7 @@ class MediaRef:
             sha256=str(d.get("sha256") or ""),
             width=int(d.get("width") or 0),
             height=int(d.get("height") or 0),
+            blocked=str(d.get("blocked") or ""),
         )
 
     @property
@@ -284,11 +291,16 @@ def fresh_upload_path(workspace: Path, name: str, *, subdir: str = UPLOAD_DIR) -
 
 
 def message_media_tokens(msg: dict) -> int:
-    """메시지(레코드·요청 메시지 공통 모양)의 매체 추정 토큰."""
+    """메시지(레코드·요청 메시지 공통 모양)의 매체 추정 토큰 — 막힌 참조는 보내지 않으므로
+    세지 않는다(그 자리는 사유 한 줄)."""
     refs = msg.get("media")
     if not isinstance(refs, list) or not refs:
         return 0
-    return sum(MediaRef.from_dict(r).tokens for r in refs if isinstance(r, dict))
+    return sum(
+        ref.tokens
+        for ref in (MediaRef.from_dict(r) for r in refs if isinstance(r, dict))
+        if not ref.blocked
+    )
 
 
 def messages_media_tokens(messages: list[dict]) -> int:
@@ -346,15 +358,14 @@ def expand(
     *,
     seen: Callable[[str], bool],
     parts: dict[str, Callable[[str, str], dict]],
-    blocked: set[str] | frozenset[str] | None = None,
 ) -> list[dict]:
     """참조를 공급자 조각으로 펼친 요청 메시지 목록.
 
     참조 키는 **항상** 떼어 낸다 — 서버에 모르는 키를 보내지 않는다. 참조마다:
     ① 그 종류를 못 보거나(``seen``) 공급자에 그 종류의 조각(``parts``)이 없으면 종류의
     ``unseen_line`` (한 메시지에서 같은 줄은 한 번) — 모델이 "봤다" 고 착각하지 않게,
-    ② ``blocked`` (v10.113.0, 서버가 디코딩하지 못해 막은 sha256) 면
-    :data:`images.SERVER_UNDECODABLE` 사유 줄, ③ 못 읽으면 사유 줄, ④ 아니면 조각.
+    ② 참조가 막혔으면(``blocked``, 서버가 거절한 매체) 그 사유 줄, ③ 못 읽으면 사유 줄,
+    ④ 아니면 조각. 요청은 메시지(= 기록)만의 함수다.
     조각이 있으면 ``content`` 가 ``[{"type":"text",…}, 조각, …]`` 가 되고, 줄은 글 끝에
     붙는다. 레코드는 건드리지 않는다.
     """
@@ -381,10 +392,8 @@ def expand(
                 if line not in notes:
                     notes.append(line)
                 continue
-            if blocked and ref.sha256 in blocked:
-                notes.append(
-                    f"({ref.kind} {ref.path} not shown: {images.SERVER_UNDECODABLE})"
-                )
+            if ref.blocked:
+                notes.append(f"({ref.kind} {ref.path} not shown: {ref.blocked})")
                 continue
             got = encode(ref)
             if isinstance(got, str):
@@ -398,4 +407,51 @@ def expand(
         else:
             m["content"] = text
         out.append(m)
+    return out
+
+
+# ── 서버가 거절한 매체 막기 (docs/vision/DESIGN.md §15) ──────────────────
+
+
+def block_refs(refs: list, reasons: dict[str, str]) -> list | None:
+    """참조 목록에서 ``reasons`` 의 sha256 인 참조에 ``blocked`` 를 얹은 새 목록 —
+    바뀐 것이 없으면 None. 이미 막힌 참조는 그대로 둔다(처음 사유가 남는다)."""
+    out, changed = [], False
+    for r in refs:
+        if isinstance(r, dict) and not r.get("blocked") and r.get("sha256") in reasons:
+            r = {**r, "blocked": reasons[r["sha256"]]}
+            changed = True
+        out.append(r)
+    return out if changed else None
+
+
+def with_blocked(messages: list[dict], reasons: dict[str, str]) -> list[dict]:
+    """요청 메시지의 **사본** — ``reasons`` 의 매체를 막은 모양. 재시도가 아직 기록하지 않은
+    뺌을 요청에만 얹을 때 쓴다(기록·캐시는 그대로). ``reasons`` 가 비면 그대로 돌려준다."""
+    if not reasons:
+        return messages
+    out = []
+    for m in messages:
+        refs = m.get("media")
+        blocked = block_refs(refs, reasons) if isinstance(refs, list) else None
+        out.append({**m, "media": blocked} if blocked is not None else m)
+    return out
+
+
+def new_media(messages: list[dict]) -> list[MediaRef]:
+    """마지막 ``assistant`` 메시지 뒤에 실린, 막히지 않은 매체 — 마지막으로 성공한 호출 뒤에
+    들어온 것. 성공한 호출의 응답이 assistant 레코드로 남으므로 기록만으로 정해진다(새 런·
+    resume 에도 같다). 같은 내용(sha256)은 한 번."""
+    last = max(
+        (i for i, m in enumerate(messages) if m.get("role") == "assistant"),
+        default=-1,
+    )
+    out: list[MediaRef] = []
+    for m in messages[last + 1 :]:
+        for r in m.get("media") or []:
+            if not isinstance(r, dict):
+                continue
+            ref = MediaRef.from_dict(r)
+            if not ref.blocked and ref.sha256 not in {x.sha256 for x in out}:
+                out.append(ref)
     return out
