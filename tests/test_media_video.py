@@ -166,7 +166,9 @@ class TestModelsJsonKeys:
 
         with pytest.raises(ModelEntryError) as e:
             _build_from_entry({"context_window": 32768, "video_input": "mp5"})
-        assert str(e.value) == 'models.json: video_input "mp5" is not one of video_url'
+        assert str(e.value) == (
+            'models.json: video_input "mp5" is not one of video_url, file, input_video'
+        )
 
     def test_kind_seen(self):
         from agent_cli.providers.capabilities import ModelCapabilities, kind_seen
@@ -578,3 +580,23 @@ class TestCliVideo:
             )
             == "  🖼 a.png (8×4)"
         )
+
+
+class TestPartShapes:
+    def test_three_shapes(self):
+        from agent_cli import video
+
+        assert {k: f("video/mp4", "QUJD") for k, f in video.VIDEO_PARTS.items()} == {
+            "video_url": {
+                "type": "video_url",
+                "video_url": {"url": "data:video/mp4;base64,QUJD"},
+            },
+            "file": {
+                "type": "file",
+                "file": {
+                    "file_data": "data:video/mp4;base64,QUJD",
+                    "format": "video/mp4",
+                },
+            },
+            "input_video": {"type": "input_video", "input_video": {"data": "QUJD"}},
+        }

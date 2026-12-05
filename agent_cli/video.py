@@ -95,7 +95,23 @@ def server_message(exc: Exception) -> str:
     return " ".join((message or text or str(exc)).split())
 
 
+def file_part(mime: str, b64: str) -> dict:
+    """``video_input: "file"`` — LiteLLM 의 Gemini·Vertex 경로(문서 — 살아 있는 서버로 확인하지 않았다)."""
+    return {
+        "type": "file",
+        "file": {"file_data": f"data:{mime};base64,{b64}", "format": mime},
+    }
+
+
+def input_video_part(mime: str, b64: str) -> dict:
+    """``video_input: "input_video"`` — llama.cpp 서버 README 의 ``input_video.data``(데이터 URI 머리 없는 base64 원문).
+    형식 칸의 이름은 확인하지 못해 보내지 않는다(문서 — 살아 있는 서버로 확인하지 않았다)."""
+    return {"type": "input_video", "input_video": {"data": b64}}
+
+
 #: models.json ``video_input`` 의 값 → 공급자 조각 함수.
 VIDEO_PARTS = {
     "video_url": video_url_part,
+    "file": file_part,
+    "input_video": input_video_part,
 }
