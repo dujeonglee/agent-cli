@@ -43,7 +43,7 @@ from pathlib import Path
 # C5: 관심사 분리 — record 계약은 records, LLM 표현은 render, 디스크
 # I/O primitive 는 store 소유. manager 는 캐시 + 압축 정책만.
 from agent_cli import images as _images
-from agent_cli import item_ids
+from agent_cli import item_ids, media
 from agent_cli.context import store
 from agent_cli.context.render import (
     _estimate_message_tokens,
@@ -566,7 +566,7 @@ class ContextManager:
             return _estimate_message_tokens(message)
         return max(
             1, round(_message_bytes(message) * self._token_ratio)
-        ) + _images.message_image_tokens(message)
+        ) + media.message_media_tokens(message)
 
     def _sum_tokens(self, messages) -> int:
         return sum(self._scaled_tokens(m) for m in messages)
@@ -1766,7 +1766,7 @@ def _evicted_images(records: list[dict]) -> list[str]:
         for r in rec.get("images") or []:
             if not isinstance(r, dict) or not r.get("path"):
                 continue
-            ref = _images.ImageRef.from_dict(r)
+            ref = media.MediaRef.from_dict(r)
             out.append(f"{ref.path} ({ref.width}×{ref.height})")
     return out
 

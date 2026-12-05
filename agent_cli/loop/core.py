@@ -6,7 +6,7 @@ import signal
 import sys
 import threading
 
-from agent_cli import item_ids
+from agent_cli import item_ids, media
 from agent_cli import verbose as _verbose
 from agent_cli.constants import (
     CONTEXT_CLAMP_NOTICE,
@@ -679,9 +679,7 @@ class AgentLoop:
         self.task_log.append(labeled)
         refs = [r for r in (images or []) if isinstance(r, dict)]
         if refs:
-            from agent_cli.images import ImageRef
-
-            lines = [ImageRef.from_dict(r).placeholder for r in refs]
+            lines = [media.MediaRef.from_dict(r).placeholder for r in refs]
             labeled = "\n".join([labeled, *lines]) if labeled else "\n".join(lines)
         # ``author`` rides along (when present) so the history enrich can
         # attribute the query + strip the label for the search surface. The

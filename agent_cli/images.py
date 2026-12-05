@@ -1,32 +1,16 @@
-"""이미지 입력 (vision, v10.59.0 — docs/vision/DESIGN.md).
+"""이미지 입력 (vision, v10.59.0 — docs/vision/DESIGN.md) — 그림 종류에 고유한 것.
 
-레코드·``messages`` 의 ``content`` 는 끝까지 문자열이다. 이미지는 레코드의
-별도 필드 ``images: [ImageRef]`` (경로·크기·해시, base64 없음) 로 실리고,
-**공급자 경계** (:func:`expand`) 에서만 조각(parts)으로 펼쳐진다. 그래서
-꼬리 붙이기·토큰 추정·압축·재생·세션 목록은 문자열 가정을 그대로 둔다.
-
-기록은 참조, 내용은 보관본(v10.101.0): 참조를 만들 때 내용을 해시 이름으로
-``.agent-cli/images/`` 에 복사해 두고, 보낼 때·화면에 그릴 때 그것부터 읽는다 —
-같은 경로에 덮어써도 기록된 그림이 남는다. 보관본이 없으면(옛 기록) 원본을
-해시로 확인해 읽고, 없거나 바뀌었으면 글 자리표시로 대신한다. 자리표시 ``[image: path (W×H)]`` 는 레코드의
-``content`` 에도 들어 있어 이미지가 못 가는 경로(요약기·텍스트 전용 모델·
-파일 소실)에서도 같은 레코드가 그대로 읽힌다.
+참조·보관소·올리기·공급자 경계 펼치기는 종류와 무관한 공용 코드라 :mod:`agent_cli.media` 에
+있고, 그림 줄(``media.KINDS["image"]``)이 여기의 함수를 가리킨다 — 형식 판정(매직 바이트),
+헤더에서 크기 읽기, 자리표시 ``[image: path (W×H)]``, 픽셀 기준 토큰, 보내기 전 축소
+(Pillow 선택), 손상본 판정, 공급자 조각 모양, 능력 프로브 그림.
 """
 
 from __future__ import annotations
 
-import base64
-import hashlib
 import io
 import os
-import shutil
-import time
-from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
-
-from agent_cli import paths
-from agent_cli.paths import display_path
 
 #: 토큰 추정 — 픽셀 수 / 이 값. Qwen3.6(omlx) 실측 ≈ 1K px/token
 #: (480×240 ≈ 130, 1280×720 ≈ 890, 1920×1080 ≈ 2,050). Anthropic 공식은
@@ -37,19 +21,10 @@ IMAGE_PX_PER_TOKEN = 1000
 IMAGE_MAX_EDGE_DEFAULT = 2048
 #: 인코딩 뒤 바이트 상한 (Anthropic 한도 5MB) — 넘으면 JPEG 로 다시 인코딩.
 IMAGE_MAX_BYTES = 5_000_000
-#: 워크스페이스 밖 파일을 들여오는 자리 (세션 재개 때도 남아야 하므로
-#: 세션 디렉토리가 아니라 tmp — 사용자 결정).
-UPLOAD_DIR = ".agent-cli/tmp/uploads"
 #: browser `screenshot` 모드가 PNG 를 두는 자리 (v10.61.0).
 SCREENSHOT_DIR = ".agent-cli/tmp/screenshots"
 #: MCP 도구가 돌려준 이미지 조각을 파일로 두는 자리 (v10.61.0).
 MCP_IMAGE_DIR = ".agent-cli/tmp/mcp"
-#: 참조를 만들 때 내용을 ``<sha256>.<ext>`` 로 복사해 두는 보관소 (v10.101.0,
-#: ``paths.images_dir``). 같은 경로에 덮어써도 기록된 그림이 남는다 — 공급자
-#: 경계(:func:`encode`)와 웹 썸네일(``/api/workspace/file?v=``)이 이것부터 읽는다.
-#: 워크스페이스 밖에서 본 그림도 사본은 여기(안)로 들어온다. 테스트 seam
-#: (conftest 가 테스트마다 tmp 로 돌린다).
-_STORE_DIR = paths.images_dir()
 #: mime → 파일 확장자 (저장 이름용).
 IMAGE_EXT = {
     "image/png": "png",
@@ -57,11 +32,10 @@ IMAGE_EXT = {
     "image/gif": "gif",
     "image/webp": "webp",
 }
-#: 두 공급자가 받는 형식 — 매직 바이트로 판정한다 (확장자는 믿지 않는다).
-IMAGE_MIMES = ("image/png", "image/jpeg", "image/gif", "image/webp")
 
 _PLACEHOLDER_PREFIX = "[image: "
-_NOT_SHOWN_TEXT_MODEL = (
+#: 그림을 못 보는 모델에 남기는 줄 (그림 종류의 ``unseen_line``) — 한 메시지에 한 번.
+NOT_SHOWN_TEXT_MODEL = (
     "(image not shown: this model cannot view images — describe it another way, "
     "e.g. run a script that reads the file)"
 )
@@ -104,47 +78,22 @@ def sniff_file(path: Path) -> str | None:
         return None
 
 
-@dataclass(frozen=True)
-class ImageRef:
-    """레코드의 이미지 참조 — history.jsonl 에 그대로 적힌다 (base64 없음)."""
+def placeholder_line(path: str, width: int, height: int) -> str:
+    """``content`` 에 남는 자리표시 한 줄 (그림 종류의 ``placeholder``)."""
+    return f"{_PLACEHOLDER_PREFIX}{path} ({width}×{height})]"
 
-    path: str  # 모델이 보는 경로 (``display_path`` 규칙: 워크스페이스 안이면 상대)
-    mime: str
-    width: int
-    height: int
-    bytes: int
-    sha256: str
 
-    def to_dict(self) -> dict:
-        return {
-            "path": self.path,
-            "mime": self.mime,
-            "width": self.width,
-            "height": self.height,
-            "bytes": self.bytes,
-            "sha256": self.sha256,
-        }
+def pixel_tokens(width: int, height: int) -> int:
+    """픽셀 기준 추정 토큰 (``IMAGE_PX_PER_TOKEN``)."""
+    return max(1, (width * height) // IMAGE_PX_PER_TOKEN)
 
-    @classmethod
-    def from_dict(cls, d: dict) -> ImageRef:
-        return cls(
-            path=str(d.get("path") or ""),
-            mime=str(d.get("mime") or ""),
-            width=int(d.get("width") or 0),
-            height=int(d.get("height") or 0),
-            bytes=int(d.get("bytes") or 0),
-            sha256=str(d.get("sha256") or ""),
-        )
 
-    @property
-    def tokens(self) -> int:
-        """픽셀 기준 추정 토큰 (``IMAGE_PX_PER_TOKEN``)."""
-        return max(1, (self.width * self.height) // IMAGE_PX_PER_TOKEN)
-
-    @property
-    def placeholder(self) -> str:
-        """``content`` 에 남는 자리표시 한 줄."""
-        return f"{_PLACEHOLDER_PREFIX}{self.path} ({self.width}×{self.height})]"
+def measure(data: bytes) -> tuple[int, int]:
+    """참조에 적을 ``(가로, 세로)`` (그림 종류의 ``measure``) — 헤더가 깨졌으면 ``ValueError``."""
+    size = image_size(data)
+    if size is None:
+        raise ValueError("image header is damaged (no size)")
+    return size
 
 
 def is_placeholder_line(line: str) -> bool:
@@ -159,108 +108,6 @@ def mentions_image(messages: list[dict]) -> bool:
         for m in messages
         if isinstance(m.get("content"), str)
     )
-
-
-def make_ref(path: str | Path) -> ImageRef:
-    """파일 → :class:`ImageRef`. 이미지가 아니면 ``ValueError``.
-
-    크기는 헤더를 직접 읽는다(:func:`image_size`, Pillow 불필요 — v10.61.1).
-    ``path`` 는 ``display_path`` 규칙으로 적는다 — 워크스페이스 안이면 상대.
-    """
-    p = Path(path)
-    data = p.read_bytes()
-    mime = sniff_image(data[:16])
-    if mime is None:
-        raise ValueError(f"{path}: not a PNG/JPEG/GIF/WebP image")
-    size = image_size(data)
-    if size is None:
-        raise ValueError(f"{path}: image header is damaged (no size)")
-    sha = hashlib.sha256(data).hexdigest()
-    _store(sha, mime, data)
-    return ImageRef(
-        path=display_path(p),
-        mime=mime,
-        width=size[0],
-        height=size[1],
-        bytes=len(data),
-        sha256=sha,
-    )
-
-
-# ── 보관소 — 기록된 그림의 사본 (v10.101.0) ─────────────────────────
-
-
-def stored_path(sha: str, mime: str) -> Path:
-    """보관본 자리 — ``_STORE_DIR`` 가 상대면 cwd 기준(참조의 경로와 같은 기준:
-    ``display_path`` 도 cwd 상대다; 웹 서버의 workspace 는 cwd)."""
-    return _STORE_DIR / f"{sha}.{IMAGE_EXT.get(mime, 'bin')}"
-
-
-def _store(sha: str, mime: str, data: bytes) -> None:
-    """내용 주소 사본을 남긴다 — 이미 있으면 그대로(같은 해시 = 같은 내용).
-
-    고유한 임시 파일 + ``os.replace`` 라 읽는 쪽이 반쯤 쓴 파일을 보지 않는다 —
-    같은 프로세스의 두 스레드(서브에이전트)가 같은 그림을 동시에 보관해도 서로의
-    임시 파일을 자르지 않는다. 쓰지 못하면(읽기 전용 작업 폴더 등) 조용히
-    넘어간다 — 그때는 종전처럼 원본 파일을 해시로 확인해 읽는다(:func:`resolve_file`).
-    보관본 권한은 ``mkstemp`` 의 0600 — 읽는 쪽(하니스·웹 서버)은 같은 사용자이고,
-    워크스페이스 밖에서 본 그림의 사본도 들어오므로 좁은 편이 맞다."""
-    import tempfile
-
-    dest = stored_path(sha, mime)
-    if dest.is_file():
-        return
-    tmp_name = None
-    try:
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", dir=dest.parent)
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-        os.replace(tmp_name, dest)
-    except OSError:
-        if tmp_name:
-            try:
-                os.unlink(tmp_name)
-            except OSError:
-                pass
-
-
-def resolve_file(ref: ImageRef) -> Path | str:
-    """기록된 그 내용을 담은 파일 — 보관본, 없으면 해시가 맞는 원본.
-
-    실패하면 사유 문자열("file missing" · "file changed since it was recorded").
-    보관본이 없는 건 v10.101.0 이전 기록이거나 보관에 실패한 경우다. 해시가 없는
-    참조(옛 기록)는 원본을 그대로 믿는다."""
-    if ref.sha256:
-        # mime 을 모르면(웹 ``?v=`` — 해시만 온다) 네 확장자를 다 본다.
-        mimes = (ref.mime,) if ref.mime in IMAGE_EXT else IMAGE_MIMES
-        for m in mimes:
-            kept = stored_path(ref.sha256, m)
-            if kept.is_file():
-                return kept
-    p = Path(ref.path)
-    if not p.is_file():
-        return "file missing"
-    if ref.sha256 and _file_sha(p) != ref.sha256:
-        return "file changed since it was recorded"
-    return p
-
-
-#: ``(path, size, mtime_ns) → sha256`` — 원본 확인이 매번 파일 전체를 해시하지 않게.
-_sha_cache: dict[tuple[str, int, int], str] = {}
-
-
-def _file_sha(p: Path) -> str | None:
-    try:
-        st = p.stat()
-        key = (str(p), st.st_size, st.st_mtime_ns)
-        hit = _sha_cache.get(key)
-        if hit is None:
-            hit = hashlib.sha256(p.read_bytes()).hexdigest()
-            _sha_cache[key] = hit
-        return hit
-    except OSError:
-        return None
 
 
 def image_size(data: bytes) -> tuple[int, int] | None:
@@ -385,59 +232,6 @@ def image_shas(messages: list[dict]) -> set[str]:
     return out
 
 
-def stage_upload(src: str | Path, workspace: Path | None = None) -> ImageRef:
-    """사용자가 건넨 파일을 레코드가 가리킬 수 있는 자리로 들여온다.
-
-    워크스페이스 안 파일은 그대로 참조한다. 밖의 파일은 ``UPLOAD_DIR`` 로
-    복사한다(``<epoch>-<이름>``) — 세션 재개 때도 같은 경로가 살아 있도록.
-    """
-    src_p = Path(src).expanduser()
-    if not src_p.is_file():
-        raise ValueError(f"{src}: no such file")
-    if sniff_file(src_p) is None:
-        raise ValueError(f"{src}: not a PNG/JPEG/GIF/WebP image")
-    root = (workspace or Path.cwd()).resolve()
-    try:
-        src_p.resolve().relative_to(root)
-        return make_ref(src_p)
-    except ValueError:
-        pass
-    dest = fresh_upload_path(root, src_p.name)
-    shutil.copyfile(src_p, dest)
-    return make_ref(dest)
-
-
-def fresh_upload_path(workspace: Path, name: str, *, subdir: str = UPLOAD_DIR) -> Path:
-    """``<workspace>/<subdir>/<epoch>-<name>`` — 비어 있는 새 자리(디렉토리는
-    만든다). CLI ``--image`` 복사와 웹 업로드(v10.60.0)는 ``UPLOAD_DIR``,
-    browser 스크린샷은 ``SCREENSHOT_DIR``, MCP 이미지는 ``MCP_IMAGE_DIR``
-    (v10.61.0) — 전부 같은 규칙으로 이름을 짓는다; ``name`` 은 호출자가 한
-    조각(경로 없음)으로 준다."""
-    dest_dir = workspace / subdir
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = dest_dir / f"{int(time.time())}-{name}"
-    n = 1
-    while dest.exists():
-        n += 1
-        dest = dest_dir / f"{int(time.time())}-{n}-{name}"
-    return dest
-
-
-# ── 토큰 ──────────────────────────────────────────────────────────
-
-
-def message_image_tokens(msg: dict) -> int:
-    """메시지(레코드·요청 메시지 공통 모양)의 이미지 추정 토큰."""
-    refs = msg.get("images")
-    if not isinstance(refs, list) or not refs:
-        return 0
-    return sum(ImageRef.from_dict(r).tokens for r in refs if isinstance(r, dict))
-
-
-def messages_image_tokens(messages: list[dict]) -> int:
-    return sum(message_image_tokens(m) for m in messages)
-
-
 # ── 살아 있는 수 상한 — 삭제 ─────────────────────────────────────
 #
 # 살아 있는 이미지 수 상한(v10.59.0 ``keep_recent``·``AGENT_CLI_IMAGE_KEEP``)은
@@ -446,14 +240,6 @@ def messages_image_tokens(messages: list[dict]) -> int:
 # financial: 11장 → 같은 그림 다시 읽기 25회). 이미지는 붙은 레코드와 함께
 # 압축이 내보낼 때만 사라지고, 그때 요약기도 그 그림을 본다
 # (``strip_images`` 도 v10.77.0 에서 삭제; docs/vision/DESIGN.md §12).
-
-
-# ── 공급자 경계 — 파일에서 읽어 조각으로 ─────────────────────────────
-
-#: 세션당 ``(path, size, mtime_ns) → (sha256, mime, b64)`` — 같은 이미지가
-#: 턴마다 다시 인코딩·축소되지 않게. 실패 사유(손상본·바이트 상한)도 같은 키로
-#: 문자열을 담는다 (v10.113.0) — 레코드에 남은 손상본을 턴마다 다시 읽고 풀지 않게.
-_encode_cache: dict[tuple[str, int, int], tuple[str, str, str] | str] = {}
 
 
 #: Pillow 없이 바이트 상한을 넘었을 때 공급자 경계가 적는 사유 (v10.61.1).
@@ -507,101 +293,17 @@ def _encode_bytes(data: bytes, mime: str) -> tuple[str, bytes]:
     return mime, data
 
 
-def encode(ref: ImageRef) -> tuple[str, str] | str:
-    """참조 → ``(mime, base64)``. 실패하면 그 사유 문자열 (파일 없음·해시 불일치).
-
-    읽는 파일은 :func:`resolve_file` 이 고른다 — 보관본이 있으면 원본이 그 뒤에
-    바뀌었어도 **기록된 그림**이 간다(v10.101.0; 종전엔 "file changed" 사유 줄로
-    바뀌어 화면 기록과 어긋나고, 대화 앞부분이 바뀌어 KV 캐시도 깨졌다)."""
-    got = resolve_file(ref)
-    if isinstance(got, str):
-        return got
-    p = got
+def prepare_for_sending(data: bytes, mime: str) -> tuple[str, bytes]:
+    """보내기 전 바이트 (그림 종류의 ``prepare``) — :func:`_encode_bytes` 의 실패를
+    모델에게 갈 사유 문장의 ``ValueError`` 로: 바이트 상한(:class:`ImageTooLarge` 그대로),
+    Pillow 가 못 여는·못 푸는 손상본(``cannot encode (…) — …``, v10.113.0)."""
     try:
-        st = p.stat()
-    except OSError:
-        return "file missing"
-    key = (str(p), st.st_size, st.st_mtime_ns)
-    hit = _encode_cache.get(key)
-    if hit is None:
-        try:
-            data = p.read_bytes()
-        except OSError:
-            return "file missing"
-        sha = hashlib.sha256(data).hexdigest()
-        mime = sniff_image(data[:16]) or ref.mime
-        try:
-            mime, data = _encode_bytes(data, mime)
-            hit = (sha, mime, base64.b64encode(data).decode("ascii"))
-        except ImageTooLarge as e:
-            hit = str(e)
-        except Exception as e:  # Pillow 가 못 여는·못 푸는 손상 파일 등
-            why = (str(e).strip().splitlines() or [type(e).__name__])[0]
-            hit = f"cannot encode ({why}) — {UNDECODABLE_HINT}"
-        _encode_cache[key] = hit
-    if isinstance(hit, str):  # 캐시된 실패 사유 — 같은 파일이면 같은 사유
-        return hit
-    sha, mime, b64 = hit
-    if ref.sha256 and sha != ref.sha256:
-        return "file changed since it was recorded"
-    return mime, b64
-
-
-def expand(
-    messages: list[dict],
-    *,
-    enabled: bool,
-    part: Callable[[str, str], dict],
-    blocked: set[str] | frozenset[str] | None = None,
-) -> list[dict]:
-    """``images`` 를 공급자 조각으로 펼친 요청 메시지 목록.
-
-    ``images`` 키는 **항상** 떼어 낸다 — 서버에 모르는 키를 보내지 않는다.
-    ``enabled`` 면 ``content`` 가 ``[{"type":"text",…}, part(mime, b64), …]``
-    가 되고, 못 읽는 참조는 조각 대신 ``content`` 끝에 사유 한 줄을 덧붙인다.
-    ``enabled`` 가 아니면(텍스트 전용 모델) 조각 없이 그 사실을 한 줄 덧붙인다
-    — 모델이 "봤다" 고 착각하지 않게. 레코드는 건드리지 않는다.
-
-    ``blocked`` (v10.113.0): 서버가 디코딩하지 못해 막은 그림의 sha256 — 그 참조는
-    조각 대신 :data:`SERVER_UNDECODABLE` 사유 줄이 된다.
-    """
-    out: list[dict] = []
-    for m in messages:
-        refs = m.get("images")
-        if not isinstance(refs, list) or not refs:
-            if "images" in m:
-                m = {k: v for k, v in m.items() if k != "images"}
-            out.append(m)
-            continue
-        m = {k: v for k, v in m.items() if k != "images"}
-        text = m.get("content")
-        text = text if isinstance(text, str) else ""
-        if not enabled:
-            m["content"] = f"{text}\n{_NOT_SHOWN_TEXT_MODEL}".strip()
-            out.append(m)
-            continue
-        parts: list[dict] = []
-        notes: list[str] = []
-        for r in refs:
-            if not isinstance(r, dict):
-                continue
-            ref = ImageRef.from_dict(r)
-            if blocked and ref.sha256 in blocked:
-                notes.append(f"(image {ref.path} not shown: {SERVER_UNDECODABLE})")
-                continue
-            got = encode(ref)
-            if isinstance(got, str):
-                notes.append(f"(image {ref.path} not shown: {got})")
-                continue
-            parts.append(part(*got))
-        if notes:
-            text = "\n".join([text, *notes]).strip()
-        if parts:
-            m["content"] = [{"type": "text", "text": text}, *parts]
-        else:
-            m["content"] = text
-        out.append(m)
-    return out
+        return _encode_bytes(data, mime)
+    except ImageTooLarge:
+        raise
+    except Exception as e:
+        why = (str(e).strip().splitlines() or [type(e).__name__])[0]
+        raise ValueError(f"cannot encode ({why}) — {UNDECODABLE_HINT}") from None
 
 
 def openai_part(mime: str, b64: str) -> dict:

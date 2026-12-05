@@ -994,9 +994,9 @@ class TestHistoryRecordCarriesScope:
 
 
 def _ref(name, w=1000, h=1000):
-    from agent_cli.images import ImageRef
+    from agent_cli import media
 
-    return ImageRef(name, "image/png", w, h, 1, "").to_dict()
+    return media.MediaRef(name, "image/png", 1, "", w, h).to_dict()
 
 
 class TestImagesInContext:

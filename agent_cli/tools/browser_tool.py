@@ -213,12 +213,13 @@ class BrowserTool(Tool):
         from pathlib import Path
 
         from agent_cli import images as _images
+        from agent_cli import media
 
-        dest = _images.fresh_upload_path(
+        dest = media.fresh_upload_path(
             Path.cwd(), "shot.png", subdir=_images.SCREENSHOT_DIR
         )
         header = session.screenshot(str(dest), full_page=full_page)
-        ref = _images.make_ref(dest)
+        ref = media.make_ref(dest)
         # 그림이 보이는지는 공급자 경계가 사실대로 붙인다(못 보는 모델엔 "image not shown").
         info = f"{header} — {ref.mime}, {ref.bytes:,} bytes, saved to {ref.path}."
         return ToolResult(

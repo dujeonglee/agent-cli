@@ -3486,14 +3486,14 @@ class TestWorkspaceFileVersion:
     def test_overwritten_file_serves_the_recorded_copy(
         self, server_and_client, tmp_path
     ):
-        from agent_cli import images
+        from agent_cli import media
 
         server, _, client = server_and_client
         server.workspace = tmp_path.resolve()
         shot = tmp_path / "shot.png"
         shot.write_bytes(_png_bytes(size=(64, 32)))
         old = shot.read_bytes()
-        ref = images.make_ref(shot)
+        ref = media.make_ref(shot)
         shot.write_bytes(_png_bytes(size=(40, 20)))
         url = f"/api/workspace/file?token=testtoken&path=shot.png&v={ref.sha256}"
         r = client.get(url)
@@ -3504,14 +3504,14 @@ class TestWorkspaceFileVersion:
         assert r.content == shot.read_bytes()
 
     def test_changed_without_a_copy_is_404(self, server_and_client, tmp_path):
-        from agent_cli import images
+        from agent_cli import media
 
         server, _, client = server_and_client
         server.workspace = tmp_path.resolve()
         shot = tmp_path / "shot.png"
         shot.write_bytes(_png_bytes(size=(64, 32)))
-        ref = images.make_ref(shot)
-        images.stored_path(ref.sha256, ref.mime).unlink()
+        ref = media.make_ref(shot)
+        media.stored_path(ref.sha256, ref.mime).unlink()
         url = f"/api/workspace/file?token=testtoken&path=shot.png&v={ref.sha256}"
         assert client.get(url).status_code == 200  # 해시가 맞는 원본
         shot.write_bytes(_png_bytes(size=(40, 20)))

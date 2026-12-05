@@ -11,8 +11,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from agent_cli import images
-from agent_cli.images import ImageRef
+from agent_cli import images, media
 from agent_cli.providers.credentials import Credentials
 
 
@@ -24,9 +23,9 @@ def make_png(path: Path, size=(64, 32), color=(255, 0, 0)) -> Path:
 
 @pytest.fixture(autouse=True)
 def _clear_cache():
-    images._encode_cache.clear()
+    media._encode_cache.clear()
     yield
-    images._encode_cache.clear()
+    media._encode_cache.clear()
 
 
 # ── sniff / ref / placeholder ───────────────────────────────────────
@@ -44,7 +43,7 @@ class TestRef:
     def test_make_ref_reads_size_and_hash(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         p = make_png(tmp_path / "shot.png", size=(120, 80))
-        ref = images.make_ref(p)
+        ref = media.make_ref(p)
         assert (ref.path, ref.mime, ref.width, ref.height) == (
             "shot.png",
             "image/png",
@@ -55,46 +54,46 @@ class TestRef:
         assert len(ref.sha256) == 64
         assert ref.placeholder == "[image: shot.png (120×80)]"
         assert images.is_placeholder_line(ref.placeholder)
-        assert ImageRef.from_dict(ref.to_dict()) == ref
+        assert media.MediaRef.from_dict(ref.to_dict()) == ref
 
     def test_make_ref_rejects_non_image(self, tmp_path):
         p = tmp_path / "a.txt"
         p.write_text("hello")
         with pytest.raises(ValueError, match="not a PNG/JPEG/GIF/WebP"):
-            images.make_ref(p)
+            media.make_ref(p)
 
     def test_tokens_are_pixels_per_constant(self):
-        ref = ImageRef("a.png", "image/png", 1920, 1080, 1, "")
+        ref = media.MediaRef("a.png", "image/png", 1, "", 1920, 1080)
         assert ref.tokens == (1920 * 1080) // images.IMAGE_PX_PER_TOKEN
-        assert ImageRef("a.png", "image/png", 1, 1, 1, "").tokens == 1  # 최소 1
+        assert media.MediaRef("a.png", "image/png", 1, "", 1, 1).tokens == 1  # 최소 1
 
 
 class TestStageUpload:
     def test_inside_workspace_is_referenced_in_place(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         p = make_png(tmp_path / "docs" / "a.png")
-        ref = images.stage_upload(p)
+        ref = media.stage_upload(p)
         assert ref.path == "docs/a.png"
-        assert not (tmp_path / images.UPLOAD_DIR).exists()
+        assert not (tmp_path / media.UPLOAD_DIR).exists()
 
     def test_outside_workspace_is_copied_to_uploads(self, tmp_path, monkeypatch):
         ws = tmp_path / "ws"
         ws.mkdir()
         monkeypatch.chdir(ws)
         src = make_png(tmp_path / "elsewhere" / "cap.png")
-        ref = images.stage_upload(src)
-        assert ref.path.startswith(images.UPLOAD_DIR + "/")
+        ref = media.stage_upload(src)
+        assert ref.path.startswith(media.UPLOAD_DIR + "/")
         assert ref.path.endswith("-cap.png")
         assert (ws / ref.path).read_bytes() == src.read_bytes()
 
     def test_missing_or_non_image_rejected(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         with pytest.raises(ValueError, match="no such file"):
-            images.stage_upload(tmp_path / "nope.png")
+            media.stage_upload(tmp_path / "nope.png")
         t = tmp_path / "t.txt"
         t.write_text("x")
         with pytest.raises(ValueError, match="not a PNG"):
-            images.stage_upload(t)
+            media.stage_upload(t)
 
 
 # ── keep-N / strip ──────────────────────────────────────────────────
@@ -105,7 +104,7 @@ def _msg(n_images: int, text="t") -> dict:
         "role": "user",
         "content": text,
         "images": [
-            ImageRef(f"{text}{i}.png", "image/png", 10, 10, 1, "").to_dict()
+            media.MediaRef(f"{text}{i}.png", "image/png", 1, "", 10, 10).to_dict()
             for i in range(n_images)
         ],
     }
@@ -140,7 +139,7 @@ class TestExpand:
         self, tmp_path, monkeypatch
     ):
         monkeypatch.chdir(tmp_path)
-        ref = images.make_ref(make_png(tmp_path / "a.png"))
+        ref = media.make_ref(make_png(tmp_path / "a.png"))
         msgs = [
             {
                 "role": "user",
@@ -149,7 +148,9 @@ class TestExpand:
             },
             {"role": "assistant", "content": "ok", "images": []},
         ]
-        out = images.expand(msgs, enabled=True, part=images.openai_part)
+        out = media.expand(
+            msgs, seen=lambda _k: True, parts={"image": images.openai_part}
+        )
         assert all("images" not in m for m in out)
         parts = out[0]["content"]
         assert parts[0] == {"type": "text", "text": "look\n" + ref.placeholder}
@@ -170,11 +171,11 @@ class TestExpand:
 
     def test_disabled_keeps_text_and_says_so(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
-        ref = images.make_ref(make_png(tmp_path / "a.png"))
-        out = images.expand(
+        ref = media.make_ref(make_png(tmp_path / "a.png"))
+        out = media.expand(
             [{"role": "user", "content": ref.placeholder, "images": [ref.to_dict()]}],
-            enabled=False,
-            part=images.openai_part,
+            seen=lambda _k: False,
+            parts={"image": images.openai_part},
         )
         assert isinstance(out[0]["content"], str)
         assert out[0]["content"].startswith(ref.placeholder)
@@ -183,11 +184,11 @@ class TestExpand:
 
     def test_missing_file_becomes_a_note(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
-        ref = ImageRef("gone.png", "image/png", 10, 10, 1, "")
-        out = images.expand(
+        ref = media.MediaRef("gone.png", "image/png", 1, "", 10, 10)
+        out = media.expand(
             [{"role": "user", "content": "q", "images": [ref.to_dict()]}],
-            enabled=True,
-            part=images.openai_part,
+            seen=lambda _k: True,
+            parts={"image": images.openai_part},
         )
         assert out[0]["content"] == "q\n(image gone.png not shown: file missing)"
 
@@ -197,12 +198,12 @@ class TestExpand:
         monkeypatch.chdir(tmp_path)
         p = make_png(tmp_path / "a.png")
         recorded = base64.b64encode(p.read_bytes()).decode("ascii")
-        ref = images.make_ref(p)
+        ref = media.make_ref(p)
         make_png(p, color=(0, 255, 0))  # 기록 뒤 바뀐 파일
-        out = images.expand(
+        out = media.expand(
             [{"role": "user", "content": "q", "images": [ref.to_dict()]}],
-            enabled=True,
-            part=images.openai_part,
+            seen=lambda _k: True,
+            parts={"image": images.openai_part},
         )
         assert out[0]["content"][1]["image_url"]["url"].endswith(recorded)
 
@@ -210,31 +211,31 @@ class TestExpand:
         """보관본이 없으면(v10.101.0 이전 기록) 종전대로 해시로 원본을 확인한다."""
         monkeypatch.chdir(tmp_path)
         p = make_png(tmp_path / "a.png")
-        ref = images.make_ref(p)
-        images.stored_path(ref.sha256, ref.mime).unlink()
+        ref = media.make_ref(p)
+        media.stored_path(ref.sha256, ref.mime).unlink()
         make_png(p, color=(0, 255, 0))
-        out = images.expand(
+        out = media.expand(
             [{"role": "user", "content": "q", "images": [ref.to_dict()]}],
-            enabled=True,
-            part=images.openai_part,
+            seen=lambda _k: True,
+            parts={"image": images.openai_part},
         )
         assert "file changed since it was recorded" in out[0]["content"]
         assert isinstance(out[0]["content"], str)
 
     def test_encode_is_cached_per_file(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
-        ref = images.make_ref(make_png(tmp_path / "a.png"))
-        first = images.encode(ref)
-        assert images.encode(ref) == first
-        assert len(images._encode_cache) == 1
+        ref = media.make_ref(make_png(tmp_path / "a.png"))
+        first = media.encode(ref)
+        assert media.encode(ref) == first
+        assert len(media._encode_cache) == 1
 
 
 class TestDownscale:
     def test_long_edge_over_cap_is_shrunk(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("AGENT_CLI_IMAGE_MAX_EDGE", "100")
-        ref = images.make_ref(make_png(tmp_path / "big.png", size=(400, 200)))
-        mime, b64 = images.encode(ref)
+        ref = media.make_ref(make_png(tmp_path / "big.png", size=(400, 200)))
+        mime, b64 = media.encode(ref)
         with Image.open(io.BytesIO(base64.b64decode(b64))) as im:
             assert im.size == (100, 50)
         assert mime == "image/png"
@@ -242,8 +243,8 @@ class TestDownscale:
     def test_small_image_is_sent_unchanged(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         p = make_png(tmp_path / "s.png", size=(40, 20))
-        ref = images.make_ref(p)
-        _mime, b64 = images.encode(ref)
+        ref = media.make_ref(p)
+        _mime, b64 = media.encode(ref)
         assert base64.b64decode(b64) == p.read_bytes()
 
     def test_jpeg_stays_jpeg_when_shrunk(self, tmp_path, monkeypatch):
@@ -251,7 +252,7 @@ class TestDownscale:
         monkeypatch.setenv("AGENT_CLI_IMAGE_MAX_EDGE", "50")
         p = tmp_path / "p.jpg"
         Image.new("RGB", (200, 100), (1, 2, 3)).save(p, format="JPEG")
-        mime, b64 = images.encode(images.make_ref(p))
+        mime, b64 = media.encode(media.make_ref(p))
         assert mime == "image/jpeg"
         assert base64.b64decode(b64)[:3] == b"\xff\xd8\xff"
 
@@ -259,7 +260,7 @@ class TestDownscale:
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("AGENT_CLI_IMAGE_MAX_EDGE", "0")
         p = make_png(tmp_path / "b.png", size=(3000, 10))
-        _mime, b64 = images.encode(images.make_ref(p))
+        _mime, b64 = media.encode(media.make_ref(p))
         assert base64.b64decode(b64) == p.read_bytes()
 
 
@@ -311,7 +312,7 @@ class TestBridgeObserve:
     def test_images_ride_with_small_result(self):
         from agent_cli.tools.result import ToolResult
 
-        ref = ImageRef("a.png", "image/png", 100, 100, 1, "").to_dict()
+        ref = media.MediaRef("a.png", "image/png", 1, "", 100, 100).to_dict()
         body, imgs = _bridge(250_000).observe(
             "read_file",
             ToolResult(True, output="[image: a.png (100×100)]", images=[ref]),
@@ -324,8 +325,8 @@ class TestBridgeObserve:
         from agent_cli.tools.result import ToolResult
 
         bridge = _bridge(250_000)  # cap 25,000 tokens
-        huge = ImageRef(
-            "h.png", "image/png", 10_000, 10_000, 1, ""
+        huge = media.MediaRef(
+            "h.png", "image/png", 1, "", 10_000, 10_000
         ).to_dict()  # 100K tokens
         body, imgs = bridge.observe(
             "read_file", ToolResult(True, output="x", images=[huge]), {}
@@ -339,8 +340,8 @@ class TestBridgeObserve:
         from agent_cli.tools.result import ToolResult
 
         bridge = _bridge(250_000)
-        ref = ImageRef(
-            "a.png", "image/png", 2000, 2000, 1, ""
+        ref = media.MediaRef(
+            "a.png", "image/png", 1, "", 2000, 2000
         ).to_dict()  # 4,000 tokens
         acc: list = []
         bridge.accumulate_observation(
@@ -352,7 +353,7 @@ class TestBridgeObserve:
     def test_tool_observation_text_only_wrapper(self):
         from agent_cli.tools.result import ToolResult
 
-        ref = ImageRef("a.png", "image/png", 10, 10, 1, "").to_dict()
+        ref = media.MediaRef("a.png", "image/png", 1, "", 10, 10).to_dict()
         assert (
             _bridge(250_000)._tool_observation(
                 "read_file", ToolResult(True, output="t", images=[ref]), {}
@@ -383,7 +384,7 @@ class TestLoopRecords:
     def test_add_user_message_appends_placeholder_and_images(self):
 
         loop = _bare_loop()
-        ref = ImageRef("cap.png", "image/png", 640, 480, 1, "").to_dict()
+        ref = media.MediaRef("cap.png", "image/png", 1, "", 640, 480).to_dict()
         loop._add_user_message("what is this?", images=[ref])
         rec = loop.messages[-1]
         assert rec["content"] == "what is this?\n[image: cap.png (640×480)]"
@@ -410,7 +411,7 @@ class TestLoopRecords:
 
         wf = get_dialect("json_fc")
         messages: list = []
-        ref = ImageRef("a.png", "image/png", 10, 10, 1, "").to_dict()
+        ref = media.MediaRef("a.png", "image/png", 1, "", 10, 10).to_dict()
         _append_observation(
             messages,
             _Ctx(),
@@ -432,7 +433,7 @@ class TestQueueAndRequest:
         from agent_cli.runtime import MainLoop
 
         q = MainInput()
-        ref = ImageRef("a.png", "image/png", 10, 10, 1, "").to_dict()
+        ref = media.MediaRef("a.png", "image/png", 1, "", 10, 10).to_dict()
         item = q.enqueue(None, "look", images=[ref])
         assert item["images"] == [ref]
         assert q.enqueue(None, "plain")["images"] == []
@@ -492,7 +493,7 @@ class TestCliStaging:
 
 class TestFreshUploadPath:
     def test_makes_the_dir_and_never_collides(self, tmp_path):
-        from agent_cli.images import UPLOAD_DIR, fresh_upload_path
+        from agent_cli.media import UPLOAD_DIR, fresh_upload_path
 
         a = fresh_upload_path(tmp_path, "shot.png")
         assert a.parent == tmp_path / UPLOAD_DIR and a.parent.is_dir()
@@ -518,7 +519,7 @@ class TestInjectedMessageImages:
         from tests.loop_kinds import make_kind
         from tests.loop_ports import make_ports, queue_inbox
 
-        ref = ImageRef("cap.png", "image/png", 640, 480, 1, "").to_dict()
+        ref = media.MediaRef("cap.png", "image/png", 1, "", 640, 480).to_dict()
         items = [{"id": "u-1", "nickname": "dj", "text": "see", "images": [ref]}]
         # v10.88.0: 어디서 받을지는 종류 — 입력 큐 포트가 있는 맨 종류
         loop._config = SimpleNamespace(
@@ -560,7 +561,7 @@ class TestImagesOnlyStarter:
         from tests.loop_ports import make_ports, queue_inbox
         from tests.loopkit import make_loop
 
-        ref = ImageRef("cap.png", "image/png", 640, 480, 1, "").to_dict()
+        ref = media.MediaRef("cap.png", "image/png", 1, "", 640, 480).to_dict()
         ctx = ContextManager(tmp_path / "s", max_context_tokens=30_000)
         loop = make_loop(
             query="",
@@ -591,7 +592,7 @@ class TestMinimalEchoImages:
 
         buf = StringIO()
         r = MinimalRenderer(Console(file=buf, width=200))
-        ref = ImageRef("cap.png", "image/png", 640, 480, 1, "").to_dict()
+        ref = media.MediaRef("cap.png", "image/png", 1, "", 640, 480).to_dict()
         r.push_user_message("[dj]: see", author="dj", images=[ref])
         out = buf.getvalue()
         assert "📨 [dj]: see" in out
@@ -660,7 +661,7 @@ class TestImageSizeWithoutPillow:
         # PIL 을 import 하면 터지게 — make_ref·probe_image 는 건드리지 않아야 한다
         monkeypatch.setitem(sys.modules, "PIL", None)
         monkeypatch.setitem(sys.modules, "PIL.Image", None)
-        ref = I.make_ref(p)
+        ref = media.make_ref(p)
         assert (ref.width, ref.height, ref.mime) == (50, 40, "image/png")
         assert ref.sha256 and ref.bytes == p.stat().st_size
         mime, b64 = I.probe_image()
@@ -687,9 +688,9 @@ class TestEncodeWithoutPillow:
         monkeypatch.setattr(I, "has_pillow", lambda: False)
         monkeypatch.setenv("AGENT_CLI_IMAGE_MAX_EDGE", "64")
         p = make_png(tmp_path / "big.png", size=(300, 200))  # 상한보다 크다
-        ref = I.make_ref(p)
-        I._encode_cache.clear()
-        mime, b64 = I.encode(ref)
+        ref = media.make_ref(p)
+        media._encode_cache.clear()
+        mime, b64 = media.encode(ref)
         assert mime == "image/png"
         import base64
 
@@ -701,9 +702,9 @@ class TestEncodeWithoutPillow:
         monkeypatch.setattr(I, "has_pillow", lambda: False)
         monkeypatch.setattr(I, "IMAGE_MAX_BYTES", 100)
         p = make_png(tmp_path / "big.png", size=(300, 200))
-        ref = I.make_ref(p)
-        I._encode_cache.clear()
-        got = I.encode(ref)
+        ref = media.make_ref(p)
+        media._encode_cache.clear()
+        got = media.encode(ref)
         assert isinstance(got, str)
         assert got.startswith("too large (") and "pip install pillow" in got
 
@@ -712,8 +713,8 @@ class TestEncodeWithoutPillow:
 
         monkeypatch.setenv("AGENT_CLI_IMAGE_MAX_EDGE", "64")
         p = make_png(tmp_path / "big.png", size=(300, 200))
-        I._encode_cache.clear()
-        _mime, b64 = I.encode(I.make_ref(p))
+        media._encode_cache.clear()
+        _mime, b64 = media.encode(media.make_ref(p))
         import base64
 
         assert I.image_size(base64.b64decode(b64)) == (64, 43)
@@ -725,12 +726,12 @@ class TestStore:
     def test_make_ref_keeps_a_copy_once(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         p = make_png(tmp_path / "a.png")
-        ref = images.make_ref(p)
-        kept = images.stored_path(ref.sha256, "image/png")
+        ref = media.make_ref(p)
+        kept = media.stored_path(ref.sha256, "image/png")
         assert kept.name == f"{ref.sha256}.png"
         assert kept.read_bytes() == p.read_bytes()
         mtime = kept.stat().st_mtime_ns
-        images.make_ref(p)  # 같은 내용 — 다시 쓰지 않는다
+        media.make_ref(p)  # 같은 내용 — 다시 쓰지 않는다
         assert kept.stat().st_mtime_ns == mtime
         assert [x.name for x in kept.parent.iterdir()] == [kept.name]  # 임시 파일 없음
 
@@ -739,39 +740,37 @@ class TestStore:
     ):
         monkeypatch.chdir(tmp_path)
         p = make_png(tmp_path / "a.png")
-        ref = images.make_ref(p)
-        assert images.resolve_file(ref) == images.stored_path(ref.sha256, ref.mime)
-        images.stored_path(ref.sha256, ref.mime).unlink()
-        assert Path(images.resolve_file(ref)).resolve() == p.resolve()
+        ref = media.make_ref(p)
+        assert media.resolve_file(ref) == media.stored_path(ref.sha256, ref.mime)
+        media.stored_path(ref.sha256, ref.mime).unlink()
+        assert Path(media.resolve_file(ref)).resolve() == p.resolve()
         p.unlink()
-        assert images.resolve_file(ref) == "file missing"
+        assert media.resolve_file(ref) == "file missing"
 
     def test_resolve_by_hash_alone(self, tmp_path, monkeypatch):
         """웹 ``?v=`` 는 해시만 안다 — mime 없이도 보관본을 찾는다."""
         monkeypatch.chdir(tmp_path)
-        ref = images.make_ref(make_png(tmp_path / "a.png"))
-        bare = ImageRef(
-            path="elsewhere.png", mime="", width=0, height=0, bytes=0, sha256=ref.sha256
-        )
-        assert images.resolve_file(bare) == images.stored_path(ref.sha256, ref.mime)
+        ref = media.make_ref(make_png(tmp_path / "a.png"))
+        bare = media.MediaRef(path="elsewhere.png", mime="", bytes=0, sha256=ref.sha256)
+        assert media.resolve_file(bare) == media.stored_path(ref.sha256, ref.mime)
 
     def test_unwritable_store_still_makes_the_ref(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         blocker = tmp_path / "store"
         blocker.write_text("not a directory")
-        monkeypatch.setattr(images, "_STORE_DIR", blocker)
+        monkeypatch.setattr(media, "_STORE_DIR", blocker)
         p = make_png(tmp_path / "a.png")
-        ref = images.make_ref(p)
+        ref = media.make_ref(p)
         assert ref.width == 64
-        assert Path(images.resolve_file(ref)).resolve() == p.resolve()  # 원본을 해시로
+        assert Path(media.resolve_file(ref)).resolve() == p.resolve()  # 원본을 해시로
 
     def test_default_store_is_cwd_relative(self, tmp_path, monkeypatch):
         """운영 구성 — conftest 가 돌려 둔 자리 대신 ``paths.images_dir()`` 그대로."""
         from agent_cli import paths
 
-        monkeypatch.setattr(images, "_STORE_DIR", paths.images_dir())
+        monkeypatch.setattr(media, "_STORE_DIR", paths.images_dir())
         monkeypatch.chdir(tmp_path)
-        ref = images.make_ref(make_png(tmp_path / "a.png"))
+        ref = media.make_ref(make_png(tmp_path / "a.png"))
         assert (tmp_path / ".agent-cli" / "images" / f"{ref.sha256}.png").is_file()
 
     def test_interleaved_stores_use_separate_temp_files(self, tmp_path, monkeypatch):
@@ -787,13 +786,13 @@ class TestStore:
         def replace(src, dst):
             sources.append(str(src))
             if len(sources) == 1:
-                images._store(sha, "image/png", data)  # 다른 스레드가 끼어든다
+                media._store(sha, "image/png", data)  # 다른 스레드가 끼어든다
             real_replace(src, dst)
 
         monkeypatch.setattr(images.os, "replace", replace)
-        images._store(sha, "image/png", data)
+        media._store(sha, "image/png", data)
         assert len(sources) == 2 and sources[0] != sources[1]
-        dest = images.stored_path(sha, "image/png")
+        dest = media.stored_path(sha, "image/png")
         assert dest.read_bytes() == data
         assert [p.name for p in dest.parent.iterdir()] == [dest.name]  # 임시 파일 없음
 
@@ -853,14 +852,14 @@ class TestEncodeUndecodable:
         p = bad_png(tmp_path / "cut.png")
         with pytest.raises(Exception, match="truncated|broken|decompress|not enough"):
             images._encode_bytes(p.read_bytes(), "image/png")
-        got = images.encode(images.make_ref(p))
+        got = media.encode(media.make_ref(p))
         assert isinstance(got, str) and got.startswith("cannot encode (")
         assert got.endswith(f"— {images.UNDECODABLE_HINT}")
 
     def test_the_failure_reason_is_cached(self, tmp_path, monkeypatch):
         """실패 사유도 같은 키로 캐시한다 — 레코드에 남은 손상본을 턴마다 다시 읽고
         다시 풀지 않는다(큰 잘린 파일이면 턴마다 비용)."""
-        ref = images.make_ref(bad_png(tmp_path / "cut.png"))
+        ref = media.make_ref(bad_png(tmp_path / "cut.png"))
         decodes, reads = [], []
         real_encode, real_read = images._encode_bytes, Path.read_bytes
 
@@ -874,29 +873,31 @@ class TestEncodeUndecodable:
 
         monkeypatch.setattr(images, "_encode_bytes", counting_encode)
         monkeypatch.setattr(Path, "read_bytes", counting_read)
-        first = images.encode(ref)
-        second = images.encode(ref)
+        first = media.encode(ref)
+        second = media.encode(ref)
         assert isinstance(first, str) and second == first
         assert len(decodes) == 1 and len(reads) == 1  # 두 번째는 읽지도 풀지도 않는다
 
     def test_too_large_reason_is_cached_too(self, tmp_path, monkeypatch):
         monkeypatch.setattr(images, "has_pillow", lambda: False)
         monkeypatch.setattr(images, "IMAGE_MAX_BYTES", 100)
-        ref = images.make_ref(make_png(tmp_path / "big.png", size=(300, 200)))
+        ref = media.make_ref(make_png(tmp_path / "big.png", size=(300, 200)))
         calls = []
         real = images._encode_bytes
         monkeypatch.setattr(
             images, "_encode_bytes", lambda d, m: calls.append(1) or real(d, m)
         )
-        first = images.encode(ref)
-        assert first.startswith("too large (") and images.encode(ref) == first
+        first = media.encode(ref)
+        assert first.startswith("too large (") and media.encode(ref) == first
         assert len(calls) == 1
 
     def test_expand_puts_the_reason_line_instead_of_a_part(self, tmp_path):
         p = bad_png(tmp_path / "cut.png")
-        ref = images.make_ref(p)
+        ref = media.make_ref(p)
         msgs = [{"role": "user", "content": "look", "images": [ref.to_dict()]}]
-        (m,) = images.expand(msgs, enabled=True, part=images.openai_part)
+        (m,) = media.expand(
+            msgs, seen=lambda _k: True, parts={"image": images.openai_part}
+        )
         assert isinstance(m["content"], str)  # 조각 없음
         assert f"(image {ref.path} not shown: cannot encode (" in m["content"]
         assert images.UNDECODABLE_HINT in m["content"]
@@ -934,8 +935,8 @@ class TestUndecodableServerError:
 
 class TestExpandBlocked:
     def test_blocked_sha_becomes_a_reason_line(self, tmp_path):
-        good = images.make_ref(make_png(tmp_path / "a.png"))
-        other = images.make_ref(make_png(tmp_path / "b.png", color=(0, 255, 0)))
+        good = media.make_ref(make_png(tmp_path / "a.png"))
+        other = media.make_ref(make_png(tmp_path / "b.png", color=(0, 255, 0)))
         msgs = [
             {
                 "role": "user",
@@ -943,8 +944,11 @@ class TestExpandBlocked:
                 "images": [good.to_dict(), other.to_dict()],
             }
         ]
-        (m,) = images.expand(
-            msgs, enabled=True, part=images.openai_part, blocked={good.sha256}
+        (m,) = media.expand(
+            msgs,
+            seen=lambda _k: True,
+            parts={"image": images.openai_part},
+            blocked={good.sha256},
         )
         parts = [p for p in m["content"] if p.get("type") == "image_url"]
         assert len(parts) == 1  # 막힌 그림만 빠진다

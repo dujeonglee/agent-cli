@@ -1413,11 +1413,11 @@ class TestNativeToolsInBody:
 def _png_ref(tmp_path, name="a.png"):
     from PIL import Image
 
-    from agent_cli import images
+    from agent_cli import media
 
     p = tmp_path / name
     Image.new("RGB", (32, 16), (255, 0, 0)).save(p, format="PNG")
-    return images.make_ref(p)
+    return media.make_ref(p)
 
 
 class TestImagesAtProviderBoundary:

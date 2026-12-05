@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from agent_cli import images as _images
+from agent_cli import media
 from agent_cli.token_estimator import estimate_tokens, utf8_len
 from agent_cli.tools.registry import TOOLS
 
@@ -104,7 +104,7 @@ def _estimate_message_tokens(msg: dict) -> int:
     return (
         4
         + sum(estimate_tokens(t) for t in _message_texts(msg))
-        + _images.message_image_tokens(msg)
+        + media.message_media_tokens(msg)
     )
 
 
@@ -210,7 +210,7 @@ def _with_observation_images(rendered: list[dict], record: dict) -> list[dict]:
         rendered[-1] = _with_images(dict(rendered[-1]), record)
         return rendered
     lines = [
-        _images.ImageRef.from_dict(r).placeholder for r in refs if isinstance(r, dict)
+        media.MediaRef.from_dict(r).placeholder for r in refs if isinstance(r, dict)
     ]
     rendered.append({"role": "user", "content": "\n".join(lines), "images": list(refs)})
     return rendered

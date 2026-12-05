@@ -15,6 +15,7 @@ import time
 import pytest
 
 from agent_cli import browser as B
+from agent_cli import media
 
 pytestmark = pytest.mark.browser
 
@@ -162,7 +163,7 @@ def test_screenshot_writes_a_real_png(session, site, tmp_path):
     head = session.screenshot(str(dest))
     assert head.startswith("[screenshot of ")
     assert _images.sniff_file(dest) == "image/png"
-    ref = _images.make_ref(dest)
+    ref = media.make_ref(dest)
     assert ref.width > 100 and ref.height > 100
     full = tmp_path / "full.png"
     assert "(full page)" in session.screenshot(str(full), full_page=True)

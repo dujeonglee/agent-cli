@@ -1310,12 +1310,12 @@ def _stage_query_images(paths: list[str] | None) -> list[dict]:
     ``.agent-cli/tmp/uploads/`` 로 들여온 참조 목록. 잘못된 경로는 즉시 종료."""
     if not paths:
         return []
-    from agent_cli import images as _images
+    from agent_cli import media
 
     refs: list[dict] = []
     for p in paths:
         try:
-            refs.append(_images.stage_upload(p).to_dict())
+            refs.append(media.stage_upload(p).to_dict())
         except ValueError as e:
             console.print(
                 f"--image: {e}", style=C["error"], markup=False, highlight=False

@@ -6,7 +6,7 @@ import hashlib
 import json
 import time
 
-from agent_cli import images as _images
+from agent_cli import media
 from agent_cli.loop.state import LoopConfig, LoopState
 from agent_cli.paths import display_path
 from agent_cli.providers.capabilities import MIN_CONTEXT_WINDOW
@@ -538,7 +538,7 @@ class ToolBridge:
         if not (cap_on and self._oversized_cap):
             return body, images
 
-        image_tokens = _images.message_image_tokens({"images": images})
+        image_tokens = media.message_media_tokens({"images": images})
         if images and image_tokens > self._oversized_cap:
             # 이미지만으로 캡을 넘는다 — 글은 작으니 그대로 두고 이미지만 뺀다.
             body = (
@@ -630,7 +630,7 @@ class ToolBridge:
                 "success": result.success,
                 "stopped": result.stopped,
                 "tokens": estimate_tokens(observation)
-                + _images.message_image_tokens({"images": images}),
+                + media.message_media_tokens({"images": images}),
                 "images": images,
             }
         )

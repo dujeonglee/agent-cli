@@ -93,7 +93,7 @@ class TestUndecodable:
     도구 오류로 돌려주고 그림을 붙이지도 보관하지도 않는다 (docs/vision/DESIGN.md §13)."""
 
     def test_damaged_png_is_a_tool_error(self, tmp_path):
-        from agent_cli import images
+        from agent_cli import media
         from tests.test_images import bad_png
 
         p = bad_png(tmp_path / "cut.png")
@@ -104,7 +104,7 @@ class TestUndecodable:
         )
         assert r.error.endswith(") — the file is damaged or incomplete; regenerate it")
         sha = __import__("hashlib").sha256(p.read_bytes()).hexdigest()
-        assert not images.stored_path(sha, "image/png").exists()  # 보관소에 사본 없음
+        assert not media.stored_path(sha, "image/png").exists()  # 보관소에 사본 없음
 
     def test_missing_idat_too(self, tmp_path):
         from tests.test_images import bad_png

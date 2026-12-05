@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass
 
 from agent_cli import images as _images
+from agent_cli import media
 from agent_cli import verbose as _verbose
 from agent_cli.constants import (
     DEFAULT_STREAM_IDLE_TIMEOUT_S,
@@ -458,7 +459,7 @@ class LLMCaller:
                     request_bytes=utf8_len(self.prompt.system)
                     + request_bytes(self.state.messages, self._function_schemas()),
                     outside_bytes=utf8_len(outside_text) + self._state_bytes,
-                    image_tokens=_images.messages_image_tokens(self.state.messages),
+                    image_tokens=media.messages_media_tokens(self.state.messages),
                 )
                 self.last_input_split = self._input_split(
                     response.usage.total_input_tokens

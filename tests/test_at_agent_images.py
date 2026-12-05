@@ -15,12 +15,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from agent_cli import media
 from agent_cli.command_table import (
     IMAGES_NOT_TAKEN,
     command_takes_images,
     web_input_is_command,
 )
-from agent_cli.images import ImageRef
 from agent_cli.main import _command_dispatch, _ConsoleSurface
 from agent_cli.main_input import MainInput
 from agent_cli.runtime import MainLoop, wait_for_human_words
@@ -28,7 +28,7 @@ from agent_cli.web.surface import WebSurface
 from tests.test_agents_live import _FakeLoopResult, make_registry
 from tests.test_engine_p2 import wait_until
 
-REF = ImageRef("a.png", "image/png", 10, 10, 1, "").to_dict()
+REF = media.MediaRef("a.png", "image/png", 1, "", 10, 10).to_dict()
 
 
 def _spec():

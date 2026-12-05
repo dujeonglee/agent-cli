@@ -61,6 +61,7 @@ from sse_starlette.sse import EventSourceResponse
 from starlette.background import BackgroundTask
 
 from agent_cli import images as _images
+from agent_cli import media
 from agent_cli.command_table import IMAGES_NOT_TAKEN, command_kind, web_input_is_command
 from agent_cli.confirm import ACTION_OF, answer_command
 from agent_cli.constants import EMPTY_WORDS, is_blank_words
@@ -374,7 +375,7 @@ class WebServer:
             if not p.is_file():
                 raise HTTPException(status_code=400, detail=f"{rel}: no such file")
             try:
-                refs.append(_images.make_ref(p).to_dict())
+                refs.append(media.make_ref(p).to_dict())
             except ValueError as e:
                 raise HTTPException(status_code=400, detail=str(e)) from None
         return refs
@@ -1280,11 +1281,11 @@ def create_app(server: WebServer) -> FastAPI:
             raise HTTPException(status_code=400, detail="invalid filename")
         loop = asyncio.get_event_loop()
         dest = await loop.run_in_executor(
-            None, _images.fresh_upload_path, server.workspace, name
+            None, media.fresh_upload_path, server.workspace, name
         )
         await _stream_body_to(request, dest)
         try:
-            ref = await loop.run_in_executor(None, _images.make_ref, dest)
+            ref = await loop.run_in_executor(None, media.make_ref, dest)
         except ValueError as e:
             await loop.run_in_executor(None, dest.unlink)
             raise HTTPException(status_code=400, detail=str(e)) from None
@@ -1317,10 +1318,8 @@ def create_app(server: WebServer) -> FastAPI:
         if v:
             if not _SHA256_RE.fullmatch(v):
                 raise HTTPException(status_code=400, detail="v must be a sha256")
-            ref = _images.ImageRef(
-                path=str(p), mime="", width=0, height=0, bytes=0, sha256=v
-            )
-            got = _images.resolve_file(ref)
+            ref = media.MediaRef(path=str(p), mime="", bytes=0, sha256=v)
+            got = media.resolve_file(ref)
             if isinstance(got, str):
                 raise HTTPException(status_code=404, detail=got)
             mime = _images.sniff_file(got)

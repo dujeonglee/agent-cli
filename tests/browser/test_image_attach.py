@@ -13,6 +13,8 @@ import time
 
 import pytest
 
+from agent_cli import media
+
 
 def _wait(cond, timeout=8.0, step=0.05):
     deadline = time.time() + timeout
@@ -239,11 +241,10 @@ def test_changed_image_gets_a_fresh_thumbnail(stack, page, ws):
     URL 이 경로뿐이면 덮어쓴 스크린샷이 옛 그림으로 나온다. 참조의 ``sha256``
     을 URL 에 실어 내용이 다르면 주소도 다르게 하고, 서버는 그 해시의 보관본을
     준다 — 새로고침 뒤에도 옛 카드가 지금 파일의 그림으로 바뀌지 않는다."""
-    from agent_cli import images as _images
 
     shot = ws / "shot.png"
     shot.write_bytes(_png_bytes((64, 32)))
-    first = _images.make_ref(shot).to_dict()
+    first = media.make_ref(shot).to_dict()
     stack.emit_ready()
     page.goto(stack.url)
     page.wait_for_selector("#attach", timeout=8000)
@@ -256,7 +257,7 @@ def test_changed_image_gets_a_fresh_thumbnail(stack, page, ws):
         )
     )
     shot.write_bytes(_png_bytes((40, 20)))
-    second = _images.make_ref(shot).to_dict()
+    second = media.make_ref(shot).to_dict()
     assert second["sha256"] != first["sha256"]
     stack.renderer.push_user_message("[dj]: two", author="dj", images=[second])
     assert _wait(
