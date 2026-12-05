@@ -1250,7 +1250,7 @@ System prompt에 자동으로 prompt cache(`cache_control: ephemeral`)가 적용
 
 `supports_vision`(v10.59.0) — 모델이 이미지를 보는가. 키가 **없으면** 미확인으로 두고, 이미지를 처음 보낼 때(또는 `run --image` 부팅 때) 두 색 이미지를 보내 답을 검사하는 프로브를 **프로세스당 한 번** 돌린다. **판정이 나면 그 값을 엔트리의 빠진 키에 적는다**(v10.68.0, `config.fill_model_entry` — 사용자가 적은 값은 건드리지 않고, 없는 키만). 답이 돌아왔거나 서버가 4xx 로 이미지를 거부한 경우가 판정이고, 연결 실패·타임아웃·5xx 는 그 프로세스에서만 `false` 다(장애 순간의 결과를 파일에 박지 않는다). 첫 실행 감지(자동 등록)는 이 값을 함께 적는다.
 
-`video_input`·`separate_media` (v10.180.0) — 영상을 받는가와 그 모양, 한 호출에 한 종류만 싣는가. **탐지하지 않는다** — 사용자(또는 보드)가 적는다. `video_input` 은 `"video_url"`(oMLX·vLLM 의 데이터 URI — 실측) · `"file"`(LiteLLM 의 Gemini·Vertex) · `"input_video"`(llama.cpp) 중 하나이고, 뒤의 둘은 문서대로 지은 모양이라 살아 있는 서버로 확인하지 않았습니다. 키가 없으면 영상을 못 받는 모델이고, 모르는 값이면 부팅이 `models.json: video_input "<값>" is not one of video_url, file, input_video` 로 끝납니다(종료 2). `separate_media: true` 는 서버가 그림과 영상을 한 요청에 받지 못할 때 적습니다(oMLX 의 Qwen3.6: `Video input cannot be combined with image or audio input in the same request.`).
+`video_input`·`separate_media` (v10.180.0) — 영상을 받는가와 그 모양, 한 호출에 한 종류만 싣는가. **탐지하지 않는다** — 사용자(또는 보드)가 적는다. `video_input` 은 `"video_url"`(데이터 URI — **oMLX 로 확인**) · `"file"`(LiteLLM 의 Gemini·Vertex 문서의 모양) · `"input_video"`(llama.cpp 서버 문서의 모양, base64 원문을 `data` 하나로) 중 하나입니다. `"file"`·`"input_video"` 는 각 서버의 문서에서 가져온 모양이고 **살아 있는 서버로 확인하지 않았습니다**. 키가 없으면 영상을 못 받는 모델이고, 모르는 값이면 부팅이 `models.json: video_input "<값>" is not one of video_url, file, input_video` 로 끝납니다(종료 2). `separate_media: true` 는 서버가 그림과 영상을 한 요청에 받지 못할 때 적습니다(oMLX 의 Qwen3.6: `Video input cannot be combined with image or audio input in the same request.`).
 
 ### 파일 위치 및 정책
 

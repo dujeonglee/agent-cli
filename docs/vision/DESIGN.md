@@ -424,7 +424,7 @@ gcode 과제 `-n 1` 40 트라이얼 중 3회(`tb21-glm53flash-oq4-off-n1-{base-8
   판정에 읽는 머리 64 바이트), 자리표시 `[video: {path} ({size})]`(1024 단위 소수 한 자리 `human_size`), 토큰 12,000 고정, 가로·세로를 재지
   않아 참조에 그 칸이 없다, 보내기 전 바이트는 원본 그대로, `caches_encoding` 거짓 — base64 를 기억하지 않고 판정(해시·실패 사유)만(사용자
   결정: 메모리).
-- **models.json** `video_input`(조각 모양 표 `video.VIDEO_PARTS` 의 키 — `video_url` 실측, `file`·`input_video` 는 문서뿐)·`separate_media`.
+- **models.json** `video_input`(조각 모양 표 `video.VIDEO_PARTS` 의 키 — `video_url` 은 oMLX 로 확인했다, `file`(LiteLLM)·`input_video`(llama.cpp — `data` 만) 는 각 서버의 문서에서 가져온 모양이고 살아 있는 서버로 확인하지 않았다)·`separate_media`.
   `kind_seen("video")` = `video_input` 이 있다(탐지 없음). 모르는 값은 `ModelEntryError` — 부팅 종료 2, 모델 바꾸기는 그 문장.
   OpenAI 호환만 영상 조각이 있고 Anthropic 은 언제나 못 봄 줄.
 - **혼합** `expand(one_kind=)` — `separate_media` 모델은 호출마다 실릴 참조(볼 수 있음·조각 있음·막히지 않음) 가운데 가장 나중 것의 종류만.
