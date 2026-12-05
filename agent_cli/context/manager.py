@@ -210,12 +210,13 @@ def compute_token_budget(context_window: int) -> int:
     여느냐에 따라 resume 복원 창이 달랐다(C4 감사 발견). web 의 보수적
     70% 로 단일화 — chars/4 추정의 CJK 과소평가에 대한 여유이기도 하다.
 
-    NOTE: this is no longer the live compaction threshold. flow 1
-    computes the real target per call as ``context × compaction_ratio −
-    system(measured) − session_state − minimum output`` in ``LLMCaller._call_llm`` (v8.53.0
-    — 총입력 기준; max_output 예약은 요청-시 클램프로 대체). This value remains
-    the ``_evict_fifo`` default target and the budget used to restore the
-    cache on resume (before the first call's ``ensure_within`` refines it).
+    NOTE: this is not the compaction threshold. flow 1 computes the real
+    target per call as ``context × compaction_ratio − system(measured) −
+    session_state − minimum output`` in ``LLMCaller._call_llm`` (v8.53.0 —
+    총입력 기준; max_output 예약은 요청-시 클램프로 대체), and resume restores
+    without a budget (the first call's ``ensure_within`` decides). This value
+    remains ``force_fit``'s fallback target when the server's overflow error
+    names no limit, and the figure ``/compact`` reports.
     """
     return max((context_window * 7) // 10, 4000)  # floor: at least 4K tokens
 
@@ -253,9 +254,10 @@ class ContextManager:
     - history.jsonl: append-only JSON Lines, every message ever added. The one
       in-place change: ``record_on_media`` writes ``blocked``/``description`` onto a media
       reference (line count and order unchanged, ``store.rewrite_records``).
-    - In-memory cache: messages within ``max_context_tokens``, refined by
-      preventive compaction before each call (flow 1, ``ensure_within``)
-      and reactive ``force_fit`` after a server overflow (flow 2).
+    - In-memory cache: the dynamic slice, kept within each call's target by
+      preventive compaction before the call (flow 1, ``ensure_within``)
+      and reactive ``force_fit`` after a server overflow (flow 2). Resume
+      restores the slice whole; the first call applies the same rule.
     - ``compaction.json``: tracks the recursive summary, accumulated file
       list, and the ``dynamic_start_index`` offset into history so that
       ``--resume`` restores cache without overlapping with already-
@@ -1379,24 +1381,22 @@ class ContextManager:
                 result.append(p)
         return result
 
-    def _evict_fifo(self, target_tokens: int | None = None) -> None:
+    def _evict_fifo(self, target_tokens: int) -> None:
         """Plain FIFO drop until cache fits within ``target_tokens``. Used
         as the ``compaction_enabled=False`` path, the belt-and-braces
         fallback inside ``ensure_within``, and the FIFO stage of
         ``force_fit``.
 
-        ``target_tokens`` defaults to the full budget
-        (``max_context_tokens``) — same semantic as the pre-compaction
-        FIFO path. ``force_fit`` passes a smaller target to shed more
-        aggressively after a server-side overflow rejection. The
+        Every caller passes its target — ``ensure_within`` the live per-call
+        target, ``force_fit`` a smaller one to shed more aggressively after a
+        server-side overflow rejection. The
         belt-and-braces case where a rebuilt cache lands just under the
         target is acceptable: the next call's ``ensure_within`` re-enters
         compaction once the cache exceeds the target, and compaction reliably shrinks
         the cache (summary is capped, retained tail is half-by-tokens).
         """
-        target = target_tokens if target_tokens is not None else self.max_context_tokens
         dropped = 0
-        while self._cache_tokens > target and len(self._cache) > 1:
+        while self._cache_tokens > target_tokens and len(self._cache) > 1:
             self._pop_oldest_evictable()
             dropped += 1
         # Persist updated offset so an interrupted run survives.
@@ -1724,57 +1724,28 @@ class ContextManager:
         self._dynamic_start_index = int(data.get("dynamic_start_index", 0) or 0)
 
     def _restore_cache(self) -> None:
-        """Read history.jsonl and load messages within token budget.
+        """Read history.jsonl and load the slice the session last had — **whole**.
 
-        When ``compaction.json`` declared a ``dynamic_start_index`` we
-        load ``history[index:]`` forward in time — that's exactly the
-        slice the running session would have had in cache when it last
-        compacted, so the summary + dynamic stay in sync.
+        The slice starts at ``compaction.json``'s ``dynamic_start_index`` (the
+        records the summary does not cover), or at 0 when there is no
+        compaction state or the saved offset is invalid for this history.
 
-        When there is no compaction state (or the saved offset is
-        invalid for the current history), fall back to the legacy
-        reverse-load-until-budget strategy.
+        Resume never drops records by a budget of its own (F1,
+        PROP-resume-restore): if the slice does not fit, the first call's
+        ``ensure_within`` handles it by the live rule — compaction (summary +
+        media descriptions), FIFO with a warning if that fails. A model with a
+        smaller window, or a session reopened by the board, goes the same way.
         """
         self._nl_cache = None  # cache rebuilt from disk → re-render on next get
         messages = store.load_records(self._history_path)
-
-        use_offset = self._dynamic_start_index > 0 and self._dynamic_start_index <= len(
-            messages
-        )
-        if use_offset:
-            forward = messages[self._dynamic_start_index :]
-            self._cache = forward
-            # P0-8a: forward slice 는 history 와 연속이므로 서수 = 구간 range.
-            self._cache_hidx = list(range(self._dynamic_start_index, len(messages)))
-            self._history_ordinal = len(messages)
-            self._cache_tokens = self._sum_tokens(forward)
-            # If even the forward slice exceeds budget (budget shrank
-            # since the previous run), trim oldest until it fits.
-            while self._cache_tokens > self.max_context_tokens and len(self._cache) > 1:
-                removed = self._cache.pop(0)
-                self._cache_tokens -= self._scaled_tokens(removed)
-                self._dynamic_start_index = self._cache_hidx.pop(0) + 1  # P0-8a
-            self.fold_resolved_interventions()  # v4.51.0 — 위와 동일 재적용
-            return
-
-        # Legacy path: invalid or absent offset → reverse-load.
-        total = self._sum_tokens(messages)
-        start_idx = 0
-        if total > self.max_context_tokens:
-            running = total
-            for i, msg in enumerate(messages):
-                if running <= self.max_context_tokens:
-                    start_idx = i
-                    break
-                running -= self._scaled_tokens(msg)
-            else:
-                start_idx = len(messages) - 1
-
-        self._cache = messages[start_idx:]
-        # P0-8a: legacy 경로도 정렬 북키핑 초기화 — 이후 evict/fold 가 hidx 를
-        # 소비하므로 캐시와 길이/순서가 일치해야 한다.
-        self._cache_hidx = list(range(start_idx, len(messages)))
+        start = self._dynamic_start_index
+        if not 0 < start <= len(messages):
+            start = 0
+        self._cache = messages[start:]
+        # P0-8a: 캐시는 history 와 연속이므로 서수 = 구간 range.
+        self._cache_hidx = list(range(start, len(messages)))
         self._history_ordinal = len(messages)
+        self._dynamic_start_index = start
         self._cache_tokens = self._sum_tokens(self._cache)
         # fold 재적용 (v4.51.0): live 가 접은 뷰를 레코드-기반 재판정으로
         # 동일 재현 — history 는 전부 남아 있으므로 여기서 다시 접는다.
