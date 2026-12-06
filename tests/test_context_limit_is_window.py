@@ -95,3 +95,29 @@ class TestCompactLine:
                 break
         before = ctx.get_estimated_tokens()
         assert data["content"] == f"Nothing to compact ({before:,} tokens)."
+
+
+class TestRemovedNamesStayGone:
+    """지운 이름이 코드·지도에 돌아오지 않는다 — 예산 개념이 다시 생기면 한도가 둘이 된다."""
+
+    NAMES = (
+        "max_context_tokens",
+        "max-context-tokens",
+        "compute_token_budget",
+        "context_budget_override",
+        "DEFAULT_TOKEN_BUDGET",
+    )
+
+    def test_source_and_map_have_none(self):
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1]
+        files = sorted((root / "agent_cli").rglob("*.py"))
+        files += [root / "README.md", root / "docs" / "ARCHITECTURE.md"]
+        found = [
+            f"{p.relative_to(root)}: {name}"
+            for p in files
+            for name in self.NAMES
+            if name in p.read_text(encoding="utf-8")
+        ]
+        assert found == []
