@@ -36,7 +36,7 @@ def _dispatcher(tmp_path, dialect_name="json_fc", **cfg_overrides):
     from tests.loopkit import make_config
 
     wf = get_dialect(dialect_name)
-    ctx = ContextManager(tmp_path / "s", max_context_tokens=100_000, dialect=wf)
+    ctx = ContextManager(tmp_path / "s", dialect=wf)
     cfg = make_config(
         tools_list=["shell", "complete"],
         binding=make_binding(dialect=wf),
@@ -192,14 +192,11 @@ class TestResumeAcrossDialects:
         )
 
     def test_resumed_context_renders_with_the_new_dialect(self, tmp_path):
-        first = ContextManager(
-            tmp_path / "s", max_context_tokens=100_000, dialect=get_dialect("json_fc")
-        )
+        first = ContextManager(tmp_path / "s", dialect=get_dialect("json_fc"))
         first.add({"role": "user", "content": "q"})
         first.add(self._record())
         resumed = ContextManager(
             tmp_path / "s",
-            max_context_tokens=100_000,
             dialect=get_dialect("xml_fc"),
             resume=True,
         )

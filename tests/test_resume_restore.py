@@ -167,37 +167,37 @@ class TestOffset:
     def test_restore_without_compaction_state_starts_at_zero(self, tmp_path):
         """compaction.json 없이 다시 열면 기록 전체 — 첫 서수 0, 오프셋 0 (종전: 잘라 싣고 오프셋은 0 으로 어긋남)."""
         sd = tmp_path / "s"
-        ctx = ContextManager(sd, max_context_tokens=15)
+        ctx = ContextManager(sd)
         for i in range(10):
             ctx.add({"role": "user", "content": f"msg-{i}"})
-        resumed = ContextManager(sd, max_context_tokens=15, resume=True)
+        resumed = ContextManager(sd, resume=True)
         assert resumed._cache_hidx == list(range(10))
         assert resumed._dynamic_start_index == 0
 
     def test_screen_folds_nothing_the_restore_used_to_drop(self, tmp_path):
         """모델 시점(``ctx_view``): 압축이 내보낸 것이 없으면 접을 경계도 없다 (종전: 복원이 버린 앞 7개가 "컨텍스트 밖")."""
         sd = tmp_path / "s"
-        ctx = ContextManager(sd, max_context_tokens=15)
+        ctx = ContextManager(sd)
         for i in range(10):
             ctx.add({"role": "user", "content": f"msg-{i}"})
-        resumed = ContextManager(sd, max_context_tokens=15, resume=True)
+        resumed = ContextManager(sd, resume=True)
         assert resumed.context_view()["gone"] is None
 
     def test_invalid_offset_restores_from_zero(self, tmp_path):
         sd = tmp_path / "s"
-        ctx = ContextManager(sd, max_context_tokens=100_000)
+        ctx = ContextManager(sd)
         for i in range(4):
             ctx.add({"role": "user", "content": f"msg-{i}"})
         ctx._dynamic_start_index = 99
         ctx._save_compaction_json()
-        resumed = ContextManager(sd, max_context_tokens=100_000, resume=True)
+        resumed = ContextManager(sd, resume=True)
         assert resumed._cache_hidx == list(range(4))
         assert resumed._dynamic_start_index == 0
 
     def test_offset_slice_is_loaded_whole_past_the_budget(self, tmp_path):
         """압축한 세션: 요약 뒤의 슬라이스를 예산을 넘어도 통째로 (종전: 앞에서부터 pop)."""
         sd = tmp_path / "s"
-        ctx = ContextManager(sd, max_context_tokens=100_000)
+        ctx = ContextManager(sd)
         ctx.set_compactor(lambda msgs, **kw: "## Goal\nx\n## Progress\ny")
         for i in range(6):
             ctx.add({"role": "user", "content": f"q{i} " * 40})
@@ -205,7 +205,7 @@ class TestOffset:
         start = ctx._dynamic_start_index
         for i in range(6, 12):
             ctx.add({"role": "user", "content": f"q{i} " * 40})
-        resumed = ContextManager(sd, max_context_tokens=50, resume=True)
+        resumed = ContextManager(sd, resume=True)
         assert resumed._cache_hidx == list(range(start, 12))
         assert resumed.summary
 
@@ -213,16 +213,14 @@ class TestOffset:
 class TestFork:
     def test_fork_carries_the_parents_summary(self, tmp_path):
         """fork 는 compaction.json 도 복사한다 — 자식은 부모의 요약과 그 뒤 기록을 받는다 (종전: history 만, 요약 없음)."""
-        parent = ContextManager(tmp_path / "p", max_context_tokens=100_000)
+        parent = ContextManager(tmp_path / "p")
         parent.set_compactor(lambda msgs, **kw: "## Goal\nx\n## Progress\ny")
         for i in range(6):
             parent.add({"role": "user", "content": f"q{i} " * 40})
             parent.add({"role": "assistant", "content": f"a{i} " * 40})
         assert parent.compact_now().compacted
         parent.fork_context_to(tmp_path / "child")
-        child = ContextManager(
-            tmp_path / "child", max_context_tokens=100_000, resume=True
-        )
+        child = ContextManager(tmp_path / "child", resume=True)
         assert (tmp_path / "child" / "compaction.json").exists()
         assert child.summary == parent.summary
 

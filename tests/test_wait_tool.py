@@ -299,7 +299,7 @@ class TestWaitStaysInTheRun:
         jobs.deliver = reg.deliver
         set_job_registry(jobs)
         flag = tmp_path / "go"
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=10000)
+        ctx = ContextManager(tmp_path / "s")
         seen: dict = {}
 
         def _answer(*_a, **_k):

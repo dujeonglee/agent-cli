@@ -329,7 +329,6 @@ class TestEvicted:
         caps = ModelCapabilities(100_000, 4096, False, supports_vision=True)
         ctx = ContextManager(
             tmp_path / "s",
-            max_context_tokens=100_000,
             binding=make_binding(capabilities=caps),
         )
         ctx.set_compactor(lambda messages: "SUMMARY")

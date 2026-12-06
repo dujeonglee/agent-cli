@@ -277,7 +277,7 @@ def _loop(tmp_path, *, requests=(), main=True):
             context_window=32768, max_output_tokens=4096, supports_thinking=False
         ),
         model="m",
-        ctx=ContextManager(Path(tmp_path) / "s", max_context_tokens=30_000),
+        ctx=ContextManager(Path(tmp_path) / "s"),
         ports=make_ports(
             # 입력 큐가 있는 종류 = 사람 요청을 받는 main (`owns_main_view`)
             inbox=queue_inbox(lambda: q.pop(0) if q else None) if main else None

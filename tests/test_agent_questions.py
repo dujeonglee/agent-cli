@@ -804,7 +804,7 @@ class TestFlipDispatch:
         a = spawn_idle(reg)
         reg.get(a).current_author = "main"
         port = reg.question_port(a)
-        ctx = ContextManager(tmp_path / "s1", max_context_tokens=30_000)
+        ctx = ContextManager(tmp_path / "s1")
 
         result, provider = _run_scripted(
             ctx,
@@ -836,7 +836,7 @@ class TestFlipDispatch:
         from agent_cli.context.manager import ContextManager
 
         reg = mkreg()
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=30_000)
+        ctx = ContextManager(tmp_path / "s")
         result, _ = _run_scripted(
             ctx,
             [
@@ -861,7 +861,7 @@ class TestFlipDispatch:
         from agent_cli.context.manager import ContextManager
 
         reg = mkreg()
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=30_000)
+        ctx = ContextManager(tmp_path / "s")
         _run_scripted(
             ctx,
             [json.dumps({"action": "ask", "question": "괜찮나요?"})],
@@ -896,7 +896,7 @@ class TestFlipPrompt:
                 capabilities=_caps(),
                 model="m",
                 # ``ask`` 는 requires_handler="ctx" — ctx 없이는 벗겨진다.
-                ctx=ContextManager(tmp_path / tag, max_context_tokens=30_000),
+                ctx=ContextManager(tmp_path / tag),
                 active_tools=["ask", "shell"],
                 ports=make_ports(questions=questions),
             )
@@ -994,7 +994,7 @@ class TestAskToUser:
                 provider=MagicMock(),
                 capabilities=_caps(),
                 model="m",
-                ctx=ContextManager(tmp_path / tag, max_context_tokens=30_000),
+                ctx=ContextManager(tmp_path / tag),
                 active_tools=["ask", "shell"],
                 ports=make_ports(questions=questions),
             )
@@ -1159,7 +1159,7 @@ class TestReplyNagCap:
 
         p = MagicMock()
         p.call.side_effect = [LLMResponse(content=c) for c in contents]
-        ctx = ContextManager(Path(tempfile.mkdtemp()) / "s", max_context_tokens=30000)
+        ctx = ContextManager(Path(tempfile.mkdtemp()) / "s")
         res = run_loop(
             query="[agent:agt-a]: 일감",
             query_author_is_user=False,  # 에이전트 항목으로 시작한 런 (러너가 넘기는 값)
@@ -1541,7 +1541,7 @@ class TestUnifiedDebtRules:
 
         p = MagicMock()
         p.call.side_effect = [LLMResponse(content=c) for c in contents]
-        ctx = ContextManager(Path(tempfile.mkdtemp()) / "s", max_context_tokens=30000)
+        ctx = ContextManager(Path(tempfile.mkdtemp()) / "s")
         res = run_loop(
             query=query,
             query_author="Bob",
@@ -2145,7 +2145,7 @@ class TestMidRunAbsorption:
             return LLMResponse(content=turns(len(calls)))
 
         p.call.side_effect = call
-        ctx = ContextManager(Path(tempfile.mkdtemp()) / "s", max_context_tokens=30000)
+        ctx = ContextManager(Path(tempfile.mkdtemp()) / "s")
         res = run_loop(
             query="원래 일감",
             query_author_is_user=False,

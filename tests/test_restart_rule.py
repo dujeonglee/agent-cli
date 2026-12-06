@@ -224,9 +224,7 @@ def test_new_ids_do_not_reuse_ids_written_in_the_records(tmp_path, renderer):  #
 
     _roster_only_session(tmp_path)
     _new_process()
-    ContextManager(
-        tmp_path, max_context_tokens=10000, resume=True
-    )  # main ctx — 세션 폴더 전체
+    ContextManager(tmp_path, resume=True)  # main ctx — 세션 폴더 전체
     assert item_ids.number_of(item_ids.next_id(item_ids.USER)) > 40
 
 
@@ -261,16 +259,16 @@ def test_record_restart_writes_once_on_a_context_with_history(tmp_path):
     from agent_cli.context.manager import ContextManager
     from agent_cli.session.records import interrupt_record, record_restart
 
-    fresh = ContextManager(tmp_path / "new", max_context_tokens=10000)
+    fresh = ContextManager(tmp_path / "new")
     assert record_restart(fresh) is False and fresh.last_ordinal is None  # 새 세션
-    ctx = ContextManager(tmp_path / "old", max_context_tokens=10000)
+    ctx = ContextManager(tmp_path / "old")
     ctx.add({"role": "user", "content": "before the cut"})
-    again = ContextManager(tmp_path / "old", max_context_tokens=10000, resume=True)
+    again = ContextManager(tmp_path / "old", resume=True)
     assert record_restart(again) is True and _is_restart_record(_last(again))
-    twice = ContextManager(tmp_path / "old", max_context_tokens=10000, resume=True)
+    twice = ContextManager(tmp_path / "old", resume=True)
     assert record_restart(twice) is False  # 사이에 아무 런도 없던 거듭 재시작 — 한 줄
     twice.add({"role": "user", "content": "a run in between"})
-    third = ContextManager(tmp_path / "old", max_context_tokens=10000, resume=True)
+    third = ContextManager(tmp_path / "old", resume=True)
     assert (
         record_restart(third) is True
     )  # 기록 뒤에 런이 돌고 다시 재시작 — 두 번의 재시작은 두 사실이다

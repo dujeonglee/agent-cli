@@ -861,7 +861,6 @@ class TestAgentFrontmatterHooks:
 
         parent_ctx = ContextManager(
             session_dir=tmp_path / "parent_session",
-            max_context_tokens=32768,
         )
 
         try:

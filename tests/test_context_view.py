@@ -58,7 +58,7 @@ def _turn(ctx, n: int, tool: str = "shell"):
 
 
 def _ctx(tmp_path, *, compaction=True, budget=100_000):
-    ctx = ContextManager(tmp_path / "s", max_context_tokens=budget)
+    ctx = ContextManager(tmp_path / "s")
     if compaction:
         ctx.set_compactor(lambda messages: "SUMMARY of earlier turns")
     else:
@@ -158,9 +158,7 @@ class TestContextView:
         ctx = _ctx(tmp_path)
         ctx.compact_now()
         live = ctx.context_view()
-        resumed = ContextManager(
-            tmp_path / "s", max_context_tokens=100_000, resume=True
-        )
+        resumed = ContextManager(tmp_path / "s", resume=True)
         view = resumed.context_view()
         assert view["gone"] == live["gone"]
         assert view["summary"]["text"] == live["summary"]["text"]
@@ -169,7 +167,7 @@ class TestContextView:
         assert view["compactions"] == 1
 
     def test_in_memory_context_has_no_history(self, tmp_path):
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=1000)
+        ctx = ContextManager(tmp_path / "s")
         assert ctx.context_view()["gone"] is None
 
     def test_cli_renderer_ignores_the_view(self, tmp_path):
@@ -300,16 +298,14 @@ class TestResumeDrawsTheEvictedCards:
         assert [m for _, m in evicted] == records[1:gone]
 
     def test_in_memory_context_has_nothing_evicted(self, tmp_path):
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=1000)
+        ctx = ContextManager(tmp_path / "s")
         assert ctx.evicted_records() == []
 
     def test_resumed_session_replays_the_cards_before_the_boundary(self, tmp_path):
         ctx = _ctx(tmp_path)
         ctx.compact_now()
         gone = ctx.context_view()["gone"]["hidx"]
-        resumed = ContextManager(
-            tmp_path / "s", max_context_tokens=100_000, resume=True
-        )
+        resumed = ContextManager(tmp_path / "s", resume=True)
         r = WebRenderer()
         r.replay_from_history(resumed)
         cards = [
@@ -436,7 +432,7 @@ class TestLiveDispatchOrdinals:
             conn = WebConnection(id="c")
             r.hub.register(conn)
             wf = get_dialect("json_fc")
-            ctx = ContextManager(tmp_path / "s", max_context_tokens=100_000, dialect=wf)
+            ctx = ContextManager(tmp_path / "s", dialect=wf)
             ctx.add({"role": "user", "content": "q"})
             cfg = make_config(
                 tools_list=["read_file", "complete"], binding=make_binding(dialect=wf)

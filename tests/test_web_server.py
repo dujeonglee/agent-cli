@@ -238,9 +238,7 @@ class TestHandleSlashCommand:
     def _compact_ctx(tmp_path, *, compactor, turns=20, enabled=True):
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(
-            tmp_path / "s", max_context_tokens=1_000_000, compaction_enabled=enabled
-        )
+        ctx = ContextManager(tmp_path / "s", compaction_enabled=enabled)
         ctx.set_compactor(compactor)
         ctx.add({"role": "system", "content": "sys"})
         for i in range(turns):
@@ -401,7 +399,7 @@ class TestPromptInspectorDynamic:
             turn=2,
             tail=[("Session State (per-turn tail)", "## Session State\nturn 2")],
         )
-        ctx = ContextManager(session_dir=tmp_path / "s", max_context_tokens=100_000)
+        ctx = ContextManager(session_dir=tmp_path / "s")
         ctx.add({"role": "user", "content": "hello " * 50})
         caps = ModelCapabilities(
             context_window=32768, max_output_tokens=4096, supports_thinking=False

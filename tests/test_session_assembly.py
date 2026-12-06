@@ -184,10 +184,8 @@ class TestRestartRecord:
         from agent_cli.constants import RESTART_NOTICE
         from agent_cli.context.manager import ContextManager
 
-        ContextManager(tmp_path, max_context_tokens=10000).add(
-            {"role": "user", "content": "before the cut"}
-        )
-        ctx = ContextManager(tmp_path, max_context_tokens=10000, resume=True)
+        ContextManager(tmp_path).add({"role": "user", "content": "before the cut"})
+        ctx = ContextManager(tmp_path, resume=True)
         order, cards = self._wire(ctx)
         assert order.index("card") < order.index("mail")
         ((args, kw),) = cards
@@ -199,7 +197,7 @@ class TestRestartRecord:
     def test_a_new_session_gets_neither(self, tmp_path):
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path, max_context_tokens=10000)
+        ctx = ContextManager(tmp_path)
         order, cards = self._wire(ctx)
         assert "card" not in order and cards == [] and ctx.last_ordinal is None
 

@@ -117,7 +117,7 @@ class TestAskWhereNobodyCanAnswer:
     """답이 올 수 없는 표면(`can_prompt` 거짓)에서는 누가 묻든 같은 거절 — 갈래(막음/올림) 앞 한 곳."""
 
     def test_main_is_refused_and_no_question_opens(self, reg, tmp_path, no_viewer):
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=30_000)
+        ctx = ContextManager(tmp_path / "s")
         _run_scripted(ctx, [_ask()], questions=reg.question_port(None))
         (obs,) = _observations(ctx)
         assert obs["content"] == f"Observation: {ASK_REFUSED_NOBODY_CAN_ANSWER}"
@@ -128,7 +128,7 @@ class TestAskWhereNobodyCanAnswer:
         self, reg, tmp_path, no_viewer
     ):
         key = spawn_idle(reg)
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=30_000)
+        ctx = ContextManager(tmp_path / "s")
         _run_scripted(ctx, [_ask()], questions=reg.question_port(key))
         (obs,) = _observations(ctx)
         assert obs["content"] == f"Observation: {ASK_REFUSED_NOBODY_CAN_ANSWER}"
@@ -139,7 +139,7 @@ class TestAskWhereNobodyCanAnswer:
         self, reg, tmp_path, no_viewer
     ):
         key = spawn_idle(reg)
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=30_000)
+        ctx = ContextManager(tmp_path / "s")
         two = json.dumps({"action": "ask", "questions": ["first?", "second?"]})
         _run_scripted(ctx, [two], questions=reg.question_port(key))
         (obs,) = _observations(ctx)
@@ -153,7 +153,7 @@ class TestAskWhereNobodyCanAnswer:
         monkeypatch.setattr(type(r), "can_prompt", lambda self: True)
         monkeypatch.setattr(render_mod, "get_renderer", lambda: r)
         key = spawn_idle(reg)
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=30_000)
+        ctx = ContextManager(tmp_path / "s")
         _run_scripted(ctx, [_ask()], questions=reg.question_port(key))
         (obs,) = _observations(ctx)
         assert obs["success"] is True and "sent" in obs["content"]

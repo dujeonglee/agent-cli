@@ -86,7 +86,7 @@ def test_the_rescued_call_runs(dialect, tmp_path, monkeypatch):
         LLMResponse(content=CASES[dialect].format(pos=pos)),
         LLMResponse(content=done),
     ]
-    ctx = ContextManager(tmp_path / "s", max_context_tokens=30000, dialect=get(dialect))
+    ctx = ContextManager(tmp_path / "s", dialect=get(dialect))
     result = run_loop(
         ports=TEST_PORTS,
         query="q",

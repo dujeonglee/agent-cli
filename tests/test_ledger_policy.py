@@ -68,9 +68,7 @@ def _loop(tmp_path, *, requests=(), debts=(), ctx=False):
             context_window=32768, max_output_tokens=4096, supports_thinking=False
         ),
         model="m",
-        ctx=ContextManager(Path(tmp_path) / "s", max_context_tokens=30_000)
-        if ctx
-        else None,
+        ctx=ContextManager(Path(tmp_path) / "s") if ctx else None,
         ports=make_ports(
             inbox=queue_inbox(lambda: q.pop(0) if q else None),
             questions=_Port(debts) if debts else None,

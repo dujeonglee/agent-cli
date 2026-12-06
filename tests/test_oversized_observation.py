@@ -559,7 +559,7 @@ class TestCtxAddPureStorage:
     def _ctx(self, tmp_path):
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(session_dir=tmp_path / "s", max_context_tokens=1_000_000)
+        ctx = ContextManager(session_dir=tmp_path / "s")
         ctx.set_turn(4)
         return ctx
 

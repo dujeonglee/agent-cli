@@ -40,7 +40,6 @@ def record_restart(ctx) -> bool:
 
 
 # ── Defaults / constants ─────────────────────────────────
-DEFAULT_TOKEN_BUDGET = 100_000
 
 _OBSERVATION_PREFIX = "Observation: "
 _OP_SUMMARY_CAP = 200

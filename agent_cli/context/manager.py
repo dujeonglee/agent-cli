@@ -22,10 +22,10 @@ system measured live; ratio default 1.0). The pass
      ``--resume`` restores the same compacted state without re-reading
      the already-summarised tail of history.
 
-When the LLM summariser fails OR the rebuilt cache is still over budget
-(small ``max_context_tokens`` + dominant summary cap edge case), the
+When the LLM summariser fails OR the rebuilt cache is still over the
+call's target (small target + dominant summary cap edge case), the
 ``ensure_within`` wrapper falls through to a belt-and-braces FIFO drop
-so the cache always returns under budget — no infinite-trigger loop.
+so the cache always returns under the target — no infinite-trigger loop.
 
 Compaction can be disabled entirely (NFR-CC-5) by passing
 ``compaction_enabled=False`` at construction time, which the
@@ -85,7 +85,6 @@ def _current_scope_id() -> str:
 
 
 # ── Defaults / constants ─────────────────────────────────
-DEFAULT_TOKEN_BUDGET = 100_000
 # 압축은 캐시가 호출별 목표치(``ensure_within(target)``, 루프가 ``context ×
 # compaction_ratio − system − 세션상태 − 최소 출력 몫`` 으로 계산)를 **넘는 순간**
 # 돈다 — 별도의 임계 비율은 없다.
@@ -200,27 +199,6 @@ def clamp_compaction_ratio(ratio: float) -> float:
 # receives can blow past the window. (Replaced the earlier chunked-spill record.)
 
 
-def compute_token_budget(context_window: int) -> int:
-    """Compute the fallback context budget (``max_context_tokens``).
-
-    budget = (context_window * 7) // 10 — 70% of the window.
-
-    v4.46.0 통일: 이전엔 run(``context − max_output − 4000``)과 web
-    (``×0.7`` 인라인)이 서로 다른 폴백을 써서 같은 세션을 어느 엔트리로
-    여느냐에 따라 resume 복원 창이 달랐다(C4 감사 발견). web 의 보수적
-    70% 로 단일화 — chars/4 추정의 CJK 과소평가에 대한 여유이기도 하다.
-
-    NOTE: this is not the compaction threshold. flow 1 computes the real
-    target per call as ``context × compaction_ratio − system(measured) −
-    session_state − minimum output`` in ``LLMCaller._call_llm`` (v8.53.0 —
-    총입력 기준; max_output 예약은 요청-시 클램프로 대체), and resume restores
-    without a budget (the first call's ``ensure_within`` decides). This value
-    remains ``force_fit``'s fallback target when the server's overflow error
-    names no limit, and the figure ``/compact`` reports.
-    """
-    return max((context_window * 7) // 10, 4000)  # floor: at least 4K tokens
-
-
 class CompactionError(RuntimeError):
     """Raised when the summariser callback fails (provider error,
     empty/non-string return, etc.). ``ensure_within`` catches this and
@@ -267,7 +245,6 @@ class ContextManager:
     def __init__(
         self,
         session_dir: Path,
-        max_context_tokens: int = 0,
         *,
         resume: bool = False,
         dialect=None,
@@ -277,17 +254,15 @@ class ContextManager:
         token_ratio: float | None = None,
     ):
         # 세션의 모델 바인딩 (v10.43.0, providers/binding): 방언은 여기서 한 번
-        # 받고(세션 수명 — 한 ctx 는 한 포맷), 토큰 예산은 `max_context_tokens`
-        # 속성이 **매번** 바인딩의 창에서 읽는다 — 모델이 바뀌면 다음 압축 판정부터
-        # 새 예산. 명시 ``max_context_tokens`` 는 바인딩 없이 쓰는 쪽(테스트·fork
-        # 상속)의 고정값. ``dialect`` 없고 바인딩도 없으면 기본 방언(headless·테스트).
+        # 받는다(세션 수명 — 한 ctx 는 한 포맷). ``dialect`` 없고 바인딩도 없으면 기본
+        # 방언(headless·테스트). 이 객체에는 토큰 예산이 없다(v10.185.0) — 압축 목표는
+        # 부르는 쪽(루프)이 호출마다 창에서 계산해 ``ensure_within(target)`` 으로 넘긴다.
         self.binding = binding
         if dialect is None:
             dialect = binding.dialect if binding is not None else _get_dialect()
         self.dialect = dialect
 
         self.session_dir = Path(session_dir)
-        self._budget_override = max(0, int(max_context_tokens or 0))
         # Live-tunable compaction target (web slider). Clamped on set so the
         # loop's per-call ``× compaction_ratio`` can never disable compaction.
         # None = 미지정 → env(AGENT_CLI_COMPACTION_RATIO) 또는 기본값.
@@ -846,15 +821,6 @@ class ContextManager:
     def compaction_count(self) -> int:
         return self._compaction_count
 
-    @property
-    def max_context_tokens(self) -> int:
-        """컨텍스트 예산 — 명시값 > 바인딩(창의 70%, 모델이 바뀌면 따라감) > 기본."""
-        if self._budget_override > 0:
-            return self._budget_override
-        if self.binding is not None:
-            return self.binding.max_context_tokens
-        return DEFAULT_TOKEN_BUDGET
-
     def set_compaction_ratio(self, ratio: float) -> float:
         """Set the live compaction target ratio (web slider). Clamped to
         [_MIN, _MAX]; returns the clamped value actually stored. Read by the
@@ -1057,9 +1023,7 @@ class ContextManager:
             # raised, the caller (ensure_within) will run FIFO so
             # mark fallback now. If we succeeded but the cache is
             # still over the caller's target, ensure_within's
-            # belt-and-braces will also run FIFO — same flag. (Until
-            # v9.25.1 this compared against 90% of the stale
-            # ``max_context_tokens`` budget, not the live target.)
+            # belt-and-braces will also run FIFO — same flag.
             if failure_signal is not None or (
                 target_tokens is not None and self._cache_tokens > target_tokens
             ):

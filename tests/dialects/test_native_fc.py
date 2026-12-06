@@ -121,9 +121,7 @@ class TestRenderToRequest:
 
 class TestContextManagerAssembly:
     def test_messages_pair_ids_and_tail_is_its_own_user_message(self, tmp_path, wf):
-        ctx = ContextManager(
-            session_dir=tmp_path, max_context_tokens=20_000, dialect=wf
-        )
+        ctx = ContextManager(session_dir=tmp_path, dialect=wf)
         ctx.add({"role": "system", "content": "sys"})
         ctx.add({"role": "user", "content": "do it"})
         ctx.add(
@@ -162,7 +160,6 @@ class TestContextManagerAssembly:
         # 같은 기록을 텍스트 방언으로 읽으면 종전 모양 (스키마 공유)
         ctx2 = ContextManager(
             session_dir=tmp_path,
-            max_context_tokens=20_000,
             dialect=get("json_fc"),
             resume=True,
         )
@@ -212,9 +209,7 @@ class TestLoop:
         return provider
 
     def test_tool_calls_drive_the_loop_and_tools_are_sent(self, tmp_path, caps, wf):
-        ctx = ContextManager(
-            session_dir=tmp_path, max_context_tokens=30_000, dialect=wf
-        )
+        ctx = ContextManager(session_dir=tmp_path, dialect=wf)
         provider = self._provider(
             [
                 LLMResponse(
@@ -272,9 +267,7 @@ class TestLoop:
         이어 읽을 때 호출 N 개에 `tool` 메시지 N 개가 짝지어진다."""
         for name in ("native_fc", "json_fc"):
             d = tmp_path / name
-            ctx = ContextManager(
-                session_dir=d, max_context_tokens=30_000, dialect=get(name)
-            )
+            ctx = ContextManager(session_dir=d, dialect=get(name))
             two = [
                 {"id": "a", "name": "read_file", "input": {"path": "x1"}},
                 {"id": "b", "name": "read_file", "input": {"path": "x2"}},
@@ -315,7 +308,6 @@ class TestLoop:
             # 어느 방언의 세션이든 native 로 다시 읽으면 호출과 결과가 짝을 이룬다.
             resumed = ContextManager(
                 session_dir=d,
-                max_context_tokens=30_000,
                 dialect=get("native_fc"),
                 resume=True,
             )
@@ -357,9 +349,7 @@ class TestRejectedCallKeepsTheMessageOrderValid:
     the id of an earlier, already answered call."""
 
     def _run(self, tmp_path, caps, wf, responses, active_tools=None):
-        ctx = ContextManager(
-            session_dir=tmp_path, max_context_tokens=30_000, dialect=wf
-        )
+        ctx = ContextManager(session_dir=tmp_path, dialect=wf)
         provider = MagicMock()
         provider.call.side_effect = responses
         result = run_loop(
@@ -456,9 +446,7 @@ class TestEveryCallGetsAResult:
     결과가 하나, `complete` 는 결과가 없다. 렌더에서 채운다."""
 
     def _run(self, tmp_path, caps, wf, responses):
-        ctx = ContextManager(
-            session_dir=tmp_path, max_context_tokens=30_000, dialect=wf
-        )
+        ctx = ContextManager(session_dir=tmp_path, dialect=wf)
         provider = MagicMock()
         provider.call.side_effect = responses
         result = run_loop(
@@ -545,9 +533,7 @@ class TestEveryCallGetsAResult:
         _result, _ctx, _calls = self._run(
             tmp_path, caps, wf, [self._resp([("complete", {"result": "done"})])]
         )
-        resumed = ContextManager(
-            session_dir=tmp_path, max_context_tokens=30_000, dialect=wf, resume=True
-        )
+        resumed = ContextManager(session_dir=tmp_path, dialect=wf, resume=True)
         resumed.add({"role": "user", "content": "next"})
         msgs = resumed.get_messages()
         assert _unpaired(msgs) == []
@@ -570,9 +556,7 @@ class TestServerCallsAreNotReparsed:
     """v10.20.0. 호출은 서버가 구조로 준다 — 텍스트로 바꿔 다시 파싱하지 않는다."""
 
     def _run(self, tmp_path, caps, wf, responses):
-        ctx = ContextManager(
-            session_dir=tmp_path, max_context_tokens=30_000, dialect=wf
-        )
+        ctx = ContextManager(session_dir=tmp_path, dialect=wf)
         provider = MagicMock()
         provider.call.side_effect = responses
         result = run_loop(
@@ -840,9 +824,7 @@ class TestTerminalBookkeepingReachesTheModel:
             resp([("complete", {"result": "A done", "answers": ["1"]})]),
             resp([("complete", {"result": "B done", "answers": ["2"]})]),
         ]
-        ctx = ContextManager(
-            session_dir=tmp_path, max_context_tokens=30_000, dialect=wf
-        )
+        ctx = ContextManager(session_dir=tmp_path, dialect=wf)
         result = run_loop(
             query="REQ-A",
             query_author="Bob",
@@ -875,9 +857,7 @@ class TestTerminalBookkeepingReachesTheModel:
         assert "still open" in replies[0]["content"]
         assert '[2] (Ann) "REQ-B"' in replies[0]["content"]
         # 최종 complete(남은 것 없음) 뒤에 이어지는 요청: 회계 문구가 답이다.
-        resumed = ContextManager(
-            session_dir=tmp_path, max_context_tokens=30_000, dialect=wf, resume=True
-        )
+        resumed = ContextManager(session_dir=tmp_path, dialect=wf, resume=True)
         resumed.add({"role": "user", "content": "REQ-C"})
         msgs = resumed.get_messages()
         assert _unpaired(msgs) == []
@@ -904,9 +884,7 @@ class TestMailAfterTerminalIsNotItsResult:
     assistant 면 결과")은 메일을 `complete` 가 돌려준 것처럼 만들었다."""
 
     def test_mail_renders_as_user_and_complete_keeps_its_result(self, tmp_path, wf):
-        ctx = ContextManager(
-            session_dir=tmp_path, max_context_tokens=30_000, dialect=wf
-        )
+        ctx = ContextManager(session_dir=tmp_path, dialect=wf)
         ctx.add({"role": "user", "content": "[Bob]: REQ-A", "request_id": "1"})
         ctx.add(
             {
@@ -940,9 +918,7 @@ class TestMailAfterTerminalIsNotItsResult:
         assert msgs[-1]["content"].startswith("🧵 job #1 finished rc=0")
 
     def test_a_nag_after_complete_is_still_its_result(self, tmp_path, wf):
-        ctx = ContextManager(
-            session_dir=tmp_path, max_context_tokens=30_000, dialect=wf
-        )
+        ctx = ContextManager(session_dir=tmp_path, dialect=wf)
         ctx.add({"role": "user", "content": "REQ"})
         ctx.add(
             {

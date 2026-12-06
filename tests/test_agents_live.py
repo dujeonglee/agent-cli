@@ -1193,7 +1193,7 @@ class TestFullLoopIntegration:
         def emit(action, action_input):
             return json.dumps({"action": action, **action_input})
 
-        ctx = ContextManager(tmp_path / "sess", max_context_tokens=30_000)
+        ctx = ContextManager(tmp_path / "sess")
         reg = AgentRegistry(tmp_path / "sess", runner=make_runner())
 
         provider = MagicMock()
@@ -2376,7 +2376,7 @@ class TestLiveTeammatesSection:
         def emit(action, ai):
             return json.dumps({"action": action, **ai})
 
-        ctx = ContextManager(tmp_path / "sess", max_context_tokens=30_000)
+        ctx = ContextManager(tmp_path / "sess")
         reg = make_registry(tmp_path / "sess")
         provider = MagicMock()
 
@@ -2566,7 +2566,7 @@ class TestPeerMessaging:
             sent.append((to, text, expects_reply))
             return "ok", ""
 
-        ctx = ContextManager(tmp_path / "sess", max_context_tokens=30_000)
+        ctx = ContextManager(tmp_path / "sess")
         provider = MagicMock()
         script = [
             json.dumps(
@@ -2834,7 +2834,7 @@ class TestPeerMessaging:
             sent.append((to, text))
             return f"delivered to {to}", ""
 
-        ctx = ContextManager(tmp_path / "sess", max_context_tokens=30_000)
+        ctx = ContextManager(tmp_path / "sess")
         provider = MagicMock()
 
         def scripted(*a, **k):

@@ -67,9 +67,7 @@ def _loop(tmp_path: Path, dialect_name: str, *, context_window: int = 200_000):
     from tests.loopkit import make_loop
 
     dialect = dialects.get(dialect_name)
-    ctx = ContextManager(
-        tmp_path / "session", max_context_tokens=1_000_000, dialect=dialect
-    )
+    ctx = ContextManager(tmp_path / "session", dialect=dialect)
     caps = ModelCapabilities(
         context_window=context_window,
         max_output_tokens=65_536,
@@ -355,7 +353,7 @@ class TestBoundaryFallback:
 
     def test_plain_callback_uses_transcript_only(self, tmp_path):
         """``boundary_room`` 없이 등록한 요약기(테스트의 가짜)는 종전 그대로."""
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=1_000_000)
+        ctx = ContextManager(tmp_path / "s")
         calls = []
         ctx.set_compactor(lambda msgs: calls.append(msgs) or "S")
         _fill(ctx)

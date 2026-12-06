@@ -19,15 +19,14 @@ def session_dir(tmp_path):
 
 @pytest.fixture
 def ctx(session_dir):
-    return ContextManager(session_dir, max_context_tokens=10000)
+    return ContextManager(session_dir)
 
 
-def _add(ctx, msg):
-    """Add a message, then run flow-1's preventive pass at the budget
-    threshold. Mirrors the pre-flow-1 inline trigger: compaction/FIFO now
-    fires from the loop's per-call ``ensure_within``, not from ``add``."""
+def _add(ctx, msg, target):
+    """Add a message, then run flow-1's preventive pass at ``target`` — the
+    loop computes the target per call and passes it the same way."""
     ctx.add(msg)
-    ctx.ensure_within(ctx.max_context_tokens)
+    ctx.ensure_within(target)
 
 
 class TestCompactionRatio:
@@ -69,7 +68,7 @@ def wf():
 
 class TestFIFO:
     def test_add_and_get(self, ctx):
-        _add(ctx, {"role": "user", "content": "hello"})
+        _add(ctx, {"role": "user", "content": "hello"}, 10000)
         _add(
             ctx,
             {
@@ -78,6 +77,7 @@ class TestFIFO:
                 "action": "complete",
                 "action_input": {"result": "hi"},
             },
+            10000,
         )
         msgs = ctx.get_messages()
         assert len(msgs) == 2
@@ -87,9 +87,9 @@ class TestFIFO:
     def test_fifo_eviction(self, session_dir):
         """When cache exceeds token budget, oldest messages are evicted."""
         # Each "msg-N" message is 5 tokens. Budget 25 holds 5, so 7 → 5.
-        ctx = ContextManager(session_dir, max_context_tokens=25)
+        ctx = ContextManager(session_dir)
         for i in range(7):
-            _add(ctx, {"role": "user", "content": f"msg-{i}"})
+            _add(ctx, {"role": "user", "content": f"msg-{i}"}, 25)
         msgs = ctx.get_raw_messages()
         assert len(msgs) == 5
         assert msgs[0]["content"] == "msg-2"
@@ -98,9 +98,9 @@ class TestFIFO:
     def test_fifo_preserves_order(self, session_dir):
         """Eviction preserves chronological order."""
         # Each "u-N" message is 4 tokens. Budget 20 holds 5, so 6 → 5.
-        ctx = ContextManager(session_dir, max_context_tokens=20)
+        ctx = ContextManager(session_dir)
         for i in range(6):
-            _add(ctx, {"role": "user", "content": f"u{i}"})
+            _add(ctx, {"role": "user", "content": f"u{i}"}, 20)
         raw = ctx.get_raw_messages()
         assert len(raw) == 5
         assert raw[0]["content"] == "u1"  # u0 evicted
@@ -115,12 +115,12 @@ class TestFIFO:
 
 class TestHistoryPersistence:
     def test_append_creates_file(self, ctx):
-        _add(ctx, {"role": "user", "content": "first"})
+        _add(ctx, {"role": "user", "content": "first"}, 10000)
         assert ctx.history_path.is_file()
 
     def test_append_only(self, ctx):
-        _add(ctx, {"role": "user", "content": "msg1"})
-        _add(ctx, {"role": "user", "content": "msg2"})
+        _add(ctx, {"role": "user", "content": "msg1"}, 10000)
+        _add(ctx, {"role": "user", "content": "msg2"}, 10000)
         lines = ctx.history_path.read_text().strip().split("\n")
         assert len(lines) == 2
         assert json.loads(lines[0])["content"] == "msg1"
@@ -129,15 +129,15 @@ class TestHistoryPersistence:
     def test_history_not_truncated_by_fifo(self, session_dir):
         """history.jsonl keeps all messages even when FIFO evicts."""
         # Each "msg-N" is 5 tokens. Budget 25 holds 5.
-        ctx = ContextManager(session_dir, max_context_tokens=25)
+        ctx = ContextManager(session_dir)
         for i in range(10):
-            _add(ctx, {"role": "user", "content": f"msg-{i}"})
+            _add(ctx, {"role": "user", "content": f"msg-{i}"}, 25)
         lines = ctx.history_path.read_text().strip().split("\n")
         assert len(lines) == 10  # All 10 messages persisted
         assert len(ctx.get_raw_messages()) == 5  # Only 5 in cache
 
     def test_unicode_content(self, ctx):
-        _add(ctx, {"role": "user", "content": "한글 테스트 🚀"})
+        _add(ctx, {"role": "user", "content": "한글 테스트 🚀"}, 10000)
         lines = ctx.history_path.read_text().strip().split("\n")
         restored = json.loads(lines[0])
         assert restored["content"] == "한글 테스트 🚀"
@@ -152,7 +152,7 @@ class TestHistoryPersistence:
         history flush."""
         import shutil
 
-        ctx = ContextManager(session_dir, max_context_tokens=1000)
+        ctx = ContextManager(session_dir)
         assert session_dir.is_dir()
         # Simulate external rm -rf between ctx init and first write.
         shutil.rmtree(session_dir)
@@ -160,7 +160,7 @@ class TestHistoryPersistence:
         # First write should resurrect the dir + succeed without
         # raising. Without the defensive mkdir this would raise
         # FileNotFoundError on the open().
-        _add(ctx, {"role": "user", "content": "post-rm"})
+        _add(ctx, {"role": "user", "content": "post-rm"}, 1000)
         assert (session_dir / "history.jsonl").is_file()
         lines = (session_dir / "history.jsonl").read_text().strip().split("\n")
         assert json.loads(lines[0])["content"] == "post-rm"
@@ -171,10 +171,10 @@ class TestHistoryPersistence:
         covers later adds too — not just the first)."""
         import shutil
 
-        ctx = ContextManager(session_dir, max_context_tokens=1000)
-        _add(ctx, {"role": "user", "content": "before"})
+        ctx = ContextManager(session_dir)
+        _add(ctx, {"role": "user", "content": "before"}, 1000)
         shutil.rmtree(session_dir)
-        _add(ctx, {"role": "user", "content": "after"})
+        _add(ctx, {"role": "user", "content": "after"}, 1000)
         lines = (session_dir / "history.jsonl").read_text().strip().split("\n")
         # fresh file after the wipe: only the post-wipe record
         assert json.loads(lines[0])["content"] == "after"
@@ -186,12 +186,12 @@ class TestHistoryPersistence:
 class TestSessionResume:
     def test_resume_restores_cache(self, session_dir):
         # Write session
-        ctx1 = ContextManager(session_dir, max_context_tokens=25)
+        ctx1 = ContextManager(session_dir)
         for i in range(3):
             ctx1.add({"role": "user", "content": f"msg-{i}"})
 
         # Resume session
-        ctx2 = ContextManager(session_dir, max_context_tokens=25, resume=True)
+        ctx2 = ContextManager(session_dir, resume=True)
         raw = ctx2.get_raw_messages()
         assert len(raw) == 3
         assert raw[0]["content"] == "msg-0"
@@ -200,20 +200,20 @@ class TestSessionResume:
     def test_resume_does_not_drop_by_its_own_budget(self, session_dir):
         """Resume loads the whole slice even past the budget — the first call's
         ``ensure_within`` decides (F1; 종전: 예산 15 에서 최근 3개만)."""
-        ctx1 = ContextManager(session_dir, max_context_tokens=15)
+        ctx1 = ContextManager(session_dir)
         for i in range(10):
             ctx1.add({"role": "user", "content": f"msg-{i}"})
 
-        ctx2 = ContextManager(session_dir, max_context_tokens=15, resume=True)
+        ctx2 = ContextManager(session_dir, resume=True)
         raw = ctx2.get_raw_messages()
         assert [m["content"] for m in raw] == [f"msg-{i}" for i in range(10)]
 
     def test_resume_continues_append(self, session_dir):
         """After resume, new messages append to existing history."""
-        ctx1 = ContextManager(session_dir, max_context_tokens=25)
+        ctx1 = ContextManager(session_dir)
         ctx1.add({"role": "user", "content": "old"})
 
-        ctx2 = ContextManager(session_dir, max_context_tokens=25, resume=True)
+        ctx2 = ContextManager(session_dir, resume=True)
         ctx2.add({"role": "user", "content": "new"})
 
         lines = ctx2.history_path.read_text().strip().split("\n")
@@ -223,7 +223,7 @@ class TestSessionResume:
 
     def test_resume_no_file(self, session_dir):
         """Resume with no history file starts empty."""
-        ctx = ContextManager(session_dir, max_context_tokens=25, resume=True)
+        ctx = ContextManager(session_dir, resume=True)
         assert ctx.get_raw_messages() == []
 
     def test_resume_handles_corrupt_lines(self, session_dir):
@@ -235,7 +235,7 @@ class TestSessionResume:
             "NOT JSON\n"
             '{"role":"user","content":"also good"}\n'
         )
-        ctx = ContextManager(session_dir, max_context_tokens=25, resume=True)
+        ctx = ContextManager(session_dir, resume=True)
         raw = ctx.get_raw_messages()
         assert len(raw) == 2
         assert raw[0]["content"] == "good"
@@ -407,8 +407,8 @@ class TestNaturalLanguageConversion:
 
 class TestFork:
     def test_fork_copies_history(self, session_dir, tmp_path):
-        ctx = ContextManager(session_dir, max_context_tokens=25)
-        _add(ctx, {"role": "user", "content": "parent msg 1"})
+        ctx = ContextManager(session_dir)
+        _add(ctx, {"role": "user", "content": "parent msg 1"}, 25)
         _add(
             ctx,
             {
@@ -417,6 +417,7 @@ class TestFork:
                 "action": "complete",
                 "action_input": {"result": "done"},
             },
+            25,
         )
 
         target = tmp_path / "delegate_coder_abc_123"
@@ -429,13 +430,13 @@ class TestFork:
 
     def test_fork_then_resume(self, session_dir, tmp_path):
         """Forked history can be used to create a new ContextManager."""
-        ctx = ContextManager(session_dir, max_context_tokens=25)
-        _add(ctx, {"role": "user", "content": "parent msg"})
+        ctx = ContextManager(session_dir)
+        _add(ctx, {"role": "user", "content": "parent msg"}, 25)
 
         target = tmp_path / "delegate_test"
         ctx.fork_context_to(target)
 
-        child = ContextManager(target, max_context_tokens=25, resume=True)
+        child = ContextManager(target, resume=True)
         assert len(child.get_raw_messages()) == 1
         assert child.get_raw_messages()[0]["content"] == "parent msg"
 
@@ -448,7 +449,7 @@ class TestFork:
 
     def test_fork_empty_history(self, session_dir, tmp_path):
         """Fork with no history creates empty target."""
-        ctx = ContextManager(session_dir, max_context_tokens=25)
+        ctx = ContextManager(session_dir)
         target = tmp_path / "delegate_empty"
         copied_path = ctx.fork_context_to(target)
         # File doesn't exist since source doesn't exist
@@ -461,8 +462,8 @@ class TestFork:
 class TestGetMessagesIntegration:
     def test_full_conversation_flow(self, session_dir):
         """Simulate a realistic conversation and verify output."""
-        ctx = ContextManager(session_dir, max_context_tokens=10000)
-        _add(ctx, {"role": "user", "content": "auth.py를 리팩토링 해줘"})
+        ctx = ContextManager(session_dir)
+        _add(ctx, {"role": "user", "content": "auth.py를 리팩토링 해줘"}, 10000)
         _add(
             ctx,
             {
@@ -475,6 +476,7 @@ class TestGetMessagesIntegration:
                     }
                 ],
             },
+            10000,
         )
         _add(
             ctx,
@@ -483,6 +485,7 @@ class TestGetMessagesIntegration:
                 "tool": "read_file",
                 "content": "class AuthManager:\n    pass",
             },
+            10000,
         )
         _add(
             ctx,
@@ -496,6 +499,7 @@ class TestGetMessagesIntegration:
                     }
                 ],
             },
+            10000,
         )
 
         msgs = ctx.get_messages()
@@ -525,6 +529,7 @@ class TestGetMessagesIntegration:
                 "content": "구현 완료",
                 "artifact": "delegate_coder_f1a9_20260405T143230456/",
             },
+            10000,
         )
         msgs = ctx.get_messages()
         assert "delegate_coder_f1a9_20260405T143230456/" in msgs[0]["content"]
@@ -544,14 +549,14 @@ class TestDialectAttachment:
     """
 
     def test_default_falls_back_to_json_fc(self, session_dir):
-        ctx = ContextManager(session_dir, max_context_tokens=1000)
+        ctx = ContextManager(session_dir)
         assert ctx.dialect.name == "json_fc"
 
     def test_explicit_dialect_is_kept(self, session_dir):
         from agent_cli.dialects import get as get_dialect
 
         plugin = get_dialect("xml_fc")
-        ctx = ContextManager(session_dir, max_context_tokens=1000, dialect=plugin)
+        ctx = ContextManager(session_dir, dialect=plugin)
         # Identity, not just equality — the same instance the caller
         # passed in must survive on the ctx.
         assert ctx.dialect is plugin
@@ -569,7 +574,7 @@ class TestDialectAttachment:
             name = "_stub"
 
         stub = _StubFormat()
-        ctx = ContextManager(session_dir, max_context_tokens=1000, dialect=stub)
+        ctx = ContextManager(session_dir, dialect=stub)
         assert ctx.dialect is stub
 
 
@@ -816,10 +821,10 @@ class TestGetMessagesIncrementalCache:
         assert out == head + rest
 
     def test_resume_restore_renders_correctly(self, session_dir):
-        first = ContextManager(session_dir, max_context_tokens=10000)
+        first = ContextManager(session_dir)
         for m in self._msgs():
             first.add(m)
-        resumed = ContextManager(session_dir, max_context_tokens=10000, resume=True)
+        resumed = ContextManager(session_dir, resume=True)
         out = resumed.get_messages()
         cache = resumed.get_raw_messages()
         rest = cache[1:] if cache[0].get("role") == "system" else cache
@@ -930,7 +935,7 @@ class TestHistoryRecordCarriesScope:
 
         r = WebRenderer()
         monkeypatch.setattr("agent_cli.context.manager.get_renderer", lambda: r)
-        ctx = ContextManager(tmp_path, max_context_tokens=10000)
+        ctx = ContextManager(tmp_path)
 
         ctx.add({"role": "user", "content": "main turn"})
         r.begin_scope(task_id="sk1", kind="skill", label="orchestrate")
@@ -948,7 +953,7 @@ class TestHistoryRecordCarriesScope:
 
         r = WebRenderer()
         monkeypatch.setattr("agent_cli.context.manager.get_renderer", lambda: r)
-        ctx = ContextManager(tmp_path, max_context_tokens=10000)
+        ctx = ContextManager(tmp_path)
         r.begin_scope(task_id="outer", kind="skill", label="a")
         r.begin_scope(task_id="inner", kind="skill", label="b")
         ctx.add({"role": "user", "content": "deep"})
@@ -962,7 +967,7 @@ class TestHistoryRecordCarriesScope:
 
         r = WebRenderer()
         monkeypatch.setattr("agent_cli.context.manager.get_renderer", lambda: r)
-        ctx = ContextManager(tmp_path, max_context_tokens=10000)
+        ctx = ContextManager(tmp_path)
         r.begin_scope(task_id="main-skill", kind="skill", label="a")
 
         def worker():
@@ -984,7 +989,7 @@ class TestHistoryRecordCarriesScope:
                 raise RuntimeError("renderer exploded")
 
         monkeypatch.setattr("agent_cli.context.manager.get_renderer", lambda: Boom())
-        ctx = ContextManager(tmp_path, max_context_tokens=10000)
+        ctx = ContextManager(tmp_path)
         ctx.add({"role": "user", "content": "still written"})
         assert self._records(tmp_path)[-1]["content"] == "still written"
 
@@ -1040,9 +1045,7 @@ class TestImagesInContext:
         """tool 메시지엔 이미지를 넣지 않는다(omlx 가 버림) — 바로 뒤 user 메시지."""
         from agent_cli.dialects import get as get_dialect
 
-        ctx = ContextManager(
-            tmp_path, max_context_tokens=10000, dialect=get_dialect("native_fc")
-        )
+        ctx = ContextManager(tmp_path, dialect=get_dialect("native_fc"))
         ctx.add({"role": "user", "content": "q"})
         ctx.add(
             {
@@ -1090,7 +1093,7 @@ class TestImagesInContext:
         assert ctx.get_estimated_tokens() - before >= 4000
 
     def test_image_tokens_count_with_a_byte_ratio(self, tmp_path):
-        ctx = ContextManager(tmp_path, max_context_tokens=100000, token_ratio=0.25)
+        ctx = ContextManager(tmp_path, token_ratio=0.25)
         before = ctx.get_estimated_tokens()
         ctx.add({"role": "user", "content": "x", "media": [_ref("a.png", 2000, 2000)]})
         assert ctx.get_estimated_tokens() - before >= 4000

@@ -37,7 +37,7 @@ def _run(tmp_path, monkeypatch, text):
     provider.call.side_effect = [LLMResponse(content=text), DONE]
     sd = tmp_path / "sess"
     sd.mkdir()
-    ctx = ContextManager(sd, max_context_tokens=30000, dialect=get("native_fc"))
+    ctx = ContextManager(sd, dialect=get("native_fc"))
     result = run_loop(
         ports=TEST_PORTS,
         query="go",
@@ -88,7 +88,7 @@ def test_repeated_text_calls_end_at_the_no_progress_limit(tmp_path, monkeypatch)
     )
     sd = tmp_path / "sess"
     sd.mkdir()
-    ctx = ContextManager(sd, max_context_tokens=30000, dialect=get("native_fc"))
+    ctx = ContextManager(sd, dialect=get("native_fc"))
     result = run_loop(
         ports=TEST_PORTS,
         query="go",

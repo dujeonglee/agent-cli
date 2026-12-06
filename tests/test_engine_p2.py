@@ -115,7 +115,7 @@ def session(tmp_path):
     def make(provider, *, max_depth=2):
         binding = make_binding(provider=provider, capabilities=CAPS, model="m")
         sdir = tmp_path / "s"
-        ctx = ContextManager(sdir, max_context_tokens=60000, binding=binding)
+        ctx = ContextManager(sdir, binding=binding)
         queue = MainInput()
         reg = AgentRegistry(
             sdir,

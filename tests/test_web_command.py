@@ -84,25 +84,18 @@ class TestC4Bootstrap:
         )
         return m
 
-    def test_bootstrap_bundles_and_budget_fallback(self, monkeypatch):
+    def test_bootstrap_bundles(self, monkeypatch):
         m = self._fake_setup(monkeypatch)
-        boot = m._bootstrap_provider(None, None, "", "", "json_fc", 0)
+        boot = m._bootstrap_provider(None, None, "", "", "json_fc")
         assert boot.model == "m1" and boot.provider_name == "openai"
         assert boot.dialect.name == "json_fc"
-        # 예산 폴백 = 70% 통일 공식 (run/web 동일)
-        assert boot.max_context_tokens == (100_000 * 7) // 10
-
-    def test_bootstrap_explicit_budget_respected(self, monkeypatch):
-        m = self._fake_setup(monkeypatch)
-        boot = m._bootstrap_provider(None, None, "", "", "json_fc", 12_345)
-        assert boot.max_context_tokens == 12_345
 
     def test_bootstrap_unknown_format_fails_fast(self, monkeypatch):
         import typer
 
         m = self._fake_setup(monkeypatch)
         try:
-            m._bootstrap_provider(None, None, "", "", "no_such_format", 0)
+            m._bootstrap_provider(None, None, "", "", "no_such_format")
         except typer.Exit as e:
             assert e.exit_code == 2
         else:  # pragma: no cover
@@ -119,12 +112,6 @@ class TestC4Bootstrap:
             assert e.exit_code == 1
         else:  # pragma: no cover
             raise AssertionError("unknown session must exit(1)")
-
-    def test_compute_token_budget_unified_formula(self):
-        from agent_cli.context.manager import compute_token_budget
-
-        assert compute_token_budget(262_144) == (262_144 * 7) // 10
-        assert compute_token_budget(1_000) == 4_000  # floor
 
     def test_run_and_web_have_resume_option(self):
         # run 도 web 과 동일하게 --resume 을 노출 (C4 ③)
