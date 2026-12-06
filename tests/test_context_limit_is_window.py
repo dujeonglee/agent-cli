@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import re
 from unittest.mock import MagicMock
 
 from typer.testing import CliRunner
@@ -20,6 +21,10 @@ from tests.loopkit import run_loop
 WINDOW = 32_768
 
 
+def _plain(text: str) -> str:
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
+
+
 def _complete(text: str) -> str:
     import json
 
@@ -32,16 +37,17 @@ class TestOption:
         from agent_cli.main import app
 
         for cmd in ("run", "web"):
-            assert (
-                "--max-context-tokens"
-                not in CliRunner()
-                .invoke(app, [cmd, "--help"], env={"COLUMNS": "200"})
-                .output
-            )
+            # typer 는 GITHUB_ACTIONS 가 있으면 색을 강제해 `--max…` 가 글자 단위로 칠해진다 —
+            # ANSI 를 벗긴 뒤 본다(`test_ui_english`·`test_dialects_compat` 와 같은 방법).
+            helped = CliRunner().invoke(app, [cmd, "--help"], env={"COLUMNS": "200"})
+            assert "--max-context-tokens" not in _plain(helped.output)
+            assert "--max-turns" in _plain(
+                helped.output
+            )  # 벗긴 글이 옵션 이름을 읽는다
             args = [cmd, "--max-context-tokens", "5"] + (["q"] if cmd == "run" else [])
             out = CliRunner().invoke(app, args, env={"COLUMNS": "200"})
             assert out.exit_code == 2, (cmd, out.output)
-            assert "No such option: --max-context-tokens" in out.output
+            assert "No such option: --max-context-tokens" in _plain(out.output)
 
 
 class TestOverflowFallback:
