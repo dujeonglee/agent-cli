@@ -607,7 +607,6 @@ agent-cli run "task description" [options]
 | `--base-url` | API 엔드포인트 — 고른 서버의 값을 덮는다. 주소가 어디에도 없으면(서버에 `base_url` 없음·이름 없는 실행에 `AGENT_CLI_BASE_URL` 없음·서버와 다른 `-p`) 종료 코드 `2` — 프로바이더 공개 주소로 가지 않는다 (v10.144.0) | 서버의 값 |
 | `--api-key` | API 키 — 고른 서버의 값을 덮는다 | 서버의 값 → `OPENAI_API_KEY`·`ANTHROPIC_API_KEY` |
 | `-n, --max-turns` | 최대 턴 (0=무제한) | `0` |
-| `--max-context-tokens` | 컨텍스트 윈도우 토큰 상한 (0=모델에서 자동 결정) | `0` |
 | `--max-depth` | 중첩 깊이 (agent + skill 합산). 한계 도달 시 두 도구 모두 자동 비활성. | `2` |
 | `--stall` | 스트림 무진전 한도 — `600`(초)·`10m`(분)·`0`(끔) (env `AGENT_CLI_STREAM_IDLE_TIMEOUT_S`, 웹 ⏳ 칩의 첫 입력) | `10m` |
 | `--stall-attempts` | 무진전 시 **총** 전송 횟수(첫 전송 포함, 1~10). 최대 대기 = `--stall` × 이 값 (env `AGENT_CLI_STREAM_MAX_ATTEMPTS`, 웹 ⏳ 칩의 둘째 입력; 한도 0 이면 잠김) | `4` |
@@ -930,7 +929,7 @@ LLM 이 세션 중 **중대한 실패·중요한 발견·결정·메모**를 명
 쓰는 도구입니다. `history`(raw 이력 SQL 질의)와 달리 **LLM 이 큐레이션한 durable
 salience** 로, **컨텍스트 압축(compaction)에도 유실되지 않습니다.**
 
-- **왜 필요한가**: 컨텍스트가 예산의 90% 를 넘으면 오래된 대화가 요약/드롭됩니다. "왜 이
+- **왜 필요한가**: 컨텍스트가 압축 목표를 넘으면 오래된 대화가 요약/드롭됩니다. "왜 이
   빌드가 깨졌는지" 같은 중요한 정보가 이때 사라집니다. 메모리는 **롤링 컨텍스트 밖**
   (`<session_dir>/memory.jsonl`)에 저장돼 압축 대상이 아니고, **`--resume` 로 복원**됩니다.
 - **상시 인덱스**: 기록된 메모리의 요약(id·타입·한 줄)이 **세션 상태 블록**(아래)의
@@ -2168,7 +2167,7 @@ python -m agent_cli.prompts.inventory --html inventory.html   # 훑어보는 페
 - 압축 목표는 호출마다 `context_window × compaction_ratio − 시스템 프롬프트 − 세션 상태 − 최소 출력 몫(1,024 + 512)` 로 계산합니다(기본 비율 1.0, 아래 "Context Compaction").
 - 메시지 **단위로** eviction — 메시지 중간이 잘리는 일 없음
 - **다시 열 때 (v10.184.0)**: `--resume`·웹 `--resume`·보드가 쉬는 방을 다시 띄울 때 하니스는 기록을 자기 예산으로 자르지 않습니다. 마지막 압축 뒤의 기록(압축한 적 없으면 전체)을 그대로 싣고, 넘치면 첫 호출의 압축이 위 목표로 처리합니다(요약·매체 설명, 요약이 실패하면 경고 줄 뒤 오래된 것부터 버림). 종전엔 창의 70% 를 넘는 오래된 기록을 말없이 버려, 큰 첫 메시지(예: 영상 8개)가 질문째 빠졌습니다.
-- 예산 값(창의 70%, `--max-context-tokens` 로 바꿈, 0 = 자동)은 서버의 넘침 오류에 한도가 없을 때의 줄임 목표와 `/compact` 의 `Nothing to compact (…)` 글에 쓰입니다. 압축 목표에는 쓰이지 않습니다.
+- **한도는 창 하나 (v10.185.0)**: 서버가 넘침 오류에 한도를 말하지 않으면 재시도는 `창 × compaction_ratio` 까지 줄입니다(한도를 말하면 `한도 × 비율` — 같은 규칙). 창의 70% 예산과 `--max-context-tokens` 는 없어졌습니다 — 그 옵션을 넘기면 `No such option: --max-context-tokens` 와 종료 코드 `2` 입니다.
 - 스킬/agent 서브에이전트는 부모의 압축 비율을 물려받습니다. `context` "fork" 로 띄운 에이전트는 부모의 `history.jsonl` 과 `compaction.json` 을 복사해 이어 갑니다 — 부모가 마지막으로 본 요약과 그 뒤 기록(v10.184.0, 종전엔 요약 없이 기록만).
 
 #### Context Compaction (목표치 초과 시)
@@ -2187,7 +2186,7 @@ python -m agent_cli.prompts.inventory --html inventory.html   # 훑어보는 페
 
 압축은 항상 켜져 있으며, LLM 요약이 실패하거나 재구성된 cache가 여전히 목표를 초과하면 belt-and-braces 플레인 FIFO drop으로 안전하게 폴백합니다. 이 동작은 agent·skill 서브에이전트에도 그대로 전파됩니다.
 
-**수동 `/compact` (web)**: 요약 호출도 본 호출처럼 스트리밍으로 나갑니다(v10.122.1 — 비스트리밍 요청은 게이트웨이가 첫 바이트를 기다리다 504 로 끊었다). 결과는 셋으로 구별됩니다(v10.122.2): 줄었으면 `Compacted: A → B tokens.`, 내보낼 것이 없으면 `Nothing to compact (…)`, 요약기가 실패하면 `Compaction failed: <사유>`(실패 카드), 압축이 꺼졌으면 `Compaction is off in this session.` — 실패해도 캐시는 그대로이고 FIFO 로 버리지 않습니다.
+**수동 `/compact` (web)**: 요약 호출도 본 호출처럼 스트리밍으로 나갑니다(v10.122.1 — 비스트리밍 요청은 게이트웨이가 첫 바이트를 기다리다 504 로 끊었다). 결과는 셋으로 구별됩니다(v10.122.2): 줄었으면 `Compacted: A → B tokens.`, 내보낼 것이 없으면 `Nothing to compact (12,345 tokens).`(압축 전 크기 하나, v10.185.0), 요약기가 실패하면 `Compaction failed: <사유>`(실패 카드), 압축이 꺼졌으면 `Compaction is off in this session.` — 실패해도 캐시는 그대로이고 FIFO 로 버리지 않습니다.
 
 압축이 일어나면 CLI는 한 줄 상태로, 웹은 **대화창 인라인 시스템 라인**(`⊙ 컨텍스트 압축됨 X→Y tok`)으로 진행을 표시합니다. 압축으로 흡수된 요약·파일 목록은 웹 채널 맨 위 Head 틀에서도 확인할 수 있습니다(위 참조).
 
