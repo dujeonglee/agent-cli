@@ -648,7 +648,7 @@ assistant 턴 하나는 세 형태를 지난다 — (A) 모델이 낸 원문 · 
 └── harness/<job>/<label>/   ← 하니스 작업 (세션 대화가 아니다)
 ```
 
-fork 모드 서브에이전트는 부모 history.jsonl 을 복사해 이어 쓴다(`ContextManager.fork_history_to`).
+fork 모드 서브에이전트는 부모의 history.jsonl 과 compaction.json 을 복사해 resume 한다 — 부모가 마지막으로 본 요약과 그 뒤 기록(`ContextManager.fork_context_to`).
 
 ---
 

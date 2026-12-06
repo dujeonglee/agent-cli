@@ -127,7 +127,7 @@ def create_subagent_ctx(
     if context_mode == "fork":
         if parent_ctx is None:
             return None, "fork requires parent context"
-        parent_ctx.fork_history_to(subagent_dir)
+        parent_ctx.fork_context_to(subagent_dir)
     ctx = ContextManager(
         session_dir=subagent_dir,
         max_context_tokens=budget,

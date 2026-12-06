@@ -662,22 +662,14 @@ def _fill(ctx, n: int, *, system: bool = True):
 
 
 class TestEvictFifoTarget:
-    def test_target_param_sheds_more_than_default(self, tmp_path):
-        """A smaller target_tokens evicts more aggressively than the
-        default (max_context_tokens)."""
+    def test_drops_to_the_target(self, tmp_path):
+        """FIFO 는 받은 목표까지 버린다 — 목표는 늘 부르는 쪽이 준다(기본값 없음, F1)."""
         ctx, _ = _make_ctx(
             tmp_path, max_context_tokens=1_000_000, compaction_enabled=False
         )
         _fill(ctx, 20)
         ctx._evict_fifo(target_tokens=30)
         assert ctx._cache_tokens <= 30 or len(ctx._cache) == 1
-
-    def test_default_target_is_budget(self, tmp_path):
-        """No arg → drops to max_context_tokens (legacy behaviour)."""
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=40, compaction_enabled=False)
-        _fill(ctx, 20)
-        ctx._evict_fifo()
-        assert ctx._cache_tokens <= 40 or len(ctx._cache) == 1
 
 
 class TestForceFit:

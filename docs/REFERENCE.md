@@ -2145,7 +2145,7 @@ python -m agent_cli.prompts.inventory --html inventory.html   # 훑어보는 페
 ├─────────────────────────────────────────────────────┤
 │            Messages (Compaction + FIFO)              │
 │  ┌───────────────────────────────────────────────┐  │
-│  │ [evicted — history.jsonl에만 존재]            │  │  ← 90% 초과 시 oldest half가 요약으로 흡수
+│  │ [evicted — history.jsonl에만 존재]            │  │  ← 목표 초과 시 oldest half가 요약으로 흡수
 │  │ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─  │  │
 │  │ [Compaction summary]    ← LLM 요약 (recursive)│  │
 │  │ [Touched files] a.py, b.py, <agent:foo>       │  │
@@ -2156,19 +2156,20 @@ python -m agent_cli.prompts.inventory --html inventory.html   # 훑어보는 페
 │  │ assistant: thought → complete(분석 완료)      │  │
 │  └───────────────────────────────────────────────┘  │
 ├─────────────────────────────────────────────────────┤
-│          Token Budget (자동 계산)                     │
-│  budget = context_window - max_output - 4K reserve  │
-│  예: 262K model → ~254K token budget                │
+│          압축 목표 (호출마다 계산)                    │
+│  창 × compaction_ratio − 시스템 − 상태 − 1,536       │
+│  예: 262K 창, 비율 1.0 → 창에서 시스템 몫만큼 뺀 값  │
 │  메시지 단위 eviction (중간 잘림 없음)               │
 └─────────────────────────────────────────────────────┘
 ```
 
 #### 토큰 Budget 관리
 
-- `context_window - max_output_tokens - 4000 (system prompt 예약)` 자동 계산
+- 압축 목표는 호출마다 `context_window × compaction_ratio − 시스템 프롬프트 − 세션 상태 − 최소 출력 몫(1,024 + 512)` 로 계산합니다(기본 비율 1.0, 아래 "Context Compaction").
 - 메시지 **단위로** eviction — 메시지 중간이 잘리는 일 없음
-- `--max-context-tokens`로 수동 override 가능 (0 = 자동)
-- 스킬/agent 서브에이전트는 부모 budget 상속
+- **다시 열 때 (v10.184.0)**: `--resume`·웹 `--resume`·보드가 쉬는 방을 다시 띄울 때 하니스는 기록을 자기 예산으로 자르지 않습니다. 마지막 압축 뒤의 기록(압축한 적 없으면 전체)을 그대로 싣고, 넘치면 첫 호출의 압축이 위 목표로 처리합니다(요약·매체 설명, 요약이 실패하면 경고 줄 뒤 오래된 것부터 버림). 종전엔 창의 70% 를 넘는 오래된 기록을 말없이 버려, 큰 첫 메시지(예: 영상 8개)가 질문째 빠졌습니다.
+- 예산 값(창의 70%, `--max-context-tokens` 로 바꿈, 0 = 자동)은 서버의 넘침 오류에 한도가 없을 때의 줄임 목표와 `/compact` 의 `Nothing to compact (…)` 글에 쓰입니다. 압축 목표에는 쓰이지 않습니다.
+- 스킬/agent 서브에이전트는 부모의 압축 비율을 물려받습니다. `context` "fork" 로 띄운 에이전트는 부모의 `history.jsonl` 과 `compaction.json` 을 복사해 이어 갑니다 — 부모가 마지막으로 본 요약과 그 뒤 기록(v10.184.0, 종전엔 요약 없이 기록만).
 
 #### Context Compaction (목표치 초과 시)
 
@@ -2181,10 +2182,10 @@ python -m agent_cli.prompts.inventory --html inventory.html   # 훑어보는 페
 3. **LLM 요약**: evict 묶음을 단일 호출로 요약. 요약은 구조화 섹션(TASK / STATE / DONE / PENDING / DECISIONS / FAILURES / FACTS)으로 만들어져, 에이전트가 요약만으로 작업을 이어갈 수 있게 남은 작업·실패한 시도·정확한 식별자(경로/명령/에러)를 보존합니다. 이전 요약이 있으면 prior summary를 같은 호출에 prepend (recursive single-call — 합치는 별도 단계 없음). 요청은 **경계 모양**이 먼저입니다(v10.123.0): 본 호출과 같은 요청(system·tools·messages)을 마지막으로 떼어 내는 메시지까지 잘라 보내고 뒤에 압축 지침을 붙여, 서버의 접두 캐시가 요약 호출에도 듣습니다. 요청이 창을 넘거나 응답이 요약이 아니면(빈 본문·제목 없음·오류) 발췌 전사로 한 번 다시 요약합니다. 요약 호출은 사고를 끄고 출력은 16,384 토큰 상한(v10.122.3)
 4. **파일 경로 추출**: evict 안의 `read_file/write_file/edit_file/code_index` 호출과 `<agent:target>` placeholder를 누적 file_list에 dedup 머지
 5. **재구성**: `[system][summary][file_list][retained dynamic]`
-6. **영속화**: `compaction.json` (version, summary, file_list, dynamic_start_index 등) — `--resume` 시 압축 상태 그대로 복원
-7. **Belt-and-braces fallback**: LLM 호출 실패 또는 재구성된 cache가 여전히 budget 초과면 플레인 FIFO drop으로 떨어뜨림 — 무한 트리거 루프 방지
+6. **영속화**: `compaction.json` (version, summary, file_list, dynamic_start_index 등) — `--resume` 시 압축 상태 그대로 복원하고 그 뒤 기록을 통째로 싣습니다(넘치면 첫 호출이 이 절차로)
+7. **Belt-and-braces fallback**: LLM 호출 실패 또는 재구성된 cache가 여전히 목표 초과면 플레인 FIFO drop으로 떨어뜨림 — 무한 트리거 루프 방지
 
-압축은 항상 켜져 있으며, LLM 요약이 실패하거나 재구성된 cache가 여전히 budget을 초과하면 belt-and-braces 플레인 FIFO drop으로 안전하게 폴백합니다. 이 동작은 agent·skill 서브에이전트에도 그대로 전파됩니다.
+압축은 항상 켜져 있으며, LLM 요약이 실패하거나 재구성된 cache가 여전히 목표를 초과하면 belt-and-braces 플레인 FIFO drop으로 안전하게 폴백합니다. 이 동작은 agent·skill 서브에이전트에도 그대로 전파됩니다.
 
 **수동 `/compact` (web)**: 요약 호출도 본 호출처럼 스트리밍으로 나갑니다(v10.122.1 — 비스트리밍 요청은 게이트웨이가 첫 바이트를 기다리다 504 로 끊었다). 결과는 셋으로 구별됩니다(v10.122.2): 줄었으면 `Compacted: A → B tokens.`, 내보낼 것이 없으면 `Nothing to compact (…)`, 요약기가 실패하면 `Compaction failed: <사유>`(실패 카드), 압축이 꺼졌으면 `Compaction is off in this session.` — 실패해도 캐시는 그대로이고 FIFO 로 버리지 않습니다.
 

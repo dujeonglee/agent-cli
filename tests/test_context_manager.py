@@ -197,17 +197,16 @@ class TestSessionResume:
         assert raw[0]["content"] == "msg-0"
         assert raw[2]["content"] == "msg-2"
 
-    def test_resume_respects_token_budget(self, session_dir):
-        """Resume only loads messages that fit within token budget."""
+    def test_resume_does_not_drop_by_its_own_budget(self, session_dir):
+        """Resume loads the whole slice even past the budget — the first call's
+        ``ensure_within`` decides (F1; 종전: 예산 15 에서 최근 3개만)."""
         ctx1 = ContextManager(session_dir, max_context_tokens=15)
         for i in range(10):
             ctx1.add({"role": "user", "content": f"msg-{i}"})
 
         ctx2 = ContextManager(session_dir, max_context_tokens=15, resume=True)
         raw = ctx2.get_raw_messages()
-        assert len(raw) == 3
-        assert raw[0]["content"] == "msg-7"
-        assert raw[2]["content"] == "msg-9"
+        assert [m["content"] for m in raw] == [f"msg-{i}" for i in range(10)]
 
     def test_resume_continues_append(self, session_dir):
         """After resume, new messages append to existing history."""
@@ -421,7 +420,7 @@ class TestFork:
         )
 
         target = tmp_path / "delegate_coder_abc_123"
-        copied_path = ctx.fork_history_to(target)
+        copied_path = ctx.fork_context_to(target)
 
         assert copied_path.is_file()
         lines = copied_path.read_text().strip().split("\n")
@@ -434,7 +433,7 @@ class TestFork:
         _add(ctx, {"role": "user", "content": "parent msg"})
 
         target = tmp_path / "delegate_test"
-        ctx.fork_history_to(target)
+        ctx.fork_context_to(target)
 
         child = ContextManager(target, max_context_tokens=25, resume=True)
         assert len(child.get_raw_messages()) == 1
@@ -451,7 +450,7 @@ class TestFork:
         """Fork with no history creates empty target."""
         ctx = ContextManager(session_dir, max_context_tokens=25)
         target = tmp_path / "delegate_empty"
-        copied_path = ctx.fork_history_to(target)
+        copied_path = ctx.fork_context_to(target)
         # File doesn't exist since source doesn't exist
         assert not copied_path.is_file()
 
