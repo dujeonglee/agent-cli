@@ -135,7 +135,7 @@ def _knob_server(tmp_path):
     server = WebServer(
         r,
         token="t",
-        ctx=ContextManager(tmp_path / "s", max_context_tokens=10_000),
+        ctx=ContextManager(tmp_path / "s"),
         binding=make_binding(capabilities=caps, model="m1"),
     )
     server.auditor = SimpleNamespace(enabled=False, in_flight=0)

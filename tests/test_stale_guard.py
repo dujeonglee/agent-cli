@@ -206,7 +206,7 @@ class TestTurnPairs:
         assert stale_turn_pairs([]) is None
 
     def test_records_since_returns_this_turns_slice(self, tmp_path):
-        ctx = ContextManager(Path(tmp_path) / "s", max_context_tokens=30_000)
+        ctx = ContextManager(Path(tmp_path) / "s")
         ctx.add({"role": "user", "content": "q"})
         start = ctx.next_ordinal
         ctx.add(_asst("shell"))

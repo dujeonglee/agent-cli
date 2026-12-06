@@ -175,7 +175,7 @@ class TestApplyReachesTheOwners:
         from tests.binding_support import make_binding
 
         return KnobSession(
-            ctx=ContextManager(tmp_path / "s", max_context_tokens=10_000),
+            ctx=ContextManager(tmp_path / "s"),
             registry=_Registry(),
             renderer=_renderer(),
             auditor=SimpleNamespace(enabled=False),
@@ -331,10 +331,10 @@ class TestModelKnob:
         cfg = make_config(binding=b)
         ctx = ContextManager(tmp_path / "s", binding=b)
         s = KnobSession(binding=b)
-        assert cfg.model == "a" and ctx.max_context_tokens == 80000 * 7 // 10
+        assert cfg.model == "a" and ctx.binding.capabilities.context_window == 80000
         assert KNOB_BY_NAME["model"].set(s, "b") == "b"
         assert cfg.model == "b" and cfg.capabilities.context_window == 20000
-        assert ctx.max_context_tokens == 20000 * 7 // 10  # 예산도 따라간다
+        assert ctx.binding.capabilities.context_window == 20000  # 창도 따라간다
         assert KNOB_BY_NAME["model"].get(s) == "b"
 
     def test_unknown_or_foreign_dialect_models_are_refused(self, models):
@@ -368,7 +368,7 @@ class TestSubagentsInheritTheSessionValues:
         닿지 않았다 — 이제 부모의 현재 값을 물려받는다."""
         from agent_cli.subagent.runner import create_subagent_ctx
 
-        parent = ContextManager(tmp_path / "s", max_context_tokens=10_000)
+        parent = ContextManager(tmp_path / "s")
         parent.set_thinking(True)
         parent.set_grammar_override(False)
         child, err = create_subagent_ctx("none", parent, tmp_path / "s" / "run_x")
@@ -385,7 +385,7 @@ class TestRunBootApplies:
 
         monkeypatch.setenv("AGENT_CLI_MAX_AGENTS", "3")
         monkeypatch.setenv("AGENT_CLI_THINKING", "on")
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=10_000)
+        ctx = ContextManager(tmp_path / "s")
         reg = _Registry()
         auditor = SimpleNamespace(enabled=False)
         apply_knobs(
@@ -634,7 +634,7 @@ class TestSamplingKnobs:
         from tests.binding_support import make_binding
 
         return KnobSession(
-            ctx=ContextManager(tmp_path / "s", max_context_tokens=10_000),
+            ctx=ContextManager(tmp_path / "s"),
             registry=_Registry(),
             renderer=SimpleNamespace(auto_approve=False),
             auditor=SimpleNamespace(enabled=False, in_flight=0),
@@ -709,7 +709,7 @@ class TestSamplingKnobs:
     def test_child_ctx_copies_sampling_from_parent(self, tmp_path):
         from agent_cli.subagent.runner import create_subagent_ctx
 
-        parent = ContextManager(tmp_path / "s", max_context_tokens=10_000)
+        parent = ContextManager(tmp_path / "s")
         parent.set_sampling("temperature", 0.2)
         child, err = create_subagent_ctx("none", parent, tmp_path / "s" / "run_x")
         assert err == "" and child.sampling == {"temperature": 0.2}

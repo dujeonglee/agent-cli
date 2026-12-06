@@ -49,7 +49,7 @@ def reg(tmp_path):
 def _caller(tmp_path, **kw):
     from agent_cli.context.manager import ContextManager
 
-    ctx = ContextManager(tmp_path / "sess", max_context_tokens=10_000)
+    ctx = ContextManager(tmp_path / "sess")
     kw.setdefault("binding", make_binding(provider=object(), capabilities=CAPS))
     kw.setdefault("stop_event", threading.Event())
     return make_caller(ctx=ctx, **kw)
@@ -275,7 +275,7 @@ class TestAtAgent:
         from agent_cli.main import _dispatch_agent
 
         _engine(monkeypatch, lambda kind, start, ctx: ToolResult(True, output="hello"))
-        ctx = ContextManager(tmp_path / "sess", max_context_tokens=10_000)
+        ctx = ContextManager(tmp_path / "sess")
         r = _dispatch_agent(
             "@general look around",
             make_binding(provider=object(), capabilities=CAPS),
@@ -319,7 +319,7 @@ class TestAtAgent:
         from agent_cli.main import _dispatch_agent
 
         self._stopped_by_the_user(reg, monkeypatch, how)
-        ctx = ContextManager(tmp_path / "sess", max_context_tokens=10_000)
+        ctx = ContextManager(tmp_path / "sess")
         r = _dispatch_agent(
             "@general look around",
             make_binding(provider=object(), capabilities=CAPS),
@@ -363,7 +363,7 @@ class TestAtAgent:
             r = _dispatch_agent(
                 "@general look around",
                 make_binding(provider=object(), capabilities=CAPS),
-                ctx=ContextManager(tmp_path / "sess", max_context_tokens=10_000),
+                ctx=ContextManager(tmp_path / "sess"),
                 agent_registry=reg,
                 mcp_manager=None,
                 stop_event=stop,
@@ -393,7 +393,7 @@ class TestAtAgent:
         r = _dispatch_agent(
             "@general look around",
             make_binding(provider=object(), capabilities=CAPS),
-            ctx=ContextManager(tmp_path / "sess", max_context_tokens=10_000),
+            ctx=ContextManager(tmp_path / "sess"),
             agent_registry=reg,
             mcp_manager=None,
             stop_event=threading.Event(),

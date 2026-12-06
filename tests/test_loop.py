@@ -3618,7 +3618,6 @@ class TestContextOverflowRecovery:
         # fake compactor.
         ctx = ContextManager(
             session_dir=tmp_path,
-            max_context_tokens=1_000_000,
             compaction_enabled=False,
         )
         for i in range(n):
@@ -3767,7 +3766,6 @@ class TestFlow1PreventiveCompaction:
 
         return ContextManager(
             session_dir=tmp_path,
-            max_context_tokens=1_000_000,
             compaction_enabled=False,
         )
 
@@ -5267,7 +5265,7 @@ class TestInputSplit:
         from agent_cli.context.manager import ContextManager
         from agent_cli.providers.base import TokenUsage
 
-        ctx = ContextManager(session_dir=tmp_path / "s", max_context_tokens=100_000)
+        ctx = ContextManager(session_dir=tmp_path / "s")
         provider = MagicMock()
         provider.call.side_effect = [
             LLMResponse(
@@ -5298,7 +5296,7 @@ class TestInputSplit:
 
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(session_dir=tmp_path / "s", max_context_tokens=100_000)
+        ctx = ContextManager(session_dir=tmp_path / "s")
         provider = MagicMock()
         provider.call.side_effect = [LLMResponse(content=_complete("ok"))]
         with patch("agent_cli.loop.core.render_token_usage") as spy:

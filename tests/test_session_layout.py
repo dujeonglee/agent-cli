@@ -93,15 +93,12 @@ class TestHistoryToolReadsTheDeclaredConversation:
         관찰에 있으니 잃는 것이 없다."""
         from agent_cli.tools.history import tool_history
 
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=10_000)
+        ctx = ContextManager(tmp_path / "s")
         ctx.add({"role": "user", "content": "main q"})
-        agent_ctx = ContextManager(
-            ctx.session_dir / AGENTS_DIR / "agt-1", max_context_tokens=10_000
-        )
+        agent_ctx = ContextManager(ctx.session_dir / AGENTS_DIR / "agt-1")
         agent_ctx.add({"role": "user", "content": "agent q"})
         audit_ctx = ContextManager(
             harness_run_dir(ctx.session_dir, "auditor", "1-1"),
-            max_context_tokens=10_000,
         )
         audit_ctx.add({"role": "user", "content": "Audit main's run"})
         res = tool_history(

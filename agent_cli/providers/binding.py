@@ -37,20 +37,9 @@ class ModelBinding:
     model: str
     capabilities: ModelCapabilities
     dialect: Any
-    #: `--max-context-tokens` — 0 이면 창의 70% (`compute_token_budget`).
-    context_budget_override: int = 0
     #: 이 세션의 서버 이름(`config.use_endpoint` 가 세운 것) — 서버 없이 env·플래그로 돈 실행은 "".
     #: 세션 도중 바뀌지 않는다(한 방 = 한 서버).
     endpoint: str = ""
-
-    @property
-    def max_context_tokens(self) -> int:
-        """지금 모델의 창에서 매번 계산한다 — 모델이 바뀌면 예산도 따라간다."""
-        if self.context_budget_override > 0:
-            return self.context_budget_override
-        from agent_cli.context.manager import compute_token_budget
-
-        return compute_token_budget(self.capabilities.context_window)
 
     def switch(self, model: str) -> str:
         """모델을 바꾼다 — 오류 문자열 또는 ``""``. 같은 이름이면 no-op.

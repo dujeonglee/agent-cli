@@ -30,7 +30,7 @@ def _profile_names() -> list[str]:
 
 
 def _ctx(tmp_path):
-    return ContextManager(tmp_path / "s", max_context_tokens=10_000)
+    return ContextManager(tmp_path / "s")
 
 
 def _jobs(tmp_path, runner, **kw):

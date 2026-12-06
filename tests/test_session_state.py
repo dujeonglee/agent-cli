@@ -197,7 +197,7 @@ class TestCompactionNotice:
 
 
 def _ctx(tmp_path, **kw):
-    return ContextManager(session_dir=tmp_path / "s", max_context_tokens=100_000, **kw)
+    return ContextManager(session_dir=tmp_path / "s", **kw)
 
 
 def _obs(content="RESULT"):

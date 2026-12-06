@@ -273,7 +273,6 @@ class TestSkillExecution:
         # non-serializable message history).
         ctx = ContextManager(
             session_dir=tmp_path,
-            max_context_tokens=model_capabilities.context_window,
         )
         result = SkillLoop(
             skill,

@@ -55,9 +55,7 @@ class _StoppingRunner:
 
 def _run(tmp_path, monkeypatch, *, runner=None, hooks_config=None, stop=None):
     monkeypatch.chdir(tmp_path)
-    ctx = ContextManager(
-        tmp_path / "s", max_context_tokens=30000, dialect=get("json_fc")
-    )
+    ctx = ContextManager(tmp_path / "s", dialect=get("json_fc"))
     run_loop(
         query="q",
         provider=_Provider(),

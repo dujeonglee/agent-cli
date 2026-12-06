@@ -237,7 +237,6 @@ def _ctx(tmp_path, *, vision=None, seen=None):
     )
     ctx = ContextManager(
         tmp_path / "s",
-        max_context_tokens=100_000,
         binding=make_binding(capabilities=caps),
     )
     seen = seen if seen is not None else []
@@ -325,7 +324,7 @@ class TestCompaction:
         from tests.loopkit import make_loop
 
         for vision, expect in ((True, ["view_image"]), (False, [])):
-            ctx = ContextManager(tmp_path / f"s{vision}", max_context_tokens=100_000)
+            ctx = ContextManager(tmp_path / f"s{vision}")
             make_loop(
                 ports=TEST_PORTS,
                 query="Q",
@@ -361,7 +360,7 @@ class TestCompaction:
     def test_list_survives_resume(self, tmp_path):
         ctx = _ctx(tmp_path)
         ctx.compact_now()
-        again = ContextManager(tmp_path / "s", max_context_tokens=100_000, resume=True)
+        again = ContextManager(tmp_path / "s", resume=True)
         assert again.media_list == ctx.media_list
 
     def test_known_blind_model_gets_no_list(self, tmp_path):

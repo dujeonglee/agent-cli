@@ -31,15 +31,13 @@ from tests.loop_ports import TEST_PORTS
 def _make_ctx(
     tmp_path: Path,
     *,
-    max_context_tokens: int = 100,
     compaction_enabled: bool = True,
     summary: str = "answer",
 ):
-    """Build a ContextManager with a small budget so tests can trigger
-    compaction by adding only a handful of messages."""
+    """Build a ContextManager with a fake summariser. Tests trigger compaction
+    by passing a small target to ``_add`` (the loop computes it per call)."""
     ctx = ContextManager(
         tmp_path / "session",
-        max_context_tokens=max_context_tokens,
         compaction_enabled=compaction_enabled,
     )
     calls: list[list[dict]] = []
@@ -52,12 +50,11 @@ def _make_ctx(
     return ctx, calls
 
 
-def _add(ctx, msg):
-    """Add a message, then run flow-1's preventive pass at the budget
-    threshold. Mirrors the pre-flow-1 inline trigger: compaction now
-    fires from the loop's per-call ``ensure_within``, not from ``add``."""
+def _add(ctx, msg, target):
+    """Add a message, then run flow-1's preventive pass at ``target`` — the
+    loop computes the target per call and passes it the same way."""
     ctx.add(msg)
-    ctx.ensure_within(ctx.max_context_tokens)
+    ctx.ensure_within(target)
 
 
 # ── 1. Trigger ───────────────────────────────────────
@@ -66,11 +63,11 @@ def _add(ctx, msg):
 class TestCompactionTrigger:
     def test_triggers_once_over_the_target(self, tmp_path):
         """``ensure_within(target)`` fires ``_compact`` when cache > target."""
-        ctx, calls = _make_ctx(tmp_path, max_context_tokens=100)
-        _add(ctx, {"role": "system", "content": "sys"})
+        ctx, calls = _make_ctx(tmp_path)
+        _add(ctx, {"role": "system", "content": "sys"}, 100)
         # ~10 tokens per message → 11 messages ~ 110 tokens > 100.
         for i in range(20):
-            _add(ctx, {"role": "user", "content": f"x{i}" * 8})
+            _add(ctx, {"role": "user", "content": f"x{i}" * 8}, 100)
         assert len(calls) >= 1, "summariser must have been invoked"
 
     def test_no_separate_90_percent_threshold(self, tmp_path):
@@ -82,7 +79,7 @@ class TestCompactionTrigger:
         from agent_cli.context import manager as M
 
         assert not hasattr(M, "_COMPACTION_THRESHOLD_RATIO")
-        ctx, calls = _make_ctx(tmp_path, max_context_tokens=10_000)
+        ctx, calls = _make_ctx(tmp_path)
         ctx.add({"role": "system", "content": "sys"})
         ctx.add({"role": "user", "content": "x" * 400})
         used = ctx.get_estimated_tokens()
@@ -95,9 +92,9 @@ class TestCompactionTrigger:
 
     def test_skipped_below_threshold(self, tmp_path):
         """Small cache (well under threshold) doesn't trigger."""
-        ctx, calls = _make_ctx(tmp_path, max_context_tokens=10_000)
-        _add(ctx, {"role": "system", "content": "sys"})
-        _add(ctx, {"role": "user", "content": "small"})
+        ctx, calls = _make_ctx(tmp_path)
+        _add(ctx, {"role": "system", "content": "sys"}, 10_000)
+        _add(ctx, {"role": "user", "content": "small"}, 10_000)
         assert calls == []
         assert ctx.summary == ""
 
@@ -109,7 +106,7 @@ class TestSplitForCompaction:
     def test_anchor_is_system_only(self, tmp_path):
         """First user query is NOT an anchor (RFC FR-CC-4) — only the
         system prompt survives compaction unconditionally."""
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=10_000)
+        ctx, _ = _make_ctx(tmp_path)
         ctx._cache = [
             {"role": "system", "content": "sys"},
             {"role": "user", "content": "first query"},
@@ -126,7 +123,7 @@ class TestSplitForCompaction:
     def test_no_system_prompt_means_no_anchor(self, tmp_path):
         """When there's no system message, the anchor is empty and
         everything is dynamic."""
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=10_000)
+        ctx, _ = _make_ctx(tmp_path)
         ctx._cache = [
             {"role": "user", "content": "q1"},
             {"role": "assistant", "content": "a1"},
@@ -141,23 +138,21 @@ class TestSplitForCompaction:
 
 class TestSummary:
     def test_first_compaction_stores_summary(self, tmp_path):
-        ctx, _calls = _make_ctx(
-            tmp_path, max_context_tokens=80, summary="first-summary"
-        )
-        _add(ctx, {"role": "system", "content": "sys"})
+        ctx, _calls = _make_ctx(tmp_path, summary="first-summary")
+        _add(ctx, {"role": "system", "content": "sys"}, 80)
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "x" * 30})
+            _add(ctx, {"role": "user", "content": "x" * 30}, 80)
         assert "first-summary" in ctx.summary
 
     def test_recursive_summarisation_passes_prior_context(self, tmp_path):
         """Second compaction: the input messages to the callback MUST
         include the prior summary as a context message (single-call
         recursive design — no separate merge step)."""
-        ctx, calls = _make_ctx(tmp_path, max_context_tokens=80)
-        _add(ctx, {"role": "system", "content": "sys"})
+        ctx, calls = _make_ctx(tmp_path)
+        _add(ctx, {"role": "system", "content": "sys"}, 80)
         # Force first compaction.
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "x" * 30})
+            _add(ctx, {"role": "user", "content": "x" * 30}, 80)
         assert len(calls) >= 1
         first_call = calls[0]
         # First call has no "Running summary" header.
@@ -168,7 +163,7 @@ class TestSummary:
 
         # Force second compaction.
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "y" * 30})
+            _add(ctx, {"role": "user", "content": "y" * 30}, 80)
         assert len(calls) >= 2
         second_call = calls[1]
         assert any(
@@ -179,12 +174,11 @@ class TestSummary:
     def test_summary_truncated_at_cap(self, tmp_path):
         ctx, _ = _make_ctx(
             tmp_path,
-            max_context_tokens=80,
             summary="z" * 100_000,
         )
-        _add(ctx, {"role": "system", "content": "sys"})
+        _add(ctx, {"role": "system", "content": "sys"}, 80)
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "x" * 30})
+            _add(ctx, {"role": "user", "content": "x" * 30}, 80)
         from agent_cli.context.manager import _SUMMARY_CHAR_CAP
 
         assert len(ctx.summary) == _SUMMARY_CHAR_CAP
@@ -199,11 +193,11 @@ class TestSummary:
         Regression guard for the omlx live-test bug: raw evict_set was
         being passed straight to the provider, which silently dropped
         the unknown keys and produced corrupt summaries."""
-        ctx, calls = _make_ctx(tmp_path, max_context_tokens=120)
-        _add(ctx, {"role": "system", "content": "sys"})
+        ctx, calls = _make_ctx(tmp_path)
+        _add(ctx, {"role": "system", "content": "sys"}, 120)
         # Mix of user + tool result + assistant action — exercises every
         # branch of render_history_message.
-        _add(ctx, {"role": "user", "content": "first question"})
+        _add(ctx, {"role": "user", "content": "first question"}, 120)
         _add(
             ctx,
             {
@@ -211,6 +205,7 @@ class TestSummary:
                 "tool": "write_file",
                 "content": "ok",
             },
+            120,
         )
         _add(
             ctx,
@@ -220,10 +215,11 @@ class TestSummary:
                 "action": "read_file",
                 "action_input": {"path": "a.py"},
             },
+            120,
         )
         # Pad to force compaction.
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "x" * 30})
+            _add(ctx, {"role": "user", "content": "x" * 30}, 120)
 
         assert len(calls) >= 1, "compactor must have been invoked"
         forbidden_keys = {"tool", "args", "thought", "action", "action_input"}
@@ -391,9 +387,9 @@ class TestSummaryInputIsTranscript:
     no dangling assistant turn to mimic, no ReAct JSON, no file bodies."""
 
     def test_callback_gets_single_user_transcript(self, tmp_path):
-        ctx, calls = _make_ctx(tmp_path, max_context_tokens=120)
-        _add(ctx, {"role": "system", "content": "sys"})
-        _add(ctx, {"role": "user", "content": "build the game"})
+        ctx, calls = _make_ctx(tmp_path)
+        _add(ctx, {"role": "system", "content": "sys"}, 120)
+        _add(ctx, {"role": "user", "content": "build the game"}, 120)
         _add(
             ctx,
             {
@@ -405,9 +401,10 @@ class TestSummaryInputIsTranscript:
                     "content": "BIGFILEBODY" * 500,
                 },
             },
+            120,
         )
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "x" * 30})
+            _add(ctx, {"role": "user", "content": "x" * 30}, 120)
 
         assert len(calls) >= 1, "compactor must have been invoked"
         first = calls[0]
@@ -421,12 +418,12 @@ class TestSummaryInputIsTranscript:
         assert '"action_input"' not in body  # not ReAct JSON
 
     def test_recursive_folds_prior_summary_into_transcript(self, tmp_path):
-        ctx, calls = _make_ctx(tmp_path, max_context_tokens=80)
-        _add(ctx, {"role": "system", "content": "sys"})
+        ctx, calls = _make_ctx(tmp_path)
+        _add(ctx, {"role": "system", "content": "sys"}, 80)
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "x" * 30})
+            _add(ctx, {"role": "user", "content": "x" * 30}, 80)
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "y" * 30})
+            _add(ctx, {"role": "user", "content": "y" * 30}, 80)
         assert len(calls) >= 2
         second = calls[1]
         assert len(second) == 1 and second[0]["role"] == "user"
@@ -438,8 +435,8 @@ class TestSummaryInputIsTranscript:
 
 class TestFileList:
     def test_paths_accumulate_across_compactions(self, tmp_path):
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=80)
-        _add(ctx, {"role": "system", "content": "sys"})
+        ctx, _ = _make_ctx(tmp_path)
+        _add(ctx, {"role": "system", "content": "sys"}, 80)
         _add(
             ctx,
             {
@@ -447,14 +444,15 @@ class TestFileList:
                 "action": "write_file",
                 "action_input": {"path": "a.py", "content": "x"},
             },
+            80,
         )
         # Add padding to force compaction.
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "x" * 30})
+            _add(ctx, {"role": "user", "content": "x" * 30}, 80)
         assert "a.py" in ctx.file_list
 
     def test_dedup_across_compactions(self, tmp_path):
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=80)
+        ctx, _ = _make_ctx(tmp_path)
         ctx._file_list = ["a.py"]
         # Trigger compaction with the same path again.
         ctx._cache = [
@@ -613,7 +611,7 @@ class TestFileExtractHelper:
 
 class TestGetMessagesPrepend:
     def test_summary_prepended_after_system(self, tmp_path):
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=1000)
+        ctx = ContextManager(tmp_path / "s")
         ctx._summary = "user did X then Y"
         ctx._cache = [
             {"role": "system", "content": "sys"},
@@ -626,7 +624,7 @@ class TestGetMessagesPrepend:
         assert msgs[-1]["content"] == "now"
 
     def test_file_list_prepended_after_summary(self, tmp_path):
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=1000)
+        ctx = ContextManager(tmp_path / "s")
         ctx._summary = "..."
         ctx._file_list = ["a.py", "b.py"]
         ctx._cache = [
@@ -640,7 +638,7 @@ class TestGetMessagesPrepend:
 
     def test_no_summary_means_passthrough(self, tmp_path):
         """Without a summary the output matches the legacy contract."""
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=1000)
+        ctx = ContextManager(tmp_path / "s")
         ctx._cache = [
             {"role": "system", "content": "sys"},
             {"role": "user", "content": "hello"},
@@ -656,17 +654,15 @@ class TestGetMessagesPrepend:
 def _fill(ctx, n: int, *, system: bool = True):
     """Add ``n`` user messages (plus an optional leading system msg)."""
     if system:
-        _add(ctx, {"role": "system", "content": "sys"})
+        ctx.add({"role": "system", "content": "sys"})
     for i in range(n):
-        _add(ctx, {"role": "user", "content": f"m{i} " * 8})
+        ctx.add({"role": "user", "content": f"m{i} " * 8})
 
 
 class TestEvictFifoTarget:
     def test_drops_to_the_target(self, tmp_path):
         """FIFO 는 받은 목표까지 버린다 — 목표는 늘 부르는 쪽이 준다(기본값 없음, F1)."""
-        ctx, _ = _make_ctx(
-            tmp_path, max_context_tokens=1_000_000, compaction_enabled=False
-        )
+        ctx, _ = _make_ctx(tmp_path, compaction_enabled=False)
         _fill(ctx, 20)
         ctx._evict_fifo(target_tokens=30)
         assert ctx._cache_tokens <= 30 or len(ctx._cache) == 1
@@ -676,9 +672,7 @@ class TestForceFit:
     def test_ratio_shrink_with_actual_and_target(self, tmp_path):
         """keep_ratio = target/actual; cache estimate drops to that
         fraction (FIFO path, compaction disabled)."""
-        ctx, _ = _make_ctx(
-            tmp_path, max_context_tokens=1_000_000, compaction_enabled=False
-        )
+        ctx, _ = _make_ctx(tmp_path, compaction_enabled=False)
         _fill(ctx, 20)
         before_tokens = ctx._cache_tokens
         before_len = len(ctx._cache)
@@ -690,10 +684,8 @@ class TestForceFit:
 
     def test_returns_false_when_only_anchor(self, tmp_path):
         """A single-message cache can't shrink → False, message kept."""
-        ctx, _ = _make_ctx(
-            tmp_path, max_context_tokens=1_000_000, compaction_enabled=False
-        )
-        _add(ctx, {"role": "user", "content": "only"})
+        ctx, _ = _make_ctx(tmp_path, compaction_enabled=False)
+        _add(ctx, {"role": "user", "content": "only"}, 1_000_000)
         assert ctx.force_fit(target_tokens=1, actual_tokens=100) is False
         assert len(ctx._cache) == 1
 
@@ -701,9 +693,7 @@ class TestForceFit:
         """Even when the local estimate is absurdly low (CJK under-count),
         force_fit removes at least one oldest message so the retry can
         make headway."""
-        ctx, _ = _make_ctx(
-            tmp_path, max_context_tokens=1_000_000, compaction_enabled=False
-        )
+        ctx, _ = _make_ctx(tmp_path, compaction_enabled=False)
         _fill(ctx, 10)
         before_len = len(ctx._cache)
         # Simulate a severe under-estimate: estimate says 0 tokens, but the
@@ -716,9 +706,7 @@ class TestForceFit:
     def test_no_actual_trims_fraction(self, tmp_path):
         """Without a server count, force_fit trims ~25% and lets the
         retry loop converge."""
-        ctx, _ = _make_ctx(
-            tmp_path, max_context_tokens=1_000_000, compaction_enabled=False
-        )
+        ctx, _ = _make_ctx(tmp_path, compaction_enabled=False)
         _fill(ctx, 20)
         before_tokens = ctx._cache_tokens
         shrunk = ctx.force_fit(target_tokens=999_999, actual_tokens=None)
@@ -727,18 +715,14 @@ class TestForceFit:
 
     def test_compaction_attempted_before_fifo(self, tmp_path):
         """When compaction is enabled, force_fit summarises first."""
-        ctx, calls = _make_ctx(
-            tmp_path, max_context_tokens=1_000_000, compaction_enabled=True
-        )
+        ctx, calls = _make_ctx(tmp_path, compaction_enabled=True)
         _fill(ctx, 20)
         ctx.force_fit(target_tokens=10, actual_tokens=1_000_000)
         assert len(calls) >= 1, "summariser should run before FIFO"
 
     def test_compaction_disabled_uses_fifo_only(self, tmp_path):
         """compaction_enabled=False → no summariser, pure FIFO."""
-        ctx, calls = _make_ctx(
-            tmp_path, max_context_tokens=1_000_000, compaction_enabled=False
-        )
+        ctx, calls = _make_ctx(tmp_path, compaction_enabled=False)
         _fill(ctx, 20)
         before_len = len(ctx._cache)
         ctx.force_fit(target_tokens=10, actual_tokens=1_000)
@@ -748,12 +732,10 @@ class TestForceFit:
     def test_never_empties_cache_preserves_most_recent(self, tmp_path):
         """Shedding everything possible still leaves the most recent
         message as the anchor."""
-        ctx, _ = _make_ctx(
-            tmp_path, max_context_tokens=1_000_000, compaction_enabled=False
-        )
-        _add(ctx, {"role": "system", "content": "sys"})
+        ctx, _ = _make_ctx(tmp_path, compaction_enabled=False)
+        _add(ctx, {"role": "system", "content": "sys"}, 1_000_000)
         for i in range(10):
-            _add(ctx, {"role": "user", "content": f"m{i} " * 8})
+            _add(ctx, {"role": "user", "content": f"m{i} " * 8}, 1_000_000)
         ctx.force_fit(target_tokens=0, actual_tokens=1_000_000)
         assert len(ctx._cache) >= 1
         assert ctx._cache[-1]["content"].startswith("m9")
@@ -766,12 +748,12 @@ class TestFallback:
     def test_llm_failure_falls_back_to_fifo(self, tmp_path):
         """A summariser exception triggers ``CompactionError`` and the
         belt-and-braces FIFO drop. Cache ends up within the budget."""
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=80)
+        ctx = ContextManager(tmp_path / "s")
         ctx.set_compactor(lambda msgs: (_ for _ in ()).throw(RuntimeError("boom")))
-        _add(ctx, {"role": "system", "content": "sys"})
+        _add(ctx, {"role": "system", "content": "sys"}, 80)
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "x" * 30})
-        assert ctx._cache_tokens <= ctx.max_context_tokens
+            _add(ctx, {"role": "user", "content": "x" * 30}, 80)
+        assert ctx._cache_tokens <= 80
         # Summary stays empty because LLM never produced one.
         assert ctx.summary == ""
 
@@ -779,7 +761,7 @@ class TestFallback:
         """First trigger: callback raises → FIFO. Subsequent add can
         still exceed threshold (depending on message sizes) and call
         the compactor again — no internal retry counter blocks it."""
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=80)
+        ctx = ContextManager(tmp_path / "s")
         call_count = [0]
 
         def sometimes_failing(msgs):
@@ -789,14 +771,14 @@ class TestFallback:
             return "later success"
 
         ctx.set_compactor(sometimes_failing)
-        _add(ctx, {"role": "system", "content": "sys"})
+        _add(ctx, {"role": "system", "content": "sys"}, 80)
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "x" * 30})
+            _add(ctx, {"role": "user", "content": "x" * 30}, 80)
         # First call raised.
         assert call_count[0] >= 1
         # Add more to exceed threshold again.
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "y" * 30})
+            _add(ctx, {"role": "user", "content": "y" * 30}, 80)
         assert call_count[0] >= 2
         assert "later success" in ctx.summary
 
@@ -805,13 +787,13 @@ class TestFallback:
         over threshold (small budget + large summary), the FIFO
         fallback still brings it down. No infinite trigger."""
         # Budget tiny so even the summary dominates.
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=40)
+        ctx = ContextManager(tmp_path / "s")
         ctx.set_compactor(lambda msgs: "S" * 500)  # forces big summary
-        _add(ctx, {"role": "system", "content": "sys"})
+        _add(ctx, {"role": "system", "content": "sys"}, 40)
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "x" * 30})
+            _add(ctx, {"role": "user", "content": "x" * 30}, 40)
         # Final cache fits.
-        assert ctx._cache_tokens <= ctx.max_context_tokens
+        assert ctx._cache_tokens <= 40
 
 
 # ── 7. Persistence ───────────────────────────────────
@@ -819,10 +801,10 @@ class TestFallback:
 
 class TestPersistence:
     def test_compaction_json_schema(self, tmp_path):
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=80, summary="persisted")
-        _add(ctx, {"role": "system", "content": "sys"})
+        ctx, _ = _make_ctx(tmp_path, summary="persisted")
+        _add(ctx, {"role": "system", "content": "sys"}, 80)
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "x" * 30})
+            _add(ctx, {"role": "user", "content": "x" * 30}, 80)
         comp = ctx.session_dir / "compaction.json"
         assert comp.is_file()
         data = json.loads(comp.read_text())
@@ -853,7 +835,7 @@ class TestPersistence:
                 json.dumps({"role": "user", "content": f"msg{i}"}) for i in range(10)
             )
         )
-        ctx = ContextManager(sdir, max_context_tokens=10_000, resume=True)
+        ctx = ContextManager(sdir, resume=True)
         assert ctx.summary == "prev"
         assert ctx.file_list == ["x.py"]
         assert ctx.compaction_count == 2
@@ -865,7 +847,7 @@ class TestPersistence:
         sdir = tmp_path / "s"
         sdir.mkdir(parents=True)
         (sdir / "history.jsonl").write_text("")
-        ctx = ContextManager(sdir, max_context_tokens=1000, resume=True)
+        ctx = ContextManager(sdir, resume=True)
         assert ctx.summary == ""
         assert ctx.file_list == []
         assert ctx.compaction_count == 0
@@ -877,7 +859,7 @@ class TestPersistence:
             json.dumps({"version": 99, "summary": "ignored"})
         )
         (sdir / "history.jsonl").write_text("")
-        ctx = ContextManager(sdir, max_context_tokens=1000, resume=True)
+        ctx = ContextManager(sdir, resume=True)
         # Unknown future version → cleared state.
         assert ctx.summary == ""
 
@@ -899,7 +881,7 @@ class TestPersistence:
         (sdir / "history.jsonl").write_text(
             json.dumps({"role": "user", "content": "only"}) + "\n"
         )
-        ctx = ContextManager(sdir, max_context_tokens=1000, resume=True)
+        ctx = ContextManager(sdir, resume=True)
         # Summary still loaded.
         assert ctx.summary == "keep"
         # Cache loaded via legacy reverse-load (since offset invalid).
@@ -913,18 +895,17 @@ class TestCompactionToggle:
     def test_disabled_constructor_flag_falls_through_to_fifo(self, tmp_path):
         ctx = ContextManager(
             tmp_path / "s",
-            max_context_tokens=80,
             compaction_enabled=False,
         )
         called = []
         ctx.set_compactor(lambda msgs: called.append(msgs) or "should-not-be-used")
-        _add(ctx, {"role": "system", "content": "sys"})
+        _add(ctx, {"role": "system", "content": "sys"}, 80)
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "x" * 30})
+            _add(ctx, {"role": "user", "content": "x" * 30}, 80)
         # Callback never invoked — FIFO did the work.
         assert called == []
         # Cache still under budget.
-        assert ctx._cache_tokens <= ctx.max_context_tokens
+        assert ctx._cache_tokens <= 80
 
 
 # ── 9. TurnRecorder integration ──────────────────────
@@ -937,15 +918,15 @@ class TestRecorderIntegration:
         sdir = tmp_path / "s"
         sdir.mkdir(parents=True)
         recorder = TurnRecorder(sdir, enabled=True, dialect="json_fc")
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=80)
+        ctx, _ = _make_ctx(tmp_path)
         ctx.session_dir = sdir
         # Update history path to live alongside turns.jsonl.
         ctx._history_path = sdir / "history.jsonl"
         ctx._compaction_path = sdir / "compaction.json"
         ctx.set_recorder(recorder)
-        _add(ctx, {"role": "system", "content": "sys"})
+        _add(ctx, {"role": "system", "content": "sys"}, 80)
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "x" * 30})
+            _add(ctx, {"role": "user", "content": "x" * 30}, 80)
         turns = sdir / "turns.jsonl"
         assert turns.is_file()
         rows = [json.loads(line) for line in turns.read_text().splitlines() if line]
@@ -964,12 +945,12 @@ class TestRecorderIntegration:
         sdir = tmp_path / "s"
         sdir.mkdir(parents=True)
         recorder = TurnRecorder(sdir, enabled=True, dialect="json_fc")
-        ctx = ContextManager(sdir, max_context_tokens=80)
+        ctx = ContextManager(sdir)
         ctx.set_compactor(lambda msgs: (_ for _ in ()).throw(RuntimeError("x")))
         ctx.set_recorder(recorder)
-        _add(ctx, {"role": "system", "content": "sys"})
+        _add(ctx, {"role": "system", "content": "sys"}, 80)
         for _ in range(15):
-            _add(ctx, {"role": "user", "content": "x" * 30})
+            _add(ctx, {"role": "user", "content": "x" * 30}, 80)
         rows = [
             json.loads(line)
             for line in (sdir / "turns.jsonl").read_text().splitlines()
@@ -984,9 +965,9 @@ class TestRecorderIntegration:
     def test_fallback_flag_follows_the_live_target(self, tmp_path):
         """v9.25.1: ``fallback_used`` says whether ``ensure_within``'s FIFO
         belt-and-braces ran after the pass. It is judged against the target
-        the caller passed — before, it compared with 90% of the stale
-        ``max_context_tokens`` budget, so a pass that DID fit the live target
-        could still be logged as a fallback (or the reverse)."""
+        the caller passed — before, it compared with 90% of a stale fixed
+        budget, so a pass that DID fit the live target could still be logged
+        as a fallback (or the reverse)."""
         from agent_cli.recovery.observability import TurnRecorder
 
         def rows(sdir):
@@ -999,7 +980,7 @@ class TestRecorderIntegration:
         # (a) the pass fits the target → no fallback, whatever the budget says
         sdir = tmp_path / "fits"
         sdir.mkdir(parents=True)
-        ctx = ContextManager(sdir, max_context_tokens=20)  # budget far below
+        ctx = ContextManager(sdir)  # budget far below
         ctx.set_compactor(lambda msgs: "short")
         ctx.set_recorder(TurnRecorder(sdir, enabled=True, dialect="json_fc"))
         ctx.add({"role": "system", "content": "sys"})
@@ -1011,7 +992,7 @@ class TestRecorderIntegration:
         # (b) the pass leaves the cache over the target → FIFO follows → True
         sdir = tmp_path / "over"
         sdir.mkdir(parents=True)
-        ctx = ContextManager(sdir, max_context_tokens=100_000)  # budget huge
+        ctx = ContextManager(sdir)  # budget huge
         ctx.set_compactor(lambda msgs: "s" * 400)  # summary alone is too big
         ctx.set_recorder(TurnRecorder(sdir, enabled=True, dialect="json_fc"))
         ctx.add({"role": "system", "content": "sys"})
@@ -1024,7 +1005,7 @@ class TestRecorderIntegration:
         # (c) a manual pass has no FIFO after it → never a fallback
         sdir = tmp_path / "manual"
         sdir.mkdir(parents=True)
-        ctx = ContextManager(sdir, max_context_tokens=20)
+        ctx = ContextManager(sdir)
         ctx.set_compactor(lambda msgs: "s" * 400)
         ctx.set_recorder(TurnRecorder(sdir, enabled=True, dialect="json_fc"))
         ctx.add({"role": "system", "content": "sys"})
@@ -1090,7 +1071,7 @@ class TestRenderHelper:
 def test_compact_with_empty_dynamic_is_noop(tmp_path):
     """Trigger conditions with only a system message (no dynamic) →
     nothing to evict, so no callback invocation, no state change."""
-    ctx, calls = _make_ctx(tmp_path, max_context_tokens=10)
+    ctx, calls = _make_ctx(tmp_path)
     # Force the threshold via a single huge system message — but split
     # returns empty evict so _compact() returns immediately.
     ctx._cache = [{"role": "system", "content": "x" * 1000}]
@@ -1260,7 +1241,7 @@ class TestCompactorStreams:
                 provider=OpenAIProvider("http://gw/v1", Credentials(api_key="k")),
                 capabilities=caps,
                 model="mock-model",
-                ctx=ContextManager(tmp_path / "s", max_context_tokens=1_000_000),
+                ctx=ContextManager(tmp_path / "s"),
             )
             loop.ctx.set_thinking(True)  # 세션이 사고를 켜도 요약은 끈다
             assert loop._llm_compact_summarize([{"role": "user", "content": "t"}])
@@ -1408,7 +1389,7 @@ class TestReconcileActualTokens:
     actual input count."""
 
     def test_anchors_to_server_count_minus_what_is_not_the_cache(self, tmp_path):
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=1_000_000)
+        ctx, _ = _make_ctx(tmp_path)
         ctx._cache_tokens = 50  # bogus chars/4 estimate
         # 1000 바이트 요청이 500 토큰 → 0.5 토큰/바이트. 캐시 밖(시스템·꼬리)
         # 240 바이트 = 120 토큰.
@@ -1416,19 +1397,19 @@ class TestReconcileActualTokens:
         assert ctx._cache_tokens == 380
 
     def test_zero_actual_is_noop(self, tmp_path):
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=1_000_000)
+        ctx, _ = _make_ctx(tmp_path)
         ctx._cache_tokens = 50
         ctx.reconcile_actual_tokens(0, request_bytes=1000)
         assert ctx._cache_tokens == 50  # provider had no usage → estimate kept
         assert ctx.token_ratio is None
 
     def test_outside_larger_than_actual_floors_at_zero(self, tmp_path):
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=1_000_000)
+        ctx, _ = _make_ctx(tmp_path)
         ctx.reconcile_actual_tokens(100, request_bytes=100, outside_bytes=400)
         assert ctx._cache_tokens == 0
 
     def test_without_sizes_the_total_is_taken_as_the_cache(self, tmp_path):
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=1_000_000)
+        ctx, _ = _make_ctx(tmp_path)
         ctx.reconcile_actual_tokens(300)
         assert ctx._cache_tokens == 300
         assert ctx.token_ratio is None  # 잴 분모가 없으면 비율도 없다
@@ -1438,23 +1419,21 @@ class TestEnsureWithin:
     """flow 1 (part A): preventive compaction toward an explicit target."""
 
     def test_noop_when_under_target(self, tmp_path):
-        ctx, calls = _make_ctx(tmp_path, max_context_tokens=1_000_000)
+        ctx, calls = _make_ctx(tmp_path)
         ctx.add({"role": "user", "content": "small"})
         ctx.ensure_within(1_000_000)
         assert calls == []  # nothing compacted
         assert len(ctx.get_raw_messages()) == 1
 
     def test_compacts_when_over_target(self, tmp_path):
-        ctx, calls = _make_ctx(tmp_path, max_context_tokens=1_000_000)
+        ctx, calls = _make_ctx(tmp_path)
         for i in range(20):
             ctx.add({"role": "user", "content": f"m{i} " * 10})
         ctx.ensure_within(20)  # tiny target → must summarise
         assert len(calls) >= 1
 
     def test_fifo_when_compaction_disabled(self, tmp_path):
-        ctx, calls = _make_ctx(
-            tmp_path, max_context_tokens=1_000_000, compaction_enabled=False
-        )
+        ctx, calls = _make_ctx(tmp_path, compaction_enabled=False)
         for i in range(20):
             ctx.add({"role": "user", "content": f"m{i} " * 10})
         before = len(ctx.get_raw_messages())
@@ -1467,7 +1446,7 @@ class TestCompactNow:
     """Manual compaction trigger (the /compact command)."""
 
     def test_compacts_and_reports_before_after(self, tmp_path):
-        ctx, calls = _make_ctx(tmp_path, max_context_tokens=1_000_000)
+        ctx, calls = _make_ctx(tmp_path)
         ctx.add({"role": "system", "content": "sys"})
         for i in range(20):
             ctx.add({"role": "user", "content": f"m{i} " * 10})
@@ -1477,7 +1456,7 @@ class TestCompactNow:
         assert r.compacted and not r.error and not r.disabled
 
     def test_noop_when_nothing_to_evict(self, tmp_path):
-        ctx, calls = _make_ctx(tmp_path, max_context_tokens=1_000_000)
+        ctx, calls = _make_ctx(tmp_path)
         ctx.add({"role": "system", "content": "sys"})
         r = ctx.compact_now()
         assert r.before == r.after  # only anchor — nothing old enough to evict
@@ -1485,9 +1464,7 @@ class TestCompactNow:
         assert calls == []
 
     def test_noop_when_compaction_disabled(self, tmp_path):
-        ctx, calls = _make_ctx(
-            tmp_path, max_context_tokens=1_000_000, compaction_enabled=False
-        )
+        ctx, calls = _make_ctx(tmp_path, compaction_enabled=False)
         for i in range(20):
             ctx.add({"role": "user", "content": f"m{i} " * 10})
         r = ctx.compact_now()
@@ -1498,7 +1475,7 @@ class TestCompactNow:
     def test_summariser_failure_is_reported_not_nothing(self, tmp_path):
         """v10.122.2: 요약기 실패는 "할 것 없음" 과 구별된다 — 종전엔 경고만 내고
         ``(before, before)`` 를 돌려 /compact 가 "Nothing to compact" 라고 했다."""
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=1_000_000)
+        ctx, _ = _make_ctx(tmp_path)
 
         def boom(_messages):
             raise RuntimeError("504 Server Error: Gateway Timeout")
@@ -1521,7 +1498,7 @@ class TestCompactNow:
         from agent_cli.providers.openai import OpenAIProvider
 
         streams = TestCompactorStreams()
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=1_000_000)
+        ctx, _ = _make_ctx(tmp_path)
         loop = streams._loop(OpenAIProvider("http://gw/v1", Credentials(api_key="k")))
         ctx.set_compactor(loop._llm_compact_summarize)
         ctx.add({"role": "system", "content": "sys"})
@@ -1585,7 +1562,7 @@ class TestTokenRatio:
     바이트당 비율은 분모가 보낸 요청 전체라 대화 길이에 흔들리지 않는다."""
 
     def _ctx(self, tmp_path, budget=100_000, **kw):
-        return ContextManager(tmp_path / "s", max_context_tokens=budget, **kw)
+        return ContextManager(tmp_path / "s", **kw)
 
     def _msg(self, n_chars=400, role="user"):
         return {"role": role, "content": "x" * n_chars}
@@ -1709,7 +1686,7 @@ class TestTokenRatio:
         assert again.token_ratio == 0.5
 
     def test_compaction_recount_keeps_the_ratio(self, tmp_path):
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=1_000_000)
+        ctx, _ = _make_ctx(tmp_path)
         for _ in range(6):
             ctx.add(self._msg(2000))
         ctx.reconcile_actual_tokens(6000, request_bytes=12_000)  # 0.5
@@ -1728,9 +1705,7 @@ class TestTokenRatio:
 def _pinned_ctx(tmp_path, open_ids, *, compaction_enabled=True):
     """system + 요청 q1 + 6턴 + 요청 q2 + 6턴. ``open_ids`` 는 라이브로 읽히는
     미답 요청 목록(테스트가 뒤에서 바꿀 수 있게 리스트 그대로 넘긴다)."""
-    ctx, calls = _make_ctx(
-        tmp_path, max_context_tokens=100_000, compaction_enabled=compaction_enabled
-    )
+    ctx, calls = _make_ctx(tmp_path, compaction_enabled=compaction_enabled)
     ctx.set_open_requests(lambda: list(open_ids))
     ctx.add({"role": "system", "content": "sys"})
     ctx.add({"role": "user", "content": "do the thing", "request_id": "q1"})
@@ -1804,7 +1779,7 @@ class TestOpenRequestsPinned:
         assert len(ctx_b.get_raw_messages()) == len(ctx_a.get_raw_messages()) + 2
 
     def test_only_pinned_dynamic_is_a_noop(self, tmp_path):
-        ctx, calls = _make_ctx(tmp_path, max_context_tokens=10)
+        ctx, calls = _make_ctx(tmp_path)
         ctx.set_open_requests(lambda: ["q1"])
         ctx.add({"role": "system", "content": "sys"})
         ctx.add({"role": "user", "content": "do it", "request_id": "q1"})
@@ -1814,7 +1789,7 @@ class TestOpenRequestsPinned:
 
     def test_request_bigger_than_the_summary_cap_is_not_pinned(self, tmp_path):
         """원문 보존은 요약보다 쌀 때만 — 붙여넣은 로그 같은 거대 요청은 요약기로."""
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=100_000)
+        ctx, _ = _make_ctx(tmp_path)
         ctx.set_open_requests(lambda: ["big"])
         ctx.add({"role": "system", "content": "sys"})
         ctx.add({"role": "user", "content": "log: " + "x" * 9000, "request_id": "big"})
@@ -1837,9 +1812,7 @@ class TestOpenRequestsPinned:
         assert all(
             h >= boundary for h, m in zip(hidx[1:], raw[1:]) if not m.get("request_id")
         )
-        resumed = ContextManager(
-            tmp_path / "session", max_context_tokens=100_000, resume=True
-        )
+        resumed = ContextManager(tmp_path / "session", resume=True)
         # 런이 끝났으니 핀도 없다: 경계부터, 요청 원문은 요약 몫
         assert resumed.cache_ordinals()[0] == boundary
         assert "do the thing" not in json.dumps(resumed.get_raw_messages())
@@ -1857,9 +1830,7 @@ class TestOpenRequestsPinned:
         assert len(raw) == 1 and raw[0].get("request_id") is None
 
     def test_force_fit_forward_progress_skips_the_pin(self, tmp_path):
-        ctx, _ = _make_ctx(
-            tmp_path, max_context_tokens=100_000, compaction_enabled=False
-        )
+        ctx, _ = _make_ctx(tmp_path, compaction_enabled=False)
         ctx.set_open_requests(lambda: ["q1"])
         ctx.add({"role": "user", "content": "do it", "request_id": "q1"})
         ctx.add({"role": "user", "tool": "shell", "success": True, "content": "o1"})
@@ -1869,7 +1840,7 @@ class TestOpenRequestsPinned:
         assert [m.get("content") for m in ctx.get_raw_messages()] == ["do it", "o2"]
 
     def test_without_a_callback_nothing_is_pinned(self, tmp_path):
-        ctx, _ = _make_ctx(tmp_path, max_context_tokens=100_000)
+        ctx, _ = _make_ctx(tmp_path)
         ctx.add({"role": "system", "content": "sys"})
         ctx.add({"role": "user", "content": "do the thing", "request_id": "q1"})
         for n in range(8):

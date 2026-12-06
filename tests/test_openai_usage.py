@@ -173,9 +173,7 @@ class TestBudgetInvariant:
         from agent_cli.context.manager import ContextManager
         from tests.loopkit import run_loop
 
-        ctx = ContextManager(
-            session_dir=tmp_path, max_context_tokens=1_000_000, compaction_enabled=False
-        )
+        ctx = ContextManager(session_dir=tmp_path, compaction_enabled=False)
         ctx.add({"role": "user", "content": "x" * 40})
         parsed = OpenAIProvider(
             "http://localhost:8000/v1", Credentials(api_key="k")

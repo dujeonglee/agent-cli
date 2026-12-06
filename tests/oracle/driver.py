@@ -369,9 +369,7 @@ class Session:
         set_renderer(self.recorder)
         self.binding = make_binding(provider=provider, capabilities=CAPS, model="m")
         self.sdir = root / "s"
-        self.ctx = ContextManager(
-            self.sdir, max_context_tokens=60000, resume=resume, binding=self.binding
-        )
+        self.ctx = ContextManager(self.sdir, resume=resume, binding=self.binding)
         self.spec = SessionSpec(
             binding=self.binding,
             session=SimpleNamespace(session_id="oracle"),

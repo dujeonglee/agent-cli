@@ -516,9 +516,10 @@ class LLMCaller:
                 # ``classify_overflow`` gates on HTTP 400/413 so a non-overflow
                 # error never reaches force_fit (AUDIT L-1); a None result
                 # falls through to the normal failure path below.
+                # 서버가 한도를 말하지 않으면 모델의 창 — 한도는 창 하나(v10.185.0).
                 actual, limit = overflow_amounts
-                budget = self.ctx.max_context_tokens
-                target = int((limit or budget) * self.ctx.compaction_ratio)
+                window = self.cfg.capabilities.context_window
+                target = int((limit or window) * self.ctx.compaction_ratio)
                 if self.ctx.force_fit(target, actual_tokens=actual):
                     self.overflow_retries += 1
                     render_status(

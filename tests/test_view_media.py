@@ -243,9 +243,7 @@ def test_view_video_result_rides_a_user_message(tmp_path, dialect):
     from agent_cli.context.manager import ContextManager
     from agent_cli.dialects import get as get_dialect
 
-    ctx = ContextManager(
-        tmp_path, max_context_tokens=100_000, dialect=get_dialect(dialect)
-    )
+    ctx = ContextManager(tmp_path, dialect=get_dialect(dialect))
     ctx.add({"role": "user", "content": "q"})
     ctx.add(
         {

@@ -103,7 +103,7 @@ def _entry(path):
 
 def _boot(quiet=False):
     return m._bootstrap_provider(
-        "openai", MODEL, URL, "", None, 0, quiet=quiet, explicit_model=True
+        "openai", MODEL, URL, "", None, quiet=quiet, explicit_model=True
     )
 
 
@@ -158,7 +158,7 @@ def test_explicit_dialect_flag_never_asks(models_path, server, monkeypatch):
     answers = _Answers()
     _terminal(monkeypatch, answers)
     binding = m._bootstrap_provider(
-        "openai", MODEL, URL, "", "json_fc", 0, explicit_model=True
+        "openai", MODEL, URL, "", "json_fc", explicit_model=True
     )
     assert binding.dialect.name == "json_fc"
     assert answers.prompts == []

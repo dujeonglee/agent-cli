@@ -74,7 +74,7 @@ class TestPredicate:
 
 class TestManagerFold:
     def _ctx(self, tmp_path):
-        return ContextManager(tmp_path / "s", max_context_tokens=100_000)
+        return ContextManager(tmp_path / "s")
 
     def test_live_fold_removes_pair(self, tmp_path):
         ctx = self._ctx(tmp_path)
@@ -106,9 +106,7 @@ class TestManagerFold:
         ctx = self._ctx(tmp_path)
         for r in recs:
             ctx.add(r)
-        resumed = ContextManager(
-            tmp_path / "s", max_context_tokens=100_000, resume=True
-        )
+        resumed = ContextManager(tmp_path / "s", resume=True)
         left = [r for r in resumed.get_raw_messages() if is_format_intervention(r)]
         assert [r["content"] for r in left] == ["개입 2"]
         # 성공이 오면 꼬리까지 전부 접힌다(종전과 같다).
@@ -130,9 +128,7 @@ class TestManagerFold:
         first.add(_fail_prior())
         first.add(_intervention())
         first.add(_success_turn())  # 해소 증거가 history 에 남는 순서
-        resumed = ContextManager(
-            tmp_path / "s", max_context_tokens=100_000, resume=True
-        )
+        resumed = ContextManager(tmp_path / "s", resume=True)
         cache = resumed.get_raw_messages()
         assert all(not is_format_intervention(r) for r in cache)
         assert any(r.get("role") == "assistant" and r.get("ops") for r in cache)
@@ -147,7 +143,7 @@ class TestDispatcherIntegration:
         from tests.loopkit import make_config
 
         wf = get_wf("json_fc")
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=100_000)
+        ctx = ContextManager(tmp_path / "s")
         cfg = make_config(
             tools_list=["shell", "complete"], binding=make_binding(dialect=wf)
         )
@@ -193,7 +189,7 @@ class TestFoldOffsetResumeConvergence:
 
     def test_fold_then_evict_then_resume_converges(self, tmp_path):
         sd = tmp_path / "s"
-        ctx = ContextManager(sd, max_context_tokens=100_000)
+        ctx = ContextManager(sd)
         # [u0, u1, 실패, 개입, 성공, u2] — 개입 쌍은 캐시 중간에 위치.
         ctx.add({"role": "user", "content": "q0" * 50})
         ctx.add({"role": "user", "content": "q1" * 50})
@@ -211,7 +207,7 @@ class TestFoldOffsetResumeConvergence:
         # 접힌 개입은 live 뷰에 없다.
         assert all("invalid JSON" not in (m.get("content") or "") for m in ctx._cache)
 
-        resumed = ContextManager(sd, max_context_tokens=100_000, resume=True)
+        resumed = ContextManager(sd, resume=True)
         resumed_view = [
             (m.get("role"), m.get("content", "")[:8]) for m in resumed._cache
         ]
@@ -226,7 +222,7 @@ class TestFoldOffsetResumeConvergence:
         """fold·evict 가 여러 번 교차해도(오프셋-접힘 불일치 누적) resume
         재-fold 수렴은 유지된다."""
         sd = tmp_path / "s"
-        ctx = ContextManager(sd, max_context_tokens=100_000)
+        ctx = ContextManager(sd)
         for i in range(3):
             ctx.add({"role": "user", "content": f"q{i}" * 60})
             ctx.add(_fail_prior())
@@ -236,7 +232,7 @@ class TestFoldOffsetResumeConvergence:
             per = ctx.get_estimated_tokens() // max(len(ctx._cache), 1) + 1
             ctx._evict_fifo(max(ctx.get_estimated_tokens() - per, 1))
         live_view = [(m.get("role"), m.get("content", "")[:8]) for m in ctx._cache]
-        resumed = ContextManager(sd, max_context_tokens=100_000, resume=True)
+        resumed = ContextManager(sd, resume=True)
         resumed_view = [
             (m.get("role"), m.get("content", "")[:8]) for m in resumed._cache
         ]
@@ -254,7 +250,7 @@ class TestHidxAlignmentInvariant:
 
     def test_invariant_across_mutations(self, tmp_path):
         sd = tmp_path / "s"
-        ctx = ContextManager(sd, max_context_tokens=100_000)
+        ctx = ContextManager(sd)
         for i in range(3):
             ctx.add({"role": "user", "content": f"q{i}" * 40})
         self._aligned(ctx)
@@ -274,6 +270,6 @@ class TestHidxAlignmentInvariant:
             ctx._dynamic_start_index == ctx._cache_hidx[0] if ctx._cache_hidx else True
         )
         # resume 후에도 정렬 유지 + 서수 연속성
-        resumed = ContextManager(sd, max_context_tokens=100_000, resume=True)
+        resumed = ContextManager(sd, resume=True)
         self._aligned(resumed)
         assert resumed._history_ordinal == 6  # 총 add 수 (fold 는 history 불변)

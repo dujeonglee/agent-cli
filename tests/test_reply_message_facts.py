@@ -144,7 +144,7 @@ class TestReplyToAGoneRequester:
                 def call(self, messages, system, model, capabilities, **kw):
                     return LLMResponse(content=script.pop(0))
 
-            ctx = ContextManager(tmp_path / "loop", max_context_tokens=20_000)
+            ctx = ContextManager(tmp_path / "loop")
             run_loop(
                 query="go",
                 binding=make_binding(
@@ -176,7 +176,7 @@ def _run_one_turn(tmp_path, ops: str, ports):
         def call(self, messages, system, model, capabilities, **kw):
             return LLMResponse(content=script.pop(0))
 
-    ctx = ContextManager(tmp_path / "loop", max_context_tokens=20_000)
+    ctx = ContextManager(tmp_path / "loop")
     run_loop(
         query="go",
         binding=make_binding(

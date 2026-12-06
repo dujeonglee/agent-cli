@@ -340,7 +340,7 @@ class TestWaitInPlace:
         self, jobs, tmp_path
     ):
         jobs.start("sleep 1", owner="harness:t1")
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=10000)
+        ctx = ContextManager(tmp_path / "s")
         loop = _loop(
             _provider(
                 {"action": "wait", "reason": "job"},
@@ -361,7 +361,7 @@ class TestWaitInPlace:
 
     def test_job_killed_from_outside_ends_the_wait_with_a_fact(self, jobs, tmp_path):
         job = jobs.start("sleep 30", owner="harness:t2")
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=10000)
+        ctx = ContextManager(tmp_path / "s")
         loop = _loop(
             _provider({"action": "wait"}, {"action": "complete", "result": "done"}),
             PrivateLoop.make_ports("harness:t2"),
@@ -379,7 +379,7 @@ class TestWaitInPlace:
 class TestInlineLoopsRefuseWait:
     def test_unwakeable_loop_refuses_and_goes_on(self, jobs, tmp_path):
         jobs.start("sleep 30", owner="main")
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=10000)
+        ctx = ContextManager(tmp_path / "s")
         loop = _loop(
             _provider({"action": "wait"}, {"action": "complete", "result": "done"}),
             TEST_PORTS,
