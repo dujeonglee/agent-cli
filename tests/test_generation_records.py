@@ -76,9 +76,7 @@ def _resp(content="", calls=None, **kw):
 def _run(tmp_path, caps, responses, *, dialect="native_fc", verbose_flag=False):
     provider = MagicMock()
     provider.call.side_effect = responses
-    ctx = ContextManager(
-        session_dir=tmp_path, max_context_tokens=30_000, dialect=get(dialect)
-    )
+    ctx = ContextManager(session_dir=tmp_path, dialect=get(dialect))
     return run_loop(
         ports=TEST_PORTS,
         query="Q",

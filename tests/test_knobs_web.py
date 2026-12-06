@@ -33,7 +33,7 @@ def _full(tmp_path, *, supports_thinking=True, supports_grammar=True):
     from types import SimpleNamespace
 
     renderer = WebRenderer(session_dir=str(tmp_path))
-    ctx = ContextManager(tmp_path / "s", max_context_tokens=10_000)
+    ctx = ContextManager(tmp_path / "s")
     caps = ModelCapabilities(
         32768, 4096, supports_thinking, supports_grammar=supports_grammar
     )

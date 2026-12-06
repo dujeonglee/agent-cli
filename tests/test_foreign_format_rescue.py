@@ -132,7 +132,6 @@ class TestDispatchRescue:
         leak = f'reading the file.\n\n[{{"action": "read_file", "path": "{f}"}}]'
         ctx = ContextManager(
             session_dir=tmp_path / "s",
-            max_context_tokens=100_000,
             dialect=get_wf("xml_fc"),
         )
         provider = _provider(leak, _xml_complete("saw payload-xyz"))
@@ -168,7 +167,6 @@ class TestDispatchRescue:
         leak = f'reading.\n\n[{{"action": "read_file", "path": "{f}"}}]'
         ctx = ContextManager(
             session_dir=tmp_path / "s",
-            max_context_tokens=100_000,
             dialect=get_wf("xml_fc"),
         )
         provider = _provider(leak, _xml_complete("done"))
@@ -199,7 +197,6 @@ class TestDispatchRescue:
         leak = f'reading.\n\n[{{"action": "read_file", "path": "{f}"}}]'
         ctx = ContextManager(
             session_dir=tmp_path / "s",
-            max_context_tokens=100_000,
             dialect=get_wf("xml_fc"),
         )
         provider = _provider(leak, _xml_complete("done"))
@@ -232,7 +229,6 @@ class TestDispatchRescue:
         leak = 'done.\n\n[{"action": "complete", "result": "final answer via leak"}]'
         ctx = ContextManager(
             session_dir=tmp_path / "s",
-            max_context_tokens=100_000,
             dialect=get_wf("xml_fc"),
         )
         provider = _provider(leak)
@@ -257,7 +253,6 @@ class TestDispatchRescue:
 
         ctx = ContextManager(
             session_dir=tmp_path / "s",
-            max_context_tokens=100_000,
             dialect=get_wf("xml_fc"),
         )
         provider = _provider(

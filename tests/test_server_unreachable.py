@@ -191,7 +191,7 @@ def test_registered_model_and_server_down_still_boots(
     _models_get(monkeypatch, exc=_refused())
     monkeypatch.setenv("AGENT_CLI_NO_INPUT", "1")
     binding = m._bootstrap_provider(
-        "openai", "reg-model", URL, "", None, 0, quiet=quiet, explicit_model=True
+        "openai", "reg-model", URL, "", None, quiet=quiet, explicit_model=True
     )
     assert binding.model == "reg-model"
     assert binding.capabilities.context_window == 32768

@@ -47,7 +47,7 @@ def live(stack, monkeypatch, tmp_path):
     monkeypatch.setattr(render_mod, "get_renderer", lambda: stack.renderer)
     prev = get_agent_registry()
     set_agent_registry(stack.server.agent_registry)
-    ctx = ContextManager(tmp_path / "sess", max_context_tokens=20_000)
+    ctx = ContextManager(tmp_path / "sess")
     yield ctx
     set_agent_registry(prev)
 

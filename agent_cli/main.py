@@ -1798,7 +1798,6 @@ def _bootstrap_provider(
     base_url,
     api_key,
     dialect: str | None,
-    max_context_tokens: int,
     *,
     quiet: bool = False,
     explicit_model: bool = False,
@@ -1858,7 +1857,7 @@ def _bootstrap_provider(
     from agent_cli.providers.binding import ModelBinding
 
     # 세션이 드는 모델 하나 (v10.43.0) — 루프·ctx·팀원·web 은 이 객체를 참조만
-    # 하고, 토큰 예산은 창에서 매번 계산한다(명시 --max-context-tokens 만 고정).
+    # 한다. 한도는 모델의 창 하나다(v10.185.0).
     return ModelBinding(
         provider=llm_provider,
         provider_name=name,
@@ -1867,7 +1866,6 @@ def _bootstrap_provider(
         model=resolved_model,
         capabilities=capabilities,
         dialect=dialect_plugin,
-        context_budget_override=max(0, int(max_context_tokens or 0)),
         endpoint=endpoint_name or "",
     )
 
@@ -2044,11 +2042,6 @@ def run(
         "-n",
         help="Maximum iterations (0 = unlimited)",
     ),
-    max_context_tokens: int = typer.Option(
-        0,
-        "--max-context-tokens",
-        help="Max tokens in context window (0 = auto from model)",
-    ),
     max_depth: int = typer.Option(
         2,
         "--max-depth",
@@ -2130,7 +2123,6 @@ def run(
         base_url,
         api_key,
         dialect,
-        max_context_tokens,
         explicit_model="model" in (knob_args or {}),
         endpoint=endpoint,
         recorded_endpoint=session_resumed.endpoint if session_resumed else None,
@@ -3157,9 +3149,6 @@ def web(
     max_turns: int = typer.Option(
         0, "--max-turns", "-n", help="Max iterations per chat turn (0=unlimited)"
     ),
-    max_context_tokens: int = typer.Option(
-        0, "--max-context-tokens", help="Max tokens in context window (0=auto)"
-    ),
     max_depth: int = typer.Option(2, "--max-depth", help="Subagent nesting depth"),
     verbose: bool = typer.Option(False, "--verbose", "-v"),
     record_turns: bool = typer.Option(True, "--record-turns/--no-record-turns"),
@@ -3283,7 +3272,6 @@ def web(
         base_url,
         api_key,
         dialect,
-        max_context_tokens,
         quiet=True,
         explicit_model="model" in (knob_args or {}),
         endpoint=endpoint,

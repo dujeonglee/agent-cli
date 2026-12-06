@@ -48,7 +48,7 @@ def test_main_loop_runs_no_tool_after_stop(tmp_path):
     stop = threading.Event()
     target = tmp_path / "main.txt"
     p = _StopThenCall(stop.set, _write(target))
-    ctx = ContextManager(tmp_path / "s", max_context_tokens=20_000)
+    ctx = ContextManager(tmp_path / "s")
     out = run_loop(
         query="go",
         binding=make_binding(provider=p, capabilities=CAPS),
@@ -76,7 +76,7 @@ def test_main_loop_multi_op_runs_none_after_stop(tmp_path):
         query="go",
         binding=make_binding(provider=p, capabilities=CAPS),
         ports=make_ports(),
-        ctx=ContextManager(tmp_path / "s", max_context_tokens=20_000),
+        ctx=ContextManager(tmp_path / "s"),
         stop_event=stop,
     )
     assert not a.exists() and out.error == "Interrupted by user"
@@ -90,7 +90,7 @@ def test_complete_is_not_blocked(tmp_path):
         query="go",
         binding=make_binding(provider=p, capabilities=CAPS),
         ports=make_ports(),
-        ctx=ContextManager(tmp_path / "s", max_context_tokens=20_000),
+        ctx=ContextManager(tmp_path / "s"),
         stop_event=stop,
     )
     assert out.success and out.output == "done"
@@ -101,7 +101,7 @@ def _registry(tmp_path, p):
 
     binding = make_binding(provider=p, capabilities=CAPS)
     reg = AgentRegistry(tmp_path / "s", runtime={"binding": binding, "max_turns": 5})
-    parent = ContextManager(tmp_path / "s", max_context_tokens=20_000, binding=binding)
+    parent = ContextManager(tmp_path / "s", binding=binding)
     return reg, parent
 
 
@@ -167,7 +167,7 @@ def test_resident_runs_no_tool_after_kill(tmp_path):
     reg = AgentRegistry(tmp_path / "s", runtime={"binding": binding, "max_turns": 5})
     from agent_cli.context.manager import ContextManager as CM
 
-    parent = CM(tmp_path / "s", max_context_tokens=20_000, binding=binding)
+    parent = CM(tmp_path / "s", binding=binding)
     key, err = reg.spawn(parent_ctx=parent)
     assert not err
     holder["tm"] = reg.get(key)

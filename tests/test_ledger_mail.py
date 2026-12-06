@@ -49,7 +49,7 @@ def _loop(tmp_path, *, query="", items=(), mail=()):
     opener = None if query else reg._post.next_run("main", timeout=0)
     opening = intake_item(opener) if opener is not None else None
     q = [dict(it) for it in items]
-    ctx = ContextManager(Path(tmp_path) / "s", max_context_tokens=30_000)
+    ctx = ContextManager(Path(tmp_path) / "s")
     loop = make_loop(
         query=query,
         query_request_id="u-1" if query else "",
@@ -244,7 +244,7 @@ class TestOpenDebtsArePinnedToo:
         reg = AgentRegistry(tmp_path / "reg")
         for m in mail:
             to_main(reg, dict(m))
-        ctx = ContextManager(Path(tmp_path) / "s", max_context_tokens=30_000)
+        ctx = ContextManager(Path(tmp_path) / "s")
         loop = make_loop(
             query="",
             provider=MagicMock(),

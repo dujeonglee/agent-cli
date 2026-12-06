@@ -98,7 +98,7 @@ def _command(text: str, output, tmp_path, registry):
         max_turns=0,
         verbose=False,
         max_depth=2,
-        ctx=ContextManager(tmp_path / "sess", max_context_tokens=10_000),
+        ctx=ContextManager(tmp_path / "sess"),
         session=None,
         mcp_manager=MCP,
         agent_registry=registry,
@@ -166,7 +166,7 @@ class TestToolPath:
             hook_runner=runner,
             mcp_manager=MCP,
             binding=make_binding(provider=object(), capabilities=CAPS),
-            ctx=ContextManager(tmp_path / "sess", max_context_tokens=10_000),
+            ctx=ContextManager(tmp_path / "sess"),
         )
         result = SkillLoop(load_skills()["plan"], "a feature", caller).run()
         assert result.success and result.output == "skill done"

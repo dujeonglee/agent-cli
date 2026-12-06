@@ -27,20 +27,27 @@ def _complete(text: str) -> str:
 
 
 class TestOption:
-    def test_run_and_web_take_the_option(self):
+    def test_run_and_web_refuse_the_removed_option(self):
+        """옵션이 없다 — typer 의 사용 오류, 종료 코드 2 (run 종료 코드 계약의 사용·설정 오류)."""
         from agent_cli.main import app
 
         for cmd in ("run", "web"):
-            out = CliRunner().invoke(app, [cmd, "--help"], env={"COLUMNS": "200"})
-            assert "--max-context-tokens" in out.output, cmd
+            assert (
+                "--max-context-tokens"
+                not in CliRunner()
+                .invoke(app, [cmd, "--help"], env={"COLUMNS": "200"})
+                .output
+            )
+            args = [cmd, "--max-context-tokens", "5"] + (["q"] if cmd == "run" else [])
+            out = CliRunner().invoke(app, args, env={"COLUMNS": "200"})
+            assert out.exit_code == 2, (cmd, out.output)
+            assert "No such option: --max-context-tokens" in out.output
 
 
 class TestOverflowFallback:
-    def test_no_limit_overflow_targets_the_budget(self, tmp_path, monkeypatch):
-        """서버가 한도를 말하지 않는 넘침 — 재시도의 대체 목표는 예산 × 비율."""
-        ctx = ContextManager(
-            tmp_path / "s", max_context_tokens=1_000_000, compaction_enabled=False
-        )
+    def test_no_limit_overflow_targets_the_window(self, tmp_path, monkeypatch):
+        """서버가 한도를 말하지 않는 넘침 — 재시도의 대체 목표는 창 × 비율 (종전: 예산 × 비율)."""
+        ctx = ContextManager(tmp_path / "s", compaction_enabled=False)
         for i in range(6):
             ctx.add({"role": "user", "content": f"old turn {i} " * 30})
         targets = []
@@ -65,16 +72,17 @@ class TestOverflowFallback:
             ctx=ctx,
         )
         assert result.output == "recovered"
-        assert targets == [int(1_000_000 * ctx.compaction_ratio)]
+        assert targets == [int(WINDOW * ctx.compaction_ratio)]
 
 
 class TestCompactLine:
-    def test_nothing_to_compact_shows_before_and_budget(self, tmp_path):
+    def test_nothing_to_compact_shows_one_number(self, tmp_path):
+        """한 숫자만 — 압축 전 크기 (종전: ``N / 예산 tokens``)."""
         from agent_cli.render.web import WebRenderer
         from agent_cli.render.web_hub import WebConnection
         from agent_cli.web.slash import handle_slash_command
 
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=1_000_000)
+        ctx = ContextManager(tmp_path / "s")
         ctx.set_compactor(lambda m: "S")
         ctx.add({"role": "system", "content": "sys"})
         renderer = WebRenderer()
@@ -86,4 +94,4 @@ class TestCompactLine:
             if event == "observation":
                 break
         before = ctx.get_estimated_tokens()
-        assert data["content"] == f"Nothing to compact ({before:,} / 1,000,000 tokens)."
+        assert data["content"] == f"Nothing to compact ({before:,} tokens)."

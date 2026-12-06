@@ -65,10 +65,7 @@ def handle_slash_command(message: str, renderer: WebRenderer, ctx=None) -> bool:
             msg = f"Compacted: {result.before:,} → {result.after:,} tokens."
             ok = True
         else:
-            msg = (
-                f"Nothing to compact ({result.before:,} / "
-                f"{ctx.max_context_tokens:,} tokens)."
-            )
+            msg = f"Nothing to compact ({result.before:,} tokens)."
             ok = True
         renderer.observation(msg, turn=0, tool_name="compact", success=ok)
         return True

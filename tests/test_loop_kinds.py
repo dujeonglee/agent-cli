@@ -301,7 +301,7 @@ class TestKindsStateTheirPolicy:
             "body",
             {},
             runtime={"binding": make_binding(model="m")},
-            session_ctx=ContextManager(tmp_path / "s", max_context_tokens=1000),
+            session_ctx=ContextManager(tmp_path / "s"),
             stop_event=None,
         )
         return main, skill, one, harness, reg

@@ -135,12 +135,11 @@ class TestApplyRoleOverrides:
 
 
 class TestCreateSubagentCtx:
-    def test_none_mode_fresh_ctx_inherits_budget_and_dialect(self, tmp_path):
-        parent = ContextManager(tmp_path / "parent", max_context_tokens=12345)
+    def test_none_mode_fresh_ctx_inherits_dialect(self, tmp_path):
+        parent = ContextManager(tmp_path / "parent")
         ctx, error = create_subagent_ctx("none", parent, tmp_path / "sub")
         assert error == ""
         assert ctx is not None
-        assert ctx.max_context_tokens == 12345
         assert type(ctx.dialect) is type(parent.dialect)
         assert ctx.get_raw_messages() == []
 
@@ -148,14 +147,12 @@ class TestCreateSubagentCtx:
         ctx, error = create_subagent_ctx("none", None, tmp_path / "sub")
         assert error == ""
         assert ctx is not None
-        # 부모 없으면 예산 0 전달 → ContextManager 자체 기본값으로 정규화.
-        bare = ContextManager(tmp_path / "bare", max_context_tokens=0)
-        assert ctx.max_context_tokens == bare.max_context_tokens
+        assert ctx.get_raw_messages() == []
 
     def test_inherits_parent_compaction_ratio(self, tmp_path):
         # Sub-agent snapshots the parent's live compaction ratio at creation
-        # (web-slider value), like max_context_tokens — all three modes.
-        parent = ContextManager(tmp_path / "parent", max_context_tokens=1000)
+        # (web-slider value) — all three modes.
+        parent = ContextManager(tmp_path / "parent")
         parent.set_compaction_ratio(0.6)
         parent.add({"role": "user", "content": "hi"})  # fork needs history
         for mode, sub in (("none", "s1"), ("fork", "s2"), ("resume", "s3")):
@@ -166,7 +163,7 @@ class TestCreateSubagentCtx:
     def test_inherits_parent_token_ratio(self, tmp_path):
         # v10.18.0: 실측 토큰/바이트 비율도 물려받는다 — 세 모드 모두. 자기
         # 디렉토리에 저장된 실측이 있으면(resume) 그쪽이 이긴다.
-        parent = ContextManager(tmp_path / "parent", max_context_tokens=1000)
+        parent = ContextManager(tmp_path / "parent")
         parent.add({"role": "user", "content": "hi"})
         parent.reconcile_actual_tokens(500, request_bytes=2000)
         assert parent.token_ratio == 0.25
@@ -176,7 +173,7 @@ class TestCreateSubagentCtx:
             assert ctx.token_ratio == 0.25, mode
 
         own = tmp_path / "s4"
-        mine = ContextManager(own, max_context_tokens=1000)
+        mine = ContextManager(own)
         mine.reconcile_actual_tokens(1000, request_bytes=2000)
         ctx, _ = create_subagent_ctx("resume", parent, own)
         assert ctx.token_ratio == 0.5
@@ -198,7 +195,7 @@ class TestCreateSubagentCtx:
         assert error == "fork requires parent context"
 
     def test_fork_copies_parent_history(self, tmp_path):
-        parent = ContextManager(tmp_path / "parent", max_context_tokens=500)
+        parent = ContextManager(tmp_path / "parent")
         parent.add({"role": "user", "content": "hello from parent"})
         ctx, error = create_subagent_ctx("fork", parent, tmp_path / "sub")
         assert error == ""

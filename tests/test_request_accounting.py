@@ -54,7 +54,7 @@ def _with_ctx(items):
 
     from agent_cli.context.manager import ContextManager
 
-    ctx = ContextManager(Path(tempfile.mkdtemp()) / "s", max_context_tokens=30000)
+    ctx = ContextManager(Path(tempfile.mkdtemp()) / "s")
     return _drain(items, ctx=ctx)
 
 
@@ -420,7 +420,7 @@ class TestThroughRunLoop:
         from tests.loopkit import run_loop
 
         queue = list(pending)
-        ctx = ContextManager(Path(tempfile.mkdtemp()) / "s", max_context_tokens=30000)
+        ctx = ContextManager(Path(tempfile.mkdtemp()) / "s")
         return run_loop(
             query="REQ-A",
             query_author="Bob",
@@ -485,7 +485,7 @@ class TestThroughRunLoop:
         from tests.loopkit import run_loop
 
         queue = [None, {"id": "u-2", "nickname": "Ann", "text": "REQ-B"}]
-        ctx = ContextManager(Path(tempfile.mkdtemp()) / "s", max_context_tokens=30000)
+        ctx = ContextManager(Path(tempfile.mkdtemp()) / "s")
         result = run_loop(
             query="REQ-A",
             query_author="Bob",
@@ -558,9 +558,7 @@ class TestThroughRunLoop:
             from tests.loopkit import run_loop
 
             queue = list(kw.pop("pending"))
-            ctx = ContextManager(
-                Path(tempfile.mkdtemp()) / "s", max_context_tokens=30000
-            )
+            ctx = ContextManager(Path(tempfile.mkdtemp()) / "s")
             ctx_holder["ctx"] = ctx
             return run_loop(
                 query="REQ-A",
@@ -989,7 +987,7 @@ class TestAgentLoopsAreUntouched:
 
         p = MagicMock()
         p.call.side_effect = [LLMResponse(content=c) for c in contents]
-        ctx = ContextManager(Path(tempfile.mkdtemp()) / "s", max_context_tokens=30000)
+        ctx = ContextManager(Path(tempfile.mkdtemp()) / "s")
         # 상주 에이전트의 배치는 요청 여럿을 `query` 하나로 합친다
         # (`process_batch`). 그 모양 그대로.
         res = run_loop(

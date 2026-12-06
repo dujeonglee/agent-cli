@@ -31,7 +31,7 @@ from tests.test_agents_live import make_registry, make_runner, wait_until
 
 
 def _ctx(tmp_path):
-    return ContextManager(tmp_path / "s", max_context_tokens=10_000)
+    return ContextManager(tmp_path / "s")
 
 
 #: 메일 런의 레코드 작성자 — 옛 세션의 history 에 남은 모양(v10.55.0 전의 깨우기 시작 레코드)

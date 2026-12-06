@@ -562,7 +562,7 @@ class TestImagesOnlyStarter:
         from tests.loopkit import make_loop
 
         ref = media.MediaRef("cap.png", "image/png", 1, "", 640, 480).to_dict()
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=30_000)
+        ctx = ContextManager(tmp_path / "s")
         loop = make_loop(
             query="",
             query_media=[ref],

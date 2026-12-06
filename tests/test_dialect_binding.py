@@ -120,9 +120,7 @@ class TestSubagentBinding:
     def _parent(self, tmp_path, name="xml_fc"):
         from agent_cli.context.manager import ContextManager
 
-        return ContextManager(
-            tmp_path / "parent", max_context_tokens=1000, dialect=get_wf(name)
-        )
+        return ContextManager(tmp_path / "parent", dialect=get_wf(name))
 
     def _binding(self, name="xml_fc", model="parent-model"):
         from tests.binding_support import make_binding
@@ -193,9 +191,7 @@ class TestLoopCtxFallback:
         from agent_cli.context.manager import ContextManager
         from tests.loopkit import make_loop
 
-        ctx = ContextManager(
-            tmp_path / "s", max_context_tokens=1000, dialect=get_wf("json_fc")
-        )
+        ctx = ContextManager(tmp_path / "s", dialect=get_wf("json_fc"))
         loop = make_loop(
             ports=TEST_PORTS,
             query="q",
@@ -210,9 +206,7 @@ class TestLoopCtxFallback:
         from agent_cli.context.manager import ContextManager
         from tests.loopkit import make_loop
 
-        ctx = ContextManager(
-            tmp_path / "s", max_context_tokens=1000, dialect=get_wf("json_fc")
-        )
+        ctx = ContextManager(tmp_path / "s", dialect=get_wf("json_fc"))
         loop = make_loop(
             ports=TEST_PORTS,
             query="q",
@@ -261,7 +255,7 @@ class TestBootstrapWiring:
             "_setup_provider",
             lambda *a, **k: self._fake_setup(resolved_model="bound-xml"),
         )
-        boot = main_mod._bootstrap_provider("openai", None, None, None, None, 0)
+        boot = main_mod._bootstrap_provider("openai", None, None, None, None)
         assert boot.dialect.name == "xml_fc"
 
     def test_explicit_flag_beats_binding_and_is_process_wide(
@@ -274,7 +268,7 @@ class TestBootstrapWiring:
             "_setup_provider",
             lambda *a, **k: self._fake_setup(resolved_model="bound-xml"),
         )
-        boot = main_mod._bootstrap_provider("openai", None, None, None, "json_fc", 0)
+        boot = main_mod._bootstrap_provider("openai", None, None, None, "json_fc")
         assert boot.dialect.name == "json_fc"
         # 부트가 강제를 프로세스에 심었다 — 서브에이전트도 같은 값을 본다
         assert resolve_dialect("bound-xml").name == "json_fc"
@@ -289,7 +283,7 @@ class TestBootstrapWiring:
             main_mod, "_setup_provider", lambda *a, **k: self._fake_setup()
         )
         with pytest.raises((typer.Exit, click.exceptions.Exit, SystemExit)) as ei:
-            main_mod._bootstrap_provider("openai", None, None, None, None, 0)
+            main_mod._bootstrap_provider("openai", None, None, None, None)
         assert self._exit_code(ei) == 2
 
     def test_cli_flag_default_is_none(self):

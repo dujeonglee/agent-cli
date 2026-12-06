@@ -14,9 +14,6 @@ from agent_cli import media as _media
 from agent_cli.token_estimator import estimate_tokens, utf8_len
 from agent_cli.tools.registry import TOOLS
 
-# ── Defaults / constants ─────────────────────────────────
-DEFAULT_TOKEN_BUDGET = 100_000
-
 
 def _context_view(message: dict) -> dict:
     """An assistant turn as it should appear in RE-FED context: each op's

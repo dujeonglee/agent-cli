@@ -1239,7 +1239,7 @@ class TestReplayFromHistory:
         from agent_cli.context.manager import ContextManager
 
         session_dir = tmp_path / ".agent-cli" / "sessions" / "s1"
-        ctx = ContextManager(session_dir, max_context_tokens=100_000)
+        ctx = ContextManager(session_dir)
         ctx.add({"role": "user", "content": "hi"})
         ctx.add(
             {
@@ -1266,7 +1266,7 @@ class TestReplayFromHistory:
     def test_replays_tool_observation(self, tmp_path):
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path / "s1", max_context_tokens=100_000)
+        ctx = ContextManager(tmp_path / "s1")
         ctx.add(
             {
                 "role": "user",
@@ -1293,7 +1293,7 @@ class TestReplayFromHistory:
         once the live observation card's own framing is added."""
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path / "s1", max_context_tokens=100_000)
+        ctx = ContextManager(tmp_path / "s1")
         ctx.add(
             {
                 "role": "user",
@@ -1314,7 +1314,7 @@ class TestReplayFromHistory:
         on resume which historical steps failed."""
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path / "s1", max_context_tokens=100_000)
+        ctx = ContextManager(tmp_path / "s1")
         ctx.add(
             {
                 "role": "user",
@@ -1339,7 +1339,7 @@ class TestReplayFromHistory:
         misclassified as a user chat turn."""
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path / "s1", max_context_tokens=100_000)
+        ctx = ContextManager(tmp_path / "s1")
         ctx.add(
             {
                 "role": "user",
@@ -1365,7 +1365,7 @@ class TestReplayFromHistory:
         chat turns on disk."""
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path / "s1", max_context_tokens=100_000)
+        ctx = ContextManager(tmp_path / "s1")
         ctx.add({"role": "user", "content": "this is a real chat turn"})
 
         r = WebRenderer()
@@ -1378,7 +1378,7 @@ class TestReplayFromHistory:
     def test_replays_assistant_action_call(self, tmp_path):
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path / "s1", max_context_tokens=100_000)
+        ctx = ContextManager(tmp_path / "s1")
         ctx.add(
             {
                 "role": "assistant",
@@ -1405,7 +1405,7 @@ class TestReplayFromHistory:
     def test_skips_empty_user_message(self, tmp_path):
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path / "s1", max_context_tokens=100_000)
+        ctx = ContextManager(tmp_path / "s1")
         ctx.add({"role": "user", "content": ""})
         r = WebRenderer()
         r.replay_from_history(ctx)
@@ -1418,7 +1418,7 @@ class TestReplayFromHistory:
         browser tab."""
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path / "s1", max_context_tokens=100_000)
+        ctx = ContextManager(tmp_path / "s1")
         ctx.add({"role": "user", "content": "earlier question"})
         ctx.add(
             {
@@ -1454,7 +1454,7 @@ class TestReplayFromHistory:
         # answer (previously dropped → blank assistant side on resume).
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path / "s1", max_context_tokens=100_000)
+        ctx = ContextManager(tmp_path / "s1")
         ctx.add(
             {
                 "role": "assistant",
@@ -1476,7 +1476,7 @@ class TestReplayFromHistory:
     def test_replays_ops_action_call(self, tmp_path):
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path / "s1", max_context_tokens=100_000)
+        ctx = ContextManager(tmp_path / "s1")
         ctx.add(
             {
                 "role": "assistant",
@@ -1498,7 +1498,7 @@ class TestReplayFromHistory:
         # A multi-op turn emits one card per op; the thought rides the first.
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path / "s1", max_context_tokens=100_000)
+        ctx = ContextManager(tmp_path / "s1")
         ctx.add(
             {
                 "role": "assistant",
@@ -1524,7 +1524,7 @@ class TestReplayFromHistory:
         # verbatim) renders as a final card so the transcript isn't lost.
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path / "s1", max_context_tokens=100_000)
+        ctx = ContextManager(tmp_path / "s1")
         ctx.add({"role": "assistant", "content": "raw leftover text"})
         r = WebRenderer()
         r.replay_from_history(ctx)
@@ -2112,7 +2112,7 @@ class TestPromptScopeStack:
     def _ctx(self, tmp_path, marker):
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path / marker, max_context_tokens=10_000)
+        ctx = ContextManager(tmp_path / marker)
         ctx.add({"role": "user", "content": f"질문-{marker}"})
         return ctx
 
@@ -2891,7 +2891,7 @@ class TestCtxDirWiring:
             output = "ok"
 
         monkeypatch.setattr("agent_cli.loop.run.run_loop", lambda kind, start, ctx: R())
-        ctx = ContextManager(tmp_path, max_context_tokens=10000)
+        ctx = ContextManager(tmp_path)
         caps = ModelCapabilities(
             context_window=32768,
             max_output_tokens=4096,
@@ -2937,7 +2937,7 @@ class TestCtxDirWiring:
             "agent_cli.loop.run.run_loop",
             lambda kind, start, ctx: ToolResult(True, output="done"),
         )
-        parent = ContextManager(tmp_path, max_context_tokens=10000)
+        parent = ContextManager(tmp_path)
         out = run_task(
             {"task": "t", "agent": "code-analyst"},
             make_caller(
@@ -2963,7 +2963,7 @@ class TestCtxDirWiring:
             "agent_cli.loop.run.run_loop",
             lambda kind, start, ctx: ToolResult(True, output="done"),
         )
-        parent = ContextManager(tmp_path, max_context_tokens=10000)
+        parent = ContextManager(tmp_path)
         run_tasks(
             {"tasks": [{"task": "a"}, {"task": "b"}]},
             make_caller(
@@ -3507,7 +3507,7 @@ class TestItemOnObservationCards:
     def test_replay_restores_the_item(self, tmp_path):
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path / "s1", max_context_tokens=100_000)
+        ctx = ContextManager(tmp_path / "s1")
         ctx.add({"role": "user", "content": "go"})
         ctx.add(
             {
@@ -3571,7 +3571,7 @@ class TestImagesOnCards:
     def test_replay_restores_images_on_both_records(self, tmp_path):
         from agent_cli.context.manager import ContextManager
 
-        ctx = ContextManager(tmp_path / "s1", max_context_tokens=100_000)
+        ctx = ContextManager(tmp_path / "s1")
         ctx.add(
             {
                 "role": "user",

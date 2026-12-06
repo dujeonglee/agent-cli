@@ -67,11 +67,11 @@ class TestResumeContinuesNumbers:
     def test_history_request_ids_are_observed_on_resume(self, tmp_path):
         """지난 생의 user 레코드가 단 ``request_id`` 와 새 id 가 겹치면, 새 요청이
         그 옛 레코드를 압축 핀으로 붙잡는다."""
-        ctx = ContextManager(tmp_path / "s", max_context_tokens=10_000)
+        ctx = ContextManager(tmp_path / "s")
         ctx.add({"role": "user", "content": "a", "request_id": "u-9"})
         ctx.add({"role": "assistant", "content": "b"})
         item_ids._last = 0  # 새 프로세스
-        ContextManager(tmp_path / "s", max_context_tokens=10_000, resume=True)
+        ContextManager(tmp_path / "s", resume=True)
         assert item_ids.next_id(item_ids.USER) == "u-10"
 
 

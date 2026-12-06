@@ -125,7 +125,6 @@ class TestPlanSkill:
 
             ctx = ContextManager(
                 session_dir=tmp_path,
-                max_context_tokens=model_capabilities.context_window,
             )
 
             result = SkillLoop(
@@ -166,7 +165,6 @@ class TestPlanSkill:
 
             ctx = ContextManager(
                 session_dir=tmp_path,
-                max_context_tokens=model_capabilities.context_window,
             )
 
             result = SkillLoop(
@@ -199,7 +197,6 @@ class TestAgentDispatchIntegration:
 
         ctx = ContextManager(
             session_dir=tmp_path,
-            max_context_tokens=model_capabilities.context_window,
         )
 
         result = _dispatch_agent(

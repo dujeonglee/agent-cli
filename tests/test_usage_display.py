@@ -115,7 +115,7 @@ class TestRunEnd:
         from tests.loop_ports import TEST_PORTS
         from tests.loopkit import run_loop
 
-        ctx = ContextManager(session_dir=tmp_path / "s", max_context_tokens=100_000)
+        ctx = ContextManager(session_dir=tmp_path / "s")
         provider = MagicMock()
         provider.call.side_effect = responses
         seen: list = []

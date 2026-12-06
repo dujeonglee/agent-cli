@@ -121,16 +121,12 @@ def create_subagent_ctx(
     )
     ratio = parent_ctx.compaction_ratio if parent_ctx else DEFAULT_COMPACTION_RATIO
     inherited_ratio = parent_ctx.token_ratio if parent_ctx else None
-    # 바인딩 없는 부모(테스트)의 명시 예산만 물려받는다 — 바인딩이 있으면 ctx 가 매번
-    # 바인딩에서 읽는다.
-    budget = parent_ctx._budget_override if parent_ctx is not None else 0
     if context_mode == "fork":
         if parent_ctx is None:
             return None, "fork requires parent context"
         parent_ctx.fork_context_to(subagent_dir)
     ctx = ContextManager(
         session_dir=subagent_dir,
-        max_context_tokens=budget,
         resume=context_mode in ("fork", "resume"),
         dialect=sub_dialect,
         binding=binding,

@@ -68,7 +68,7 @@ class Session:
     """main 의 작업 구간 하나를 돌리고 그 결과를 감사자·`run` 표면에 넘긴다(펌프의 끝 정리가 하는 두 호출)."""
 
     def __init__(self, tmp_path) -> None:
-        self.ctx = ContextManager(tmp_path / "s", max_context_tokens=20_000)
+        self.ctx = ContextManager(tmp_path / "s")
         self.jobs = Jobs()
         self.auditor = SessionAuditor(self.jobs, self.ctx, enabled=True)
         self.out = tmp_path / "result.txt"

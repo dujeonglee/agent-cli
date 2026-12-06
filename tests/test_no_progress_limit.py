@@ -87,7 +87,7 @@ def run(tmp_path, monkeypatch, dialect, responses, *, ports=TEST_PORTS, **attrs)
 
     provider = MagicMock()
     provider.call.side_effect = respond
-    ctx = ContextManager(tmp_path / "s", max_context_tokens=30000, dialect=get(dialect))
+    ctx = ContextManager(tmp_path / "s", dialect=get(dialect))
     result = run_loop(
         ports=ports,
         query="q",
