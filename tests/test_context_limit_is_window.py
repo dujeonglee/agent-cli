@@ -1,0 +1,89 @@
+"""한도는 창 하나 (PROP-remove-max-context-tokens, v10.185.0).
+
+`--max-context-tokens` 와 창의 70% 예산을 지웠다. 남은 쓰임 둘 — 서버가 한도 없이 넘침 400 을 줄 때 재시도의 대체 목표와
+`/compact` 의 "할 것 없음" 글 — 이 무엇을 쓰는지 고정한다. 모델 서버 없음.
+"""
+
+from __future__ import annotations
+
+from unittest.mock import MagicMock
+
+from typer.testing import CliRunner
+
+from agent_cli.context.manager import ContextManager
+from agent_cli.context.overflow import ContextOverflowError
+from agent_cli.providers.base import LLMResponse
+from agent_cli.providers.capabilities import ModelCapabilities
+from tests.loop_ports import TEST_PORTS
+from tests.loopkit import run_loop
+
+WINDOW = 32_768
+
+
+def _complete(text: str) -> str:
+    import json
+
+    return json.dumps([{"action": "complete", "result": text}])
+
+
+class TestOption:
+    def test_run_and_web_take_the_option(self):
+        from agent_cli.main import app
+
+        for cmd in ("run", "web"):
+            out = CliRunner().invoke(app, [cmd, "--help"], env={"COLUMNS": "200"})
+            assert "--max-context-tokens" in out.output, cmd
+
+
+class TestOverflowFallback:
+    def test_no_limit_overflow_targets_the_budget(self, tmp_path, monkeypatch):
+        """서버가 한도를 말하지 않는 넘침 — 재시도의 대체 목표는 예산 × 비율."""
+        ctx = ContextManager(
+            tmp_path / "s", max_context_tokens=1_000_000, compaction_enabled=False
+        )
+        for i in range(6):
+            ctx.add({"role": "user", "content": f"old turn {i} " * 30})
+        targets = []
+        real = ctx.force_fit
+
+        def spy(target, actual_tokens=None):
+            targets.append(target)
+            return real(target, actual_tokens=actual_tokens)
+
+        monkeypatch.setattr(ctx, "force_fit", spy)
+        provider = MagicMock()
+        provider.call.side_effect = [
+            ContextOverflowError(50_000, None, "context length exceeded"),
+            LLMResponse(content=_complete("recovered")),
+        ]
+        result = run_loop(
+            ports=TEST_PORTS,
+            query="do it",
+            provider=provider,
+            capabilities=ModelCapabilities(WINDOW, 4096, False),
+            model="test",
+            ctx=ctx,
+        )
+        assert result.output == "recovered"
+        assert targets == [int(1_000_000 * ctx.compaction_ratio)]
+
+
+class TestCompactLine:
+    def test_nothing_to_compact_shows_before_and_budget(self, tmp_path):
+        from agent_cli.render.web import WebRenderer
+        from agent_cli.render.web_hub import WebConnection
+        from agent_cli.web.slash import handle_slash_command
+
+        ctx = ContextManager(tmp_path / "s", max_context_tokens=1_000_000)
+        ctx.set_compactor(lambda m: "S")
+        ctx.add({"role": "system", "content": "sys"})
+        renderer = WebRenderer()
+        conn = WebConnection(id="c1")
+        renderer.hub.register(conn)
+        assert handle_slash_command("/compact", renderer, ctx=ctx) is True
+        while True:
+            event, data = conn.queue.get(timeout=1)
+            if event == "observation":
+                break
+        before = ctx.get_estimated_tokens()
+        assert data["content"] == f"Nothing to compact ({before:,} / 1,000,000 tokens)."
