@@ -5,7 +5,7 @@
 표를 고치면 두 도움말이 같이 바뀐다 — 웹 문자열은 ``tests/test_command_table.py`` 가 고정한다.
 
 사람의 말이 공용 명령인가(`command_kind`, `looks_like_slash_command`)도 여기 있다 — 실행 없이 읽기만 하는 판정이라
-표면(웹·run)과 디스패치(`main.try_dispatch_agent_or_skill`)가 같이 쓴다.
+표면(웹·run)과 디스패치(`command_dispatch.try_dispatch_agent_or_skill`)가 같이 쓴다.
 """
 
 from __future__ import annotations
