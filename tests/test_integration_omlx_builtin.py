@@ -192,8 +192,8 @@ class TestAgentDispatchIntegration:
         self, integration_model, omlx_provider, model_capabilities, tmp_path
     ):
         """@agent dispatch with a simple task."""
+        from agent_cli.command_dispatch import _dispatch_agent
         from agent_cli.context.manager import ContextManager
-        from agent_cli.main import _dispatch_agent
 
         ctx = ContextManager(
             session_dir=tmp_path,
@@ -218,7 +218,7 @@ class TestAgentDispatchIntegration:
         self, integration_model, omlx_provider, model_capabilities
     ):
         """Dispatching to a non-existent agent returns None."""
-        from agent_cli.main import _dispatch_agent
+        from agent_cli.command_dispatch import _dispatch_agent
 
         result = _dispatch_agent(
             "@nonexistent_agent_xyz42 do something",

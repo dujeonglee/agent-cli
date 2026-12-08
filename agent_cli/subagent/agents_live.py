@@ -2008,7 +2008,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
     def take_reply(self, rid: str, *, stop_event, poll_s: float = 0.5) -> dict | None:
         """main 메일함에서 ``rid`` 요청에 대한 회신 한 통을 **꺼낸다** — 올 때까지 막는다.
 
-        루프 밖의 `@agent` 명령(`main._dispatch_agent`)이 쓴다: 그 회신은 명령의 답이라
+        루프 밖의 `@agent` 명령(`command_dispatch._dispatch_agent`)이 쓴다: 그 회신은 명령의 답이라
         main 의 다음 턴 관찰로 또 배달되면 안 된다. 요청의 줄이 열려 있는 동안 기다린다 — 받는 쪽이
         멈췄거나 죽었어도 그 빚은 회신(정지·사망 회신)으로 닫히고 그 회신이 명령의 답이다(v10.177.20; 종전엔
         받는 쪽이 멈추는 순간 기다림을 접어 정지 회신이 main 의 메일로 샜다). main 이 멈추거나 줄이 회신 없이

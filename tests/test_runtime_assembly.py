@@ -810,7 +810,7 @@ class TestRunCommandTeardownIntegration:
             )
             st.enter_context(
                 patch(
-                    "agent_cli.main.try_dispatch_agent_or_skill",
+                    "agent_cli.command_dispatch.try_dispatch_agent_or_skill",
                     **(
                         {"side_effect": dispatch_result}
                         if callable(dispatch_result)
@@ -973,7 +973,7 @@ class TestResultFileIsWrittenPerRun:
         assert not out.exists()
 
     def test_write_is_atomic_and_skips_an_empty_answer(self, tmp_path):
-        from agent_cli.main import _write_result_file
+        from agent_cli.command_dispatch import _write_result_file
 
         out = tmp_path / "r.txt"
         _write_result_file(str(out), "")

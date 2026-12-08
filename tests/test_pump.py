@@ -342,7 +342,7 @@ class TestQuietPolicy:
 
 class TestConsoleSurface:
     def _surface(self, tmp_path, dispatch=None):
-        from agent_cli.main import _ConsoleSurface
+        from agent_cli.command_dispatch import _ConsoleSurface
 
         out = tmp_path / "r.txt"
         calls = []
@@ -396,7 +396,7 @@ class TestConsoleSurface:
     def test_routed_skill_answer_lands_in_the_file(self, tmp_path):
         """`/skill` 의 답도 결과 파일로 (v10.34.1) — v10.124.0 부터 어댑터가 아니라
         표면이 쓴다(종료 코드와 같은 자리). 실패한 스킬의 오류문은 쓰지 않는다."""
-        from agent_cli.main import _ConsoleDispatchOutput
+        from agent_cli.command_dispatch import _ConsoleDispatchOutput
 
         def dispatch(text, stop, item=None):
             o = _ConsoleDispatchOutput(report=s.routed)
@@ -419,7 +419,7 @@ class TestConsoleSurface:
 
     def test_a_command_that_ended_stopped_is_130_without_a_file(self, tmp_path, capsys):
         """`@<profile>`·`/skill` 질의가 정지로 끝났다(v10.177.20) — 130, 결과 파일 없음, 화면은 중립 ■ 줄."""
-        from agent_cli.main import _ConsoleDispatchOutput
+        from agent_cli.command_dispatch import _ConsoleDispatchOutput
 
         def dispatch(text, stop, item=None):
             out = _ConsoleDispatchOutput(report=s.routed)
@@ -442,7 +442,7 @@ class TestConsoleSurface:
     def test_agent_result_file_follows_the_ok_flag(self, tmp_path):
         """``@agent task`` 의 답은 run 의 전용 분기 대신 라우팅이 기록한다 — 실패
         텍스트는 성공 답변처럼 기록하지 않는다(5.6.0 계약)."""
-        from agent_cli.main import _ConsoleDispatchOutput
+        from agent_cli.command_dispatch import _ConsoleDispatchOutput
 
         results = iter([("failed body", False), (None, True), ("the answer", True)])
 
@@ -462,7 +462,7 @@ class TestConsoleExitCode:
     """``run`` 의 종료 코드 (v10.124.0) — 결과 파일과 같은 판정. 0 답 · 1 실패/무답."""
 
     def _surface(self, tmp_path, dispatch=None):
-        from agent_cli.main import _ConsoleSurface
+        from agent_cli.command_dispatch import _ConsoleSurface
 
         out = tmp_path / "r.txt"
         s = _ConsoleSurface(
@@ -526,7 +526,7 @@ class TestConsoleExitCode:
 
     def test_only_the_argv_query_route_decides(self, tmp_path):
         """라우팅: 질의였던 명령만 판정 — 런 도중 주입·예약 발화의 명령은 아니다."""
-        from agent_cli.main import _ConsoleDispatchOutput
+        from agent_cli.command_dispatch import _ConsoleDispatchOutput
 
         verdicts = {"/ok": ("done", True), "/bad": (None, False)}
 
@@ -554,7 +554,7 @@ class TestConsoleExitCode:
     ):
         """질의가 명령이 아니면(디스패치 False) 그 런 도중의 주입 명령이 질의 자리를
         물려받지 않는다 — 턴 경계의 ``route`` 에는 그 차례의 시작이 없다."""
-        from agent_cli.main import _ConsoleDispatchOutput
+        from agent_cli.command_dispatch import _ConsoleDispatchOutput
 
         def dispatch(text, stop, item=None):
             if not text.startswith("/"):

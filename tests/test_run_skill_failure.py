@@ -112,7 +112,7 @@ class TestSlashSkillStopped:
     """`/skill` 명령의 스킬 런이 정지로 끝났다(K11)."""
 
     def test_the_command_reports_the_stop(self, monkeypatch):
-        from agent_cli.main import _dispatch_skill
+        from agent_cli.command_dispatch import _dispatch_skill
         from agent_cli.skills.models import Skill
 
         skill = Skill(name="look", description="", prompt_template="Look: $ARGUMENTS")

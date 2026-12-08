@@ -13,8 +13,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from agent_cli.command_dispatch import _dispatch_agent
 from agent_cli.context.manager import ContextManager
-from agent_cli.main import _dispatch_agent
 from agent_cli.providers.capabilities import ModelCapabilities
 from agent_cli.subagent.agent_mail import build_reply_record
 from tests.binding_support import make_binding
@@ -136,7 +136,9 @@ def test_at_profile_command_whose_agent_does_not_reply(tmp_path, monkeypatch):
         return real_spawn(name=profile, **kw)
 
     monkeypatch.setattr(reg, "spawn", spawn)
-    monkeypatch.setattr("agent_cli.main._parse_at_profile", lambda name: (name, "run"))
+    monkeypatch.setattr(
+        "agent_cli.command_dispatch._parse_at_profile", lambda name: (name, "run")
+    )
     try:
         r = _dispatch_agent(
             "@helper find the bug",

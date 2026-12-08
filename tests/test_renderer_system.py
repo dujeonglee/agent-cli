@@ -237,7 +237,7 @@ class TestDispatchAgent:
     def test_dispatch_agent_not_found(self, agent_registry_slot):
         from unittest.mock import MagicMock
 
-        from agent_cli.main import _dispatch_agent
+        from agent_cli.command_dispatch import _dispatch_agent
         from agent_cli.providers.capabilities import ModelCapabilities
 
         caps = ModelCapabilities(
@@ -265,7 +265,7 @@ class TestDispatchAgent:
     def test_dispatch_agent_no_task(self):
         from unittest.mock import MagicMock
 
-        from agent_cli.main import _dispatch_agent
+        from agent_cli.command_dispatch import _dispatch_agent
 
         result = _dispatch_agent(
             "@",

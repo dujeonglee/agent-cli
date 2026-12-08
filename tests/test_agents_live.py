@@ -3539,7 +3539,7 @@ class TestAtCommand:
             self.calls.append(("result", text, success))
 
     def _dispatch(self, message, registry):
-        from agent_cli.main import _try_dispatch_agent_command
+        from agent_cli.command_dispatch import _try_dispatch_agent_command
 
         out = self._Out()
         handled = _try_dispatch_agent_command(message, out, registry)
@@ -3660,13 +3660,13 @@ class TestParseAtProfile:
         monkeypatch.setattr(profiles_mod, "_PROFILE_SEARCH_PATHS", [roles_dir])
 
     def test_plain_name_is_run(self, monkeypatch, tmp_path):
-        from agent_cli.main import _parse_at_profile
+        from agent_cli.command_dispatch import _parse_at_profile
 
         self._with_profiles(monkeypatch, tmp_path, ["coder"])
         assert _parse_at_profile("coder") == ("coder", "run")
 
     def test_suffixes(self, monkeypatch, tmp_path):
-        from agent_cli.main import _parse_at_profile
+        from agent_cli.command_dispatch import _parse_at_profile
 
         self._with_profiles(monkeypatch, tmp_path, ["coder"])
         assert _parse_at_profile("coder-run") == ("coder", "run")
@@ -3674,19 +3674,19 @@ class TestParseAtProfile:
 
     def test_exact_profile_wins_over_suffix(self, monkeypatch, tmp_path):
         # 프로파일 이름 자체가 -run 으로 끝나는 극단 케이스 — 실존 우선.
-        from agent_cli.main import _parse_at_profile
+        from agent_cli.command_dispatch import _parse_at_profile
 
         self._with_profiles(monkeypatch, tmp_path, ["foo-run"])
         assert _parse_at_profile("foo-run") == ("foo-run", "run")
 
     def test_hyphenated_profile_with_suffix(self, monkeypatch, tmp_path):
-        from agent_cli.main import _parse_at_profile
+        from agent_cli.command_dispatch import _parse_at_profile
 
         self._with_profiles(monkeypatch, tmp_path, ["code-reviewer"])
         assert _parse_at_profile("code-reviewer-spawn") == ("code-reviewer", "spawn")
 
     def test_unknown_name_passes_through(self, monkeypatch, tmp_path):
-        from agent_cli.main import _parse_at_profile
+        from agent_cli.command_dispatch import _parse_at_profile
 
         self._with_profiles(monkeypatch, tmp_path, [])
         assert _parse_at_profile("ghost") == ("ghost", "run")

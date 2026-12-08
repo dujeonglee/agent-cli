@@ -347,7 +347,7 @@ class TestSkillSpawnExecution:
 class TestRegistryComesFromTheCaller:
     """v10.87.0: 레지스트리는 호출자(`Caller`)가 준다 — 루프 안이면 그 루프의 것(main 아래
     스킬은 main 레지스트리, 서브에이전트 아래는 None = run-only 경계), 루프 밖 `/skill` 은
-    `main._dispatch_skill` 이 `get_agent_registry()` 를 **명시**한다. 종전 `_INHERIT` 센티널(미지정
+    `command_dispatch._dispatch_skill` 이 `get_agent_registry()` 를 **명시**한다. 종전 `_INHERIT` 센티널(미지정
     → main 슬롯 자동 상속)은 없다."""
 
     def _run_and_capture(self, caps, ctx, **kw):

@@ -60,7 +60,7 @@ tool_bridge._invoke_agent ─▶ agent_modes.tool_agent(args, registry, caller=C
 
 사람의 `@agt-<key>` 명령과 웹 채널 직접 입력(`/api/agent/<key>/input`)은 그대로 `request(author="user:…")` 다 —
 일하는 run 에이전트에도 쓸 수 있다(시안 C). 사람의 `@<profile> <task>` 는 루프 밖의 run 하나를 띄우고
-그 회신을 main 메일함에서 꺼내 답으로 돌려준다(`main._dispatch_agent` → `launch_run` → `AgentRegistry.take_reply`).
+그 회신을 main 메일함에서 꺼내 답으로 돌려준다(`command_dispatch._dispatch_agent` → `launch_run` → `AgentRegistry.take_reply`).
 
 ### 2.2 결과 = 회신 · 장부 · 제자리 대기
 

@@ -23,7 +23,7 @@ ws = _ia.ws  # 워크스페이스 = tmp 픽스처
 def main_pump(stack, ws, monkeypatch, tmp_path):
     """실제 WebSurface + 펌프(main 런은 가짜) + 실제 레지스트리(에이전트 런은 가짜, 시작을 적는다)."""
     from agent_cli import render as render_mod
-    from agent_cli.main import _command_dispatch
+    from agent_cli.command_dispatch import _command_dispatch
     from agent_cli.providers.capabilities import ModelCapabilities
     from agent_cli.pump import ForeverPolicy
     from agent_cli.subagent.agents_live import AgentRegistry

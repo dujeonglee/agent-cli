@@ -12,10 +12,10 @@ from __future__ import annotations
 import json
 import threading
 
+from agent_cli.command_dispatch import _ConsoleDispatchOutput, _ConsoleSurface
 from agent_cli.context.manager import ContextManager
 from agent_cli.harness.auditor import SessionAuditor
 from agent_cli.loop.ledger import NAG_BUDGET, Ledger
-from agent_cli.main import _ConsoleDispatchOutput, _ConsoleSurface
 from agent_cli.providers.base import LLMResponse
 from agent_cli.providers.capabilities import ModelCapabilities
 from agent_cli.tools.result import ToolResult

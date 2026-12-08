@@ -12,9 +12,12 @@ import threading
 
 import pytest
 
+from agent_cli.command_dispatch import (
+    _ConsoleDispatchOutput,
+    try_dispatch_agent_or_skill,
+)
 from agent_cli.context.manager import ContextManager
 from agent_cli.loop.kind import Caller
-from agent_cli.main import _ConsoleDispatchOutput, try_dispatch_agent_or_skill
 from agent_cli.providers.capabilities import ModelCapabilities
 from agent_cli.session_slots import (
     get_agent_registry,

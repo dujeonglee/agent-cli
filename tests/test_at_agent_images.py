@@ -16,12 +16,12 @@ from unittest.mock import MagicMock
 import pytest
 
 from agent_cli import media
+from agent_cli.command_dispatch import _command_dispatch, _ConsoleSurface
 from agent_cli.command_table import (
     IMAGES_NOT_TAKEN,
     command_takes_images,
     web_input_is_command,
 )
-from agent_cli.main import _command_dispatch, _ConsoleSurface
 from agent_cli.main_input import MainInput
 from agent_cli.runtime import MainLoop, wait_for_human_words
 from agent_cli.web.surface import WebSurface
@@ -154,7 +154,7 @@ def test_spawn_with_a_task_carries_the_images(tmp_path, monkeypatch):
 
     reg = make_registry(tmp_path, runner=runner)
     monkeypatch.setattr(
-        "agent_cli.main._parse_at_profile",
+        "agent_cli.command_dispatch._parse_at_profile",
         lambda name: (name[: -len("-spawn")], "spawn"),
     )
     monkeypatch.setattr(reg, "spawn", _spawn_named(reg))
@@ -209,10 +209,12 @@ def test_one_shot_run_agent_task_carries_the_images(tmp_path, monkeypatch):
         return real_spawn(name=profile, **kw)
 
     monkeypatch.setattr(reg, "spawn", spawn)
-    monkeypatch.setattr("agent_cli.main._parse_at_profile", lambda name: (name, "run"))
+    monkeypatch.setattr(
+        "agent_cli.command_dispatch._parse_at_profile", lambda name: (name, "run")
+    )
     out = MagicMock()
+    from agent_cli.command_dispatch import try_dispatch_agent_or_skill
     from agent_cli.context.manager import ContextManager
-    from agent_cli.main import try_dispatch_agent_or_skill
     from agent_cli.providers.capabilities import ModelCapabilities
     from tests.binding_support import make_binding
 
@@ -266,7 +268,7 @@ def test_skill_run_starts_with_the_images(monkeypatch):
 
     monkeypatch.setattr("agent_cli.skills.executor.SkillLoop", _Loop)
     monkeypatch.setattr("agent_cli.skills.load_skills", lambda: {"look": skill})
-    from agent_cli.main import _dispatch_skill
+    from agent_cli.command_dispatch import _dispatch_skill
 
     _dispatch_skill("/look now", None, media=[REF], mcp_manager=None)
     assert made["media"] == [REF] and made["arguments"] == "now"

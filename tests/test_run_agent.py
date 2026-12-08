@@ -271,8 +271,8 @@ class TestAtAgent:
     def test_at_agent_waits_for_the_reply_and_keeps_it_off_mains_mail(
         self, tmp_path, reg, monkeypatch
     ):
+        from agent_cli.command_dispatch import _dispatch_agent
         from agent_cli.context.manager import ContextManager
-        from agent_cli.main import _dispatch_agent
 
         _engine(monkeypatch, lambda kind, start, ctx: ToolResult(True, output="hello"))
         ctx = ContextManager(tmp_path / "sess")
@@ -315,8 +315,8 @@ class TestAtAgent:
 
     @pytest.mark.parametrize("how", ["stop_run", "kill"])
     def test_an_agent_the_user_stops_mid_command(self, tmp_path, reg, monkeypatch, how):
+        from agent_cli.command_dispatch import _dispatch_agent
         from agent_cli.context.manager import ContextManager
-        from agent_cli.main import _dispatch_agent
 
         self._stopped_by_the_user(reg, monkeypatch, how)
         ctx = ContextManager(tmp_path / "sess")
@@ -343,8 +343,8 @@ class TestAtAgent:
 
     def test_main_stopped_while_the_command_waits(self, tmp_path, reg, monkeypatch):
         """main ■(Ctrl+C 한 번) — 명령의 기다림을 멈춘다(K10). 에이전트는 계속한다."""
+        from agent_cli.command_dispatch import AT_AGENT_STOPPED, _dispatch_agent
         from agent_cli.context.manager import ContextManager
-        from agent_cli.main import AT_AGENT_STOPPED, _dispatch_agent
 
         working = threading.Event()
         gate = threading.Event()
@@ -380,8 +380,8 @@ class TestAtAgent:
 
     def test_an_agent_whose_worker_dies_mid_command(self, tmp_path, reg, monkeypatch):
         """`@general` 의 워커가 런 도중 죽는다(런 안의 `except Exception` 을 빠져나가는 예외) — 하니스의 사망 회신이 답 자리에 선다."""
+        from agent_cli.command_dispatch import _dispatch_agent
         from agent_cli.context.manager import ContextManager
-        from agent_cli.main import _dispatch_agent
 
         class WorkerDies(BaseException):
             pass
@@ -406,7 +406,7 @@ class TestAtAgent:
         )
 
     def test_at_agent_without_a_registry_says_so(self, tmp_path):
-        from agent_cli.main import _dispatch_agent
+        from agent_cli.command_dispatch import _dispatch_agent
         from agent_cli.subagent.agent_modes import NO_REGISTRY
 
         r = _dispatch_agent(

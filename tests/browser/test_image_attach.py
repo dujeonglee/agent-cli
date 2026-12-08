@@ -293,7 +293,7 @@ def test_image_only_message_opens_a_run_and_the_worker_lives_on(stack, page, ws)
     from types import SimpleNamespace
     from unittest.mock import MagicMock
 
-    from agent_cli.main import _command_dispatch
+    from agent_cli.command_dispatch import _command_dispatch
     from agent_cli.providers.capabilities import ModelCapabilities
     from agent_cli.pump import ForeverPolicy
     from agent_cli.web.slash import WebDispatchOutput

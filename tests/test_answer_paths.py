@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import pytest
 from rich.console import Console
 
+import agent_cli.command_dispatch as D
 import agent_cli.main as M
 import agent_cli.render as render_mod
 from agent_cli.agent_icon import agent_display_name
@@ -39,7 +40,7 @@ class _Tty(io.StringIO):
         return True
 
 
-class _Output(M.DispatchOutput):
+class _Output(D.DispatchOutput):
     """명령의 결과 — 한 줄씩 적는다(성공 여부와 함께)."""
 
     def __init__(self):
@@ -93,7 +94,7 @@ def _open_question(reg, key: str, text: str = "which directory should I use?") -
 
 def _dispatch(text: str, reg, *, author: str = "user") -> _Output:
     out = _Output()
-    handled = M.try_dispatch_agent_or_skill(
+    handled = D.try_dispatch_agent_or_skill(
         text,
         out,
         binding=None,

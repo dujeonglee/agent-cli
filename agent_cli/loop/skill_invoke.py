@@ -11,7 +11,7 @@ from agent_cli.verbose import debug_log as _debug_log
 def _handle_run_skill(skill_input: dict, caller: Caller) -> ToolResult:
     """``run_skill`` — 스킬을 찾아 `SkillLoop(skill, arguments, caller).run()` 하고 관찰로
     포장한다. 순환·깊이 가드는 여기(호출자 스택·깊이로 판정); 스코프·훅·ctx·result.md 는
-    종류의 것이다(v10.87.0 — 종전엔 이 함수와 `main._dispatch_skill` 이 같은 래퍼를 두 벌
+    종류의 것이다(v10.87.0 — 종전엔 이 함수와 지금의 `command_dispatch._dispatch_skill` 이 같은 래퍼를 두 벌
     들고 있었다)."""
     from agent_cli.recovery.recursion import (
         format_depth_limit_error,

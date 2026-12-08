@@ -48,7 +48,7 @@ def launch_run(registry, args: dict, *, caller, runtime, media=()) -> RunLaunch:
     """거부 판정 → `spawn(ends_after_task=True)` → 과제 요청. 회신을 기다리지 않는다.
 
     ``caller`` 는 부른 루프(`loop.kind.Caller`), ``runtime`` 은 그 실행 배선(`AgentRuntime`
-    사전). 모델의 `agent` run(`start_run`)과 사람의 ``@agent`` 명령(`main._dispatch_agent`)이
+    사전). 모델의 `agent` run(`start_run`)과 사람의 ``@agent`` 명령(`command_dispatch._dispatch_agent`)이
     같이 쓴다 — 명령은 돌려받은 ``rid`` 의 회신을 기다린다."""
     from agent_cli.render import get_renderer
 

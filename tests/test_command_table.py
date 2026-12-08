@@ -34,7 +34,7 @@ _WEB_HELP_BEFORE = (
     "  /deny <c-N> [reason]     Deny a confirmation\n"
     "  @agents                  List available agents\n"
     "  @<agent> <task>          Delegate a task to an agent\n"
-    # v10.165.0: 상주 에이전트로 가는 두 꼴 — `main._try_dispatch_agent_command` 가 처리해 온 것을 표에 올렸다
+    # v10.165.0: 상주 에이전트로 가는 두 꼴 — `command_dispatch._try_dispatch_agent_command` 가 처리해 온 것을 표에 올렸다
     "  @<profile>-spawn <task>  Start a resident agent with a task\n"
     "  @agt-<key> <message>     Send directly to a running agent\n"
     "\n"
@@ -112,6 +112,9 @@ def test_unknown_command_points_at_run_help(monkeypatch):
     from rich.console import Console
 
     con = Console(width=80, record=True, color_system=None)
+    import agent_cli.command_dispatch as _d
+
+    monkeypatch.setattr(_d, "console", con)
     monkeypatch.setattr(m, "console", con)
     m._ConsoleDispatchOutput().skill_not_found("nosuch")
     text = con.export_text()
