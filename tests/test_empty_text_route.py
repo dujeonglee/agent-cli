@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agent_cli.main import _command_dispatch, _ConsoleSurface
+from agent_cli.command_dispatch import _command_dispatch, _ConsoleSurface
 from agent_cli.main_input import MainInput
 from agent_cli.providers.base import LLMResponse
 from agent_cli.providers.capabilities import ModelCapabilities

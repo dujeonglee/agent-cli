@@ -16,6 +16,7 @@ import threading
 import pytest
 from rich.console import Console
 
+import agent_cli.command_dispatch as D
 import agent_cli.main as M
 import agent_cli.render as render_mod
 from agent_cli import confirm, item_ids, session_slots
@@ -239,7 +240,7 @@ class TestCommands:
         c = _confirm()
         w = _Waiting(reg, surface, c)
         out = _Lines()
-        M.try_dispatch_agent_or_skill(
+        D.try_dispatch_agent_or_skill(
             f"/answer {c.id} yes", out, binding=None, max_turns=1, verbose=False,
             max_depth=1, ctx=None, session=None, mcp_manager=None, agent_registry=reg,
             author="user",
@@ -254,7 +255,7 @@ class TestCommands:
     def test_the_queued_path_is_the_same_function(self, reg):
         """큐를 지난 확인 명령(`run` 의 argv 질의)도 같은 함수로 답한다."""
         out = _Lines()
-        assert M.try_dispatch_agent_or_skill(
+        assert D.try_dispatch_agent_or_skill(
             "/approve c-9", out, binding=None, max_turns=1, verbose=False, max_depth=1,
             ctx=None, session=None, mcp_manager=None, agent_registry=reg, author="user",
         )  # fmt: skip
@@ -263,7 +264,7 @@ class TestCommands:
         ]
 
 
-class _Lines(M.DispatchOutput):
+class _Lines(D.DispatchOutput):
     def __init__(self):
         self.lines: list[tuple[str, bool]] = []
 
@@ -298,7 +299,7 @@ class TestTerminalDoor:
         w = _Waiting(reg, surface, c)
         printed: list[str] = []
         monkeypatch.setattr(
-            M._ConsoleDispatchOutput,
+            D._ConsoleDispatchOutput,
             "agent_dispatch_result",
             lambda self, text, ok: printed.append(text),
         )

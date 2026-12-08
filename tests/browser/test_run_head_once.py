@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from agent_cli import render as render_mod
-from agent_cli.main import _command_dispatch
+from agent_cli.command_dispatch import _command_dispatch
 from agent_cli.providers.capabilities import ModelCapabilities
 from agent_cli.pump import ForeverPolicy
 from agent_cli.subagent.agents_live import AgentRegistry

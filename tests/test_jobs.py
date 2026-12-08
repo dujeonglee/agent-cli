@@ -454,7 +454,7 @@ class TestResultFileContinuation:
     남긴 채 끝나면 그 통지로 깨어난 런의 답이 질의의 나머지 답이다."""
 
     def _surface(self, tmp_path, reg):
-        from agent_cli.main import _ConsoleSurface
+        from agent_cli.command_dispatch import _ConsoleSurface
 
         out = tmp_path / "RESULT.txt"
         surface = _ConsoleSurface(

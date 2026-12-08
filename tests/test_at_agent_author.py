@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agent_cli.main import _command_dispatch
+from agent_cli.command_dispatch import _command_dispatch
 from agent_cli.main_input import human_addr
 from agent_cli.runtime import MainLoop
 from agent_cli.web.surface import WebSurface
@@ -94,7 +94,7 @@ def test_spawn_task_is_labelled_too(tmp_path, monkeypatch):
     real = reg.spawn
     monkeypatch.setattr(reg, "spawn", lambda profile="", **kw: real(name=profile))
     monkeypatch.setattr(
-        "agent_cli.main._parse_at_profile",
+        "agent_cli.command_dispatch._parse_at_profile",
         lambda name: (name[: -len("-spawn")], "spawn"),
     )
     spec = SimpleNamespace(

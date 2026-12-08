@@ -47,6 +47,9 @@ def isolated(tmp_path, monkeypatch):
 @pytest.fixture
 def out(monkeypatch):
     con = Console(width=200, record=True, color_system=None)
+    import agent_cli.command_dispatch as _d
+
+    monkeypatch.setattr(_d, "console", con)
     monkeypatch.setattr(m, "console", con)
     return con
 

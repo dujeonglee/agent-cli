@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-import agent_cli.main as M
+import agent_cli.command_dispatch as D
 import agent_cli.render as render_mod
 from agent_cli.loop.ledger import OPEN_QUESTIONS_HEAD
 from agent_cli.prompts.system_prompt import _ASK_INLINE
@@ -417,7 +417,7 @@ def _skill_asks_then_waits(root, *, how: str) -> dict:
     s = Session(root, p, path="web")
     s.surface.commands["/demo"] = lambda: got.setdefault(
         "result",
-        M._dispatch_skill(
+        D._dispatch_skill(
             "/demo",
             s.binding,
             max_turns=10,

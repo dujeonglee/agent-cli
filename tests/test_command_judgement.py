@@ -12,9 +12,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import agent_cli.main as M
+import agent_cli.command_dispatch as D
+from agent_cli.command_dispatch import _command_dispatch, _ConsoleSurface
 from agent_cli.command_table import run_input_is_command, web_input_is_command
-from agent_cli.main import _command_dispatch, _ConsoleSurface
 from agent_cli.tools.result import ToolResult
 from agent_cli.web.surface import WebSurface
 
@@ -99,9 +99,9 @@ def _cli():
 
 def _answer(surface, text):
     with (
-        patch.object(M, "_dispatch_agent", return_value=ToolResult(True, output="ok")),
-        patch.object(M, "_dispatch_skill", return_value=ToolResult(True, output="ok")),
-        patch.object(M, "_dispatch_stop"),
+        patch.object(D, "_dispatch_agent", return_value=ToolResult(True, output="ok")),
+        patch.object(D, "_dispatch_skill", return_value=ToolResult(True, output="ok")),
+        patch.object(D, "_dispatch_stop"),
         patch("agent_cli.web.slash._handle_sh", return_value=True),
     ):
         return surface.route(text)

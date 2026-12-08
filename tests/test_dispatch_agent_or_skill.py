@@ -1,6 +1,6 @@
 """Tests for the shared ``@<agent>`` / ``/<skill>`` dispatcher.
 
-The dispatcher (``agent_cli.main.try_dispatch_agent_or_skill``) is
+The dispatcher (``agent_cli.command_dispatch.try_dispatch_agent_or_skill``) is
 called by BOTH ``run`` and the web worker thread; the only
 difference is the ``DispatchOutput`` adapter each surface passes in.
 This file pins the contract:
@@ -25,7 +25,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agent_cli.main import (
+from agent_cli.command_dispatch import (
     DispatchOutput,
     _ConsoleDispatchOutput,
     try_dispatch_agent_or_skill,
@@ -108,7 +108,7 @@ class TestDispatcherBranches:
         the agent listing. CLI parity: typing ``@`` to discover what's
         available is a documented UX pattern."""
         monkeypatch.setattr(
-            "agent_cli.main._collect_agents",
+            "agent_cli.command_dispatch._collect_agents",
             lambda: [("alpha", "Alpha agent"), ("beta", "Beta agent")],
         )
         out = _RecordingOutput()
@@ -126,7 +126,9 @@ class TestDispatcherBranches:
             captured["args_count"] = len(args)
             return ToolResult(True, output="agent answer")
 
-        monkeypatch.setattr("agent_cli.main._dispatch_agent", fake_dispatch_agent)
+        monkeypatch.setattr(
+            "agent_cli.command_dispatch._dispatch_agent", fake_dispatch_agent
+        )
 
         out = _RecordingOutput()
         handled = try_dispatch_agent_or_skill(
@@ -143,7 +145,7 @@ class TestDispatcherBranches:
         surface as ``agent_not_found`` and the message MUST NOT fall
         through to the LLM (returns True)."""
         monkeypatch.setattr(
-            "agent_cli.main._dispatch_agent",
+            "agent_cli.command_dispatch._dispatch_agent",
             lambda *_a, **_kw: None,
         )
         out = _RecordingOutput()
@@ -166,7 +168,7 @@ class TestDispatcherBranches:
         # Wire ``_dispatch_skill`` to fail loudly if ever called for
         # ``/skills`` — that would be a routing bug.
         monkeypatch.setattr(
-            "agent_cli.main._dispatch_skill",
+            "agent_cli.command_dispatch._dispatch_skill",
             lambda *_a, **_kw: pytest.fail("/skills must not reach _dispatch_skill"),
         )
         out = _RecordingOutput()
@@ -183,7 +185,9 @@ class TestDispatcherBranches:
             captured["query"] = query
             return ToolResult(True, output="skill output")
 
-        monkeypatch.setattr("agent_cli.main._dispatch_skill", fake_dispatch_skill)
+        monkeypatch.setattr(
+            "agent_cli.command_dispatch._dispatch_skill", fake_dispatch_skill
+        )
 
         out = _RecordingOutput()
         handled = try_dispatch_agent_or_skill(
@@ -199,7 +203,7 @@ class TestDispatcherBranches:
         """실패한 스킬의 오류문은 답이 아니다 (v10.124.0) — 종전엔 ``_dispatch_skill``
         이 오류문만 돌려줘 어댑터가 성공 답처럼 찍고 결과 파일에 썼다."""
         monkeypatch.setattr(
-            "agent_cli.main._dispatch_skill",
+            "agent_cli.command_dispatch._dispatch_skill",
             lambda *_a, **_kw: ToolResult(False, error="max turns reached"),
         )
         out = _RecordingOutput()
@@ -212,7 +216,7 @@ class TestDispatcherBranches:
         no-typo-to-LLM contract: ``/clera`` (a typo of ``/clear``)
         shouldn't ever become a chat turn."""
         monkeypatch.setattr(
-            "agent_cli.main._dispatch_skill",
+            "agent_cli.command_dispatch._dispatch_skill",
             lambda *_a, **_kw: None,
         )
         out = _RecordingOutput()
@@ -228,11 +232,11 @@ class TestDispatcherBranches:
         """Plain chat messages return False so the caller proceeds to
         the LLM. Dispatch helpers MUST NOT be invoked at all."""
         monkeypatch.setattr(
-            "agent_cli.main._dispatch_agent",
+            "agent_cli.command_dispatch._dispatch_agent",
             lambda *_a, **_kw: pytest.fail("must not dispatch on chat"),
         )
         monkeypatch.setattr(
-            "agent_cli.main._dispatch_skill",
+            "agent_cli.command_dispatch._dispatch_skill",
             lambda *_a, **_kw: pytest.fail("must not dispatch on chat"),
         )
         out = _RecordingOutput()
@@ -263,7 +267,7 @@ class TestSessionPersistence:
             lambda s: save_calls.append(s.session_id),
         )
         monkeypatch.setattr(
-            "agent_cli.main._dispatch_agent",
+            "agent_cli.command_dispatch._dispatch_agent",
             lambda *a, **k: ToolResult(True, output="ok"),
         )
         try_dispatch_agent_or_skill(
@@ -282,7 +286,7 @@ class TestSessionPersistence:
             lambda s: save_calls.append(s.session_id),
         )
         monkeypatch.setattr(
-            "agent_cli.main._dispatch_agent",
+            "agent_cli.command_dispatch._dispatch_agent",
             lambda *a, **k: None,
         )
         try_dispatch_agent_or_skill("@ghost task", _RecordingOutput(), **base_state)
@@ -309,17 +313,21 @@ class TestConsoleDispatchOutput:
 
         saved = render_mod.console
         render_mod.console = recording
-        # Also patch the rebind in main.py — ``from .render import console``
-        # captured a stale reference.
+        # Also patch the rebinds — ``from .render import console`` captured a
+        # stale reference in main.py and command_dispatch.py.
+        import agent_cli.command_dispatch as dispatch_mod
         import agent_cli.main as main_mod
 
         saved_main = main_mod.console
         main_mod.console = recording
+        saved_dispatch = dispatch_mod.console
+        dispatch_mod.console = recording
         try:
             fn()
         finally:
             render_mod.console = saved
             main_mod.console = saved_main
+            dispatch_mod.console = saved_dispatch
         return buf.getvalue()
 
     def test_list_agents_live_status_brackets_survive(self):
@@ -566,7 +574,7 @@ class TestWebDispatchOutput:
         """``(answer, ok)`` 로 바뀐 실패 스킬도 웹에는 종전과 같다 (v10.124.0) —
         처리됨(True), 추가 카드 없음(실패는 스킬 그룹의 group_end 가 이미 보인다)."""
         monkeypatch.setattr(
-            "agent_cli.main._dispatch_skill",
+            "agent_cli.command_dispatch._dispatch_skill",
             lambda *_a, **_kw: ToolResult(False, error="boom"),
         )
         out, conn = self._make()
@@ -622,7 +630,7 @@ class TestStopEventThreading:
             captured["stop_event"] = kwargs.get("stop_event")
             return ToolResult(True, output="ok")
 
-        monkeypatch.setattr("agent_cli.main._dispatch_agent", fake_agent)
+        monkeypatch.setattr("agent_cli.command_dispatch._dispatch_agent", fake_agent)
         ev = threading.Event()
         try_dispatch_agent_or_skill(
             "@explorer find it", _RecordingOutput(), stop_event=ev, **base_state
@@ -638,7 +646,7 @@ class TestStopEventThreading:
             captured["stop_event"] = kwargs.get("stop_event")
             return ToolResult(True, output="ok")
 
-        monkeypatch.setattr("agent_cli.main._dispatch_skill", fake_skill)
+        monkeypatch.setattr("agent_cli.command_dispatch._dispatch_skill", fake_skill)
         ev = threading.Event()
         try_dispatch_agent_or_skill(
             "/plan do it", _RecordingOutput(), stop_event=ev, **base_state
@@ -651,7 +659,7 @@ class TestStopEventThreading:
 
 class TestLooksLikeSlashCommand:
     def _f(self):
-        from agent_cli.main import looks_like_slash_command
+        from agent_cli.command_table import looks_like_slash_command
 
         return looks_like_slash_command
 
@@ -677,7 +685,7 @@ class TestLooksLikeSlashCommand:
 
     def test_dispatch_lets_path_message_through_to_llm(self):
         # 통합: 경로-선두 메시지는 dispatcher 가 먹지 않고 False(=LLM 경로)
-        from agent_cli.main import try_dispatch_agent_or_skill
+        from agent_cli.command_dispatch import try_dispatch_agent_or_skill
 
         class _Out:
             def __getattr__(self, name):

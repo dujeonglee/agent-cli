@@ -12,10 +12,10 @@ from fastapi.testclient import TestClient
 from rich.console import Console
 
 import agent_cli.render as render_mod
+from agent_cli.command_dispatch import CLOSE_USAGE
 from agent_cli.command_table import command_kind
 from agent_cli.loop.ledger import OPEN_QUESTIONS_HEAD, Ledger
 from agent_cli.loop.prompt import SystemPromptSvc
-from agent_cli.main import CLOSE_USAGE
 from agent_cli.main_input import MainInput
 from agent_cli.render.minimal import MinimalRenderer
 from agent_cli.render.web import WebRenderer

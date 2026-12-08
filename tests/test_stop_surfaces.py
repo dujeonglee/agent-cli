@@ -11,6 +11,11 @@ import threading
 import pytest
 from fastapi.testclient import TestClient
 
+from agent_cli.command_dispatch import (
+    STOP_NONE_WORKING,
+    STOP_USAGE,
+    try_dispatch_agent_or_skill,
+)
 from agent_cli.ctrl_c import (
     ALL,
     MAIN,
@@ -19,7 +24,6 @@ from agent_cli.ctrl_c import (
     CtrlCPresses,
     stop_for_ctrl_c,
 )
-from agent_cli.main import STOP_NONE_WORKING, STOP_USAGE, try_dispatch_agent_or_skill
 from agent_cli.render.web import WebRenderer
 from agent_cli.web.server import WebServer, create_app
 from tests.test_engine_p2 import (

@@ -13,9 +13,9 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from agent_cli import runtime
+from agent_cli.command_dispatch import _command_dispatch
 from agent_cli.command_table import web_input_is_command
 from agent_cli.constants import schedule_addr
-from agent_cli.main import _command_dispatch
 from agent_cli.main_input import MainInput
 from agent_cli.pump import ForeverPolicy
 from agent_cli.schedule.registry import ScheduleRegistry
