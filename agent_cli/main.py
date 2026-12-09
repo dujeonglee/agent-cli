@@ -1906,16 +1906,12 @@ def knobs(
 
 
 @app.command()
-def sessions(
-    workspace: str | None = typer.Option(
-        None, "--workspace", "-w", help="Filter by workspace path"
-    ),
-):
-    """List previous sessions. Use with 'web --resume <id>' to continue."""
+def sessions():
+    """List this folder's sessions. Use with 'web --resume <id>' to continue."""
     from agent_cli.session.store import list_sessions as _list_sessions
 
-    ws = workspace or os.getcwd()
-    session_list = _list_sessions(ws)
+    ws = os.getcwd()
+    session_list = _list_sessions()
     # 경로가 든 줄은 마크업으로 읽지 않고(`[x]` 가 든 경로) 80칸에서 끊지 않는다 — 복사해 쓸 수
     # 있도록 (v10.127.6, 1-A·1-B 의 경로 줄과 같은 방식).
     if not session_list:
@@ -2058,7 +2054,7 @@ def _print_session(s, indent: str = "  ") -> None:
         )
 
 
-def _pick_recent_session(workspace: str, prompt_fn):
+def _pick_recent_session(prompt_fn):
     """No ``--resume`` given: offer the most recent session (shown in the same
     format as the ``sessions`` command) and ask [y/N]. 'y' returns it; anything
     else (incl. Enter) returns None — the caller starts a new session.
@@ -2070,7 +2066,7 @@ def _pick_recent_session(workspace: str, prompt_fn):
     from agent_cli.session.store import list_sessions, load_session
 
     if prompt_fn is not None:
-        recent = list_sessions(workspace)
+        recent = list_sessions()
         if recent:
             last = recent[-1]  # list_sessions sorts by id (timestamp) ascending
             console.print(f"\n[{C['muted']}]Most recent session:[/]")
@@ -2361,7 +2357,7 @@ def web(
         session_resumed = _load_resume_session(resume)
     else:
         prompt_fn = input if sys.stdin.isatty() else None
-        session_resumed = _pick_recent_session(os.getcwd(), prompt_fn)
+        session_resumed = _pick_recent_session(prompt_fn)
         if session_resumed is not None:
             _claim_session(session_resumed)
             console.print(

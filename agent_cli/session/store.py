@@ -154,8 +154,8 @@ def _meta_from_dict(meta_data: dict) -> SessionMeta:
     return SessionMeta(**{k: v for k, v in meta_data.items() if k in known})
 
 
-def list_sessions(workspace: str | None = None) -> list[SessionMeta]:
-    """List sessions, optionally filtered by workspace."""
+def list_sessions() -> list[SessionMeta]:
+    """세션 루트(`_SESSIONS_DIR` — 기본은 이 폴더의 ``.agent-cli/sessions``)의 세션들, id 순."""
     root = _SESSIONS_DIR
     if not root.is_dir():
         return []
