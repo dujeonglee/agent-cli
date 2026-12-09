@@ -343,6 +343,13 @@ def _read_json_quiet(path: Path) -> dict | None:
         return None
 
 
+def check_models_file() -> None:
+    """부트의 검사 — 사용자 models.json 이 **있는데** 못 읽으면 :class:`ConfigError` (config.json 과
+    같은 길). 없으면 통과(첫 실행). 부트 밖의 조회는 종전처럼 경고 뒤 빈 표(`_read_json_quiet`)."""
+    if _GLOBAL_MODELS_PATH.is_file():
+        read_config_file(_GLOBAL_MODELS_PATH)
+
+
 def _endpoint_models(data: dict, name: str | None) -> dict:
     """새 모양 models.json 에서 서버 ``name`` 의 모델 칸 — 없거나 옛 모양이면 {}."""
     if not name or is_legacy_shape(data):
