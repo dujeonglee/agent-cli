@@ -315,7 +315,7 @@ class TestWebResumePromptBeforeBoot:
         monkeypatch.setattr(
             m,
             "_pick_recent_session",
-            lambda ws, fn: calls.append("ask") or None,
+            lambda fn: calls.append("ask") or None,
         )
 
         def _boot(*a, **k):
@@ -332,7 +332,7 @@ class TestWebResumePromptBeforeBoot:
         prior = session_mod.create_session(str(servers))
         prior.endpoint = "work"
         session_mod.save_meta(prior)
-        monkeypatch.setattr(m, "_pick_recent_session", lambda ws, fn: prior)
+        monkeypatch.setattr(m, "_pick_recent_session", lambda fn: prior)
         seen = []
 
         def _boot(*a, **k):
