@@ -313,6 +313,7 @@ def _select_endpoint(flag: str | None, recorded: str | None):
     from agent_cli.config import (
         ConfigError,
         EndpointError,
+        check_models_file,
         config_path,
         default_endpoint_name,
         endpoint_config,
@@ -326,6 +327,9 @@ def _select_endpoint(flag: str | None, recorded: str | None):
         name = pick_endpoint_name(flag, os.environ, recorded, default_endpoint_name())
         saved = sorted(list_endpoints()) if name is None else []
         values = endpoint_config(name) if name else env_endpoint_config()
+        # models.json 도 같은 규칙 (v10.186.0) — 못 읽은 표로 가면 바인딩을 잃고 탐지(모델 호출)로
+        # 넘어가 엉뚱한 "No dialect" 로 끝났다
+        check_models_file()
     except ConfigError as e:
         # 못 읽은 설정으로 계속 가면 기본값(공개 엔드포인트)이 된다 (v10.123.4)
         console.print(

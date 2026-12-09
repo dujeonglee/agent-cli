@@ -10,6 +10,7 @@ import json
 
 import pytest
 import requests
+import typer
 from rich.console import Console
 
 import agent_cli.dialects as _dialects
@@ -94,10 +95,26 @@ def test_unsaved_detection(tmp_path, monkeypatch, out, probes):
     assert "saved to" not in text
 
 
-def test_unreadable_models_file(tmp_path, monkeypatch, out, probes):
-    """못 읽은 파일에는 쓰지 못한다 — 저장했다고 말하지 않는다. 탐지로 넘어가는 것은 그대로
-    (그 자리에서 끝낼지는 A4 의 남은 결정)."""
-    _servers(monkeypatch, tmp_path, "{not json")
-    m._setup_provider("openai", "new-model", URL, "", explicit=True)
+def test_unreadable_models_file_ends_the_boot(tmp_path, monkeypatch, out, probes):
+    """있는데 못 읽는 models.json — config.json 과 같은 줄·종료 2, 탐지(모델 호출)로 가지 않는다."""
+    mdl = _servers(monkeypatch, tmp_path, "{not json")
+    with pytest.raises(typer.Exit) as ei:
+        m._setup_provider("openai", "new-model", URL, "", explicit=True)
+    assert ei.value.exit_code == 2
+    assert probes == []
+    text = out()
+    assert f"Could not read config {mdl}: Expecting property name" in text
+    assert "saved to" not in text
+
+
+def test_no_server_selected_is_not_saved(tmp_path, monkeypatch, out, probes):
+    """서버를 고르지 않은 실행(env 만) — 저장할 칸이 없다. 없는 models.json 은 첫 실행이라 통과."""
+    _cfg, mdl = point_config(monkeypatch, tmp_path, package=False)
+    monkeypatch.setenv("AGENT_CLI_BASE_URL", URL)
+    monkeypatch.setenv("AGENT_CLI_API_KEY", "k")
+    m._setup_provider("openai", "new-model", None, None, explicit=True)
     assert len(probes) == 1
-    assert "saved to" not in out()
+    assert not mdl.exists()
+    text = out()
+    assert "Model Detected" in text
+    assert "saved to" not in text
