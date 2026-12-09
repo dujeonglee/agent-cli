@@ -295,6 +295,23 @@ def pick_port(host: str, preferred: int) -> int:
     return preferred
 
 
+def bind_listener(host: str, port: int) -> socket.socket:
+    """방의 듣는 소켓을 **세션을 만들기 전에** 잡는다 — 못 잡으면 ``OSError``.
+
+    uvicorn 에 ``run(sockets=[...])`` 로 넘긴다. 종전엔 uvicorn 이 세션·워커가 다 선 뒤에
+    바인드하다 실패해 빈 세션을 남겼다. 바인드 규칙은 uvicorn 의 것과 같다(``SO_REUSEADDR``,
+    ``:`` 가 든 주소는 IPv6)."""
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    sock = socket.socket(family=family)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        sock.bind((host, port))
+    except OSError:
+        sock.close()
+        raise
+    return sock
+
+
 # ── CLI-parity slash commands (web mode) ──────────────────
 
 

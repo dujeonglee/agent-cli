@@ -2322,6 +2322,7 @@ def web(
         from agent_cli.render.web import WebRenderer
         from agent_cli.web.server import (
             WebServer,
+            bind_listener,
             create_app,
             pick_port,
             suppress_incomplete_response_log,
@@ -2374,6 +2375,21 @@ def web(
         endpoint=endpoint,
         recorded_endpoint=session_resumed.endpoint if session_resumed else None,
     )
+
+    # 듣는 포트는 세션·MCP·워커보다 먼저 잡는다 — 못 잡으면 아무것도 남기지 않고 끝난다
+    # (종전엔 uvicorn 이 그 뒤에 바인드하다 실패해 빈 세션과 "Session … saved." 를 남겼다).
+    # ``--port`` 를 안 주면 0xC0DE(49374, "CODE")를 먼저, 쓰이고 있으면 OS 가 고른 포트.
+    resolved_port = port if port is not None else pick_port(host, 0xC0DE)
+    try:
+        listener = bind_listener(host, resolved_port)
+    except OSError as e:
+        console.print(
+            f"Cannot listen on {host}:{resolved_port}: {e.strerror or e}",
+            style=C["error"],
+            markup=False,
+            highlight=False,
+        )
+        raise typer.Exit(1) from None
 
     # MCP servers (v4.46.0: run 과 동형 배선 — 이전엔 web 만 미지원이었음)
     mcp_manager, mcp_tools = _setup_mcp()
@@ -2593,11 +2609,7 @@ def web(
     )
     worker.start()
 
-    # 4. Print URL + start uvicorn.
-    # When ``--port`` is omitted, prefer 0xC0DE (49374, "CODE") but fall back
-    # to an OS-assigned port if it's busy. Explicit ``--port N`` skips the
-    # probe — let uvicorn surface the bind error so the operator notices.
-    resolved_port = port if port is not None else pick_port(host, 0xC0DE)
+    # 4. Print URL + start uvicorn (on the listener bound above).
     display_host = "localhost" if host in ("0.0.0.0", "::") else host
     ui_url = f"http://{display_host}:{resolved_port}/?token={server.token}"
     console.print(
@@ -2714,7 +2726,7 @@ def web(
     prev_term = sigterm.install_for_server(server_obj)
     try:
         try:
-            server_obj.run()
+            server_obj.run(sockets=[listener])
         except KeyboardInterrupt:
             # Second Ctrl+C arrives here (the first was caught inside
             # uvicorn's serve loop). Suppress the traceback — finally
