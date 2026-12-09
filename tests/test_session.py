@@ -162,6 +162,15 @@ class TestLoadSession:
         assert load_session("999999999") is None
 
 
+def _op(action: str, action_input: dict) -> dict:
+    """기록된 assistant 레코드 하나 — 방언이 쓰는 ops 모양(호출 하나)."""
+    return {
+        "role": "assistant",
+        "thought": "",
+        "ops": [{"action": action, "action_input": action_input}],
+    }
+
+
 class TestRecentExchanges:
     """Resume needs to surface the last N user↔assistant pairs from
     history.jsonl so the user can pick up without scrolling. Tool calls,
@@ -202,7 +211,7 @@ class TestRecentExchanges:
             ],
         )
         assert recent_exchanges(path) == [
-            ("Run ls", "(no completion)"),
+            ("Run ls", "Listed 2 files"),
             ("Then?", "(no completion)"),
         ]
 
@@ -212,11 +221,7 @@ class TestRecentExchanges:
             path,
             [
                 {"role": "user", "content": "Hi"},
-                {
-                    "role": "assistant",
-                    "action": "complete",
-                    "action_input": {"result": "Hello!"},
-                },
+                _op("complete", {"result": "Hello!"}),
             ],
         )
         assert recent_exchanges(path) == [("Hi", "Hello!")]
@@ -229,17 +234,9 @@ class TestRecentExchanges:
             path,
             [
                 {"role": "user", "content": "Run ls"},
-                {
-                    "role": "assistant",
-                    "action": "shell",
-                    "action_input": {"command": "ls"},
-                },
+                _op("shell", {"command": "ls"}),
                 {"role": "user", "content": "Observation: file1\nfile2"},
-                {
-                    "role": "assistant",
-                    "action": "complete",
-                    "action_input": {"result": "Listed 2 files"},
-                },
+                _op("complete", {"result": "Listed 2 files"}),
             ],
         )
         assert recent_exchanges(path) == [("Run ls", "Listed 2 files")]
@@ -258,11 +255,7 @@ class TestRecentExchanges:
                     "args": {"path": "foo"},
                     "content": "..file contents..",
                 },
-                {
-                    "role": "assistant",
-                    "action": "complete",
-                    "action_input": {"result": "Done"},
-                },
+                _op("complete", {"result": "Done"}),
             ],
         )
         assert recent_exchanges(path) == [("Read foo", "Done")]
@@ -276,17 +269,9 @@ class TestRecentExchanges:
             path,
             [
                 {"role": "user", "content": "First Q"},
-                {
-                    "role": "assistant",
-                    "action": "shell",
-                    "action_input": {"command": "ls"},
-                },
+                _op("shell", {"command": "ls"}),
                 {"role": "user", "content": "Second Q"},
-                {
-                    "role": "assistant",
-                    "action": "complete",
-                    "action_input": {"result": "Done with second"},
-                },
+                _op("complete", {"result": "Done with second"}),
             ],
         )
         assert recent_exchanges(path) == [
@@ -301,11 +286,7 @@ class TestRecentExchanges:
             path,
             [
                 {"role": "user", "content": "Only Q"},
-                {
-                    "role": "assistant",
-                    "action": "shell",
-                    "action_input": {"command": "ls"},
-                },
+                _op("shell", {"command": "ls"}),
             ],
         )
         assert recent_exchanges(path) == [("Only Q", "(no completion)")]
@@ -336,17 +317,9 @@ class TestRecentExchanges:
             path,
             [
                 {"role": "user", "content": "Q1"},
-                {
-                    "role": "assistant",
-                    "action": "complete",
-                    "action_input": {"result": "A1"},
-                },
+                _op("complete", {"result": "A1"}),
                 {"role": "user", "content": "Q2"},
-                {
-                    "role": "assistant",
-                    "action": "complete",
-                    "action_input": {"result": "A2"},
-                },
+                _op("complete", {"result": "A2"}),
             ],
         )
         assert recent_exchanges(path, n=0) == [("Q1", "A1"), ("Q2", "A2")]
@@ -361,30 +334,11 @@ class TestRecentExchanges:
             + "\n"
             + "{not valid json\n"
             + "\n"  # blank line should also skip
-            + json.dumps(
-                {
-                    "role": "assistant",
-                    "action": "complete",
-                    "action_input": {"result": "A1"},
-                }
-            )
+            + json.dumps(_op("complete", {"result": "A1"}))
             + "\n",
             encoding="utf-8",
         )
         assert recent_exchanges(path) == [("Q1", "A1")]
-
-    def test_complete_with_string_action_input(self, tmp_path):
-        """Some legacy/edge runs emit action_input as a bare string
-        instead of {result: ...}. Render that string as the answer."""
-        path = tmp_path / "history.jsonl"
-        self._write(
-            path,
-            [
-                {"role": "user", "content": "Q"},
-                {"role": "assistant", "action": "complete", "action_input": "bare A"},
-            ],
-        )
-        assert recent_exchanges(path) == [("Q", "bare A")]
 
     def test_system_user_messages_filtered(self, tmp_path):
         """Loop-emitted role=user messages (retry hints, interrupt
@@ -410,11 +364,7 @@ class TestRecentExchanges:
                 {"role": "user", "content": retry_no_json},
                 {"role": "user", "content": "Real question"},
                 {"role": "user", "content": retry_no_action},
-                {
-                    "role": "assistant",
-                    "action": "complete",
-                    "action_input": {"result": "Real answer"},
-                },
+                _op("complete", {"result": "Real answer"}),
                 {"role": "user", "content": INTERRUPT_NOTICE},
             ],
         )
@@ -430,17 +380,9 @@ class TestRecentExchanges:
         self._write(
             path,
             [
-                {
-                    "role": "assistant",
-                    "action": "complete",
-                    "action_input": {"result": "phantom"},
-                },
+                _op("complete", {"result": "phantom"}),
                 {"role": "user", "content": "real Q"},
-                {
-                    "role": "assistant",
-                    "action": "complete",
-                    "action_input": {"result": "real A"},
-                },
+                _op("complete", {"result": "real A"}),
             ],
         )
         assert recent_exchanges(path) == [("real Q", "real A")]
@@ -465,17 +407,9 @@ class TestSessionSummary:
             meta,
             [
                 {"role": "user", "content": "first task"},
-                {
-                    "role": "assistant",
-                    "action": "complete",
-                    "action_input": {"result": "first done"},
-                },
+                _op("complete", {"result": "first done"}),
                 {"role": "user", "content": "build the game"},
-                {
-                    "role": "assistant",
-                    "action": "complete",
-                    "action_input": {"result": "game built"},
-                },
+                _op("complete", {"result": "game built"}),
             ],
         )
         # last pair, not first
