@@ -91,11 +91,13 @@ def test_unsaved_detection(tmp_path, monkeypatch, out, probes):
     assert "new-model" not in mdl.read_text()
     text = out()
     assert "Model Detected" in text
-    assert "saved to" in text
+    assert "saved to" not in text
 
 
 def test_unreadable_models_file(tmp_path, monkeypatch, out, probes):
+    """못 읽은 파일에는 쓰지 못한다 — 저장했다고 말하지 않는다. 탐지로 넘어가는 것은 그대로
+    (그 자리에서 끝낼지는 A4 의 남은 결정)."""
     _servers(monkeypatch, tmp_path, "{not json")
     m._setup_provider("openai", "new-model", URL, "", explicit=True)
     assert len(probes) == 1
-    assert "saved to" in out()
+    assert "saved to" not in out()

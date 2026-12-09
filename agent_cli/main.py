@@ -772,8 +772,8 @@ def _setup_provider(
     )
     from agent_cli.providers.capabilities import (
         DEFAULT_CAPABILITIES,
+        last_detection,
         set_progress_callback,
-        was_runtime_detected,
     )
     from agent_cli.render import (
         render_model_detected,
@@ -837,14 +837,19 @@ def _setup_provider(
             capabilities = user_caps
 
     if not quiet:
-        if was_runtime_detected():
+        detection = last_detection()
+        if detection is None:
+            render_model_loaded(resolved_model, capabilities)
+        else:
             from agent_cli.config import models_path_label
 
+            # 실제로 쓴 때만 "saved to" — 못 썼으면 경로 없이 (이유는 config 의 [warn] 줄)
             render_model_detected(
-                resolved_model, capabilities, provider, models_path_label()
+                resolved_model,
+                capabilities,
+                provider,
+                models_path_label() if detection else None,
             )
-        else:
-            render_model_loaded(resolved_model, capabilities)
 
     return (
         llm_provider,

@@ -658,7 +658,7 @@ class MinimalRenderer(Renderer):
         self._p(f"  ● {format_usage_totals(totals)}", highlight=False)
 
     def model_detected(
-        self, model: str, capabilities, provider: str, saved_path: str
+        self, model: str, capabilities, provider: str, saved_path: str | None
     ) -> None:
         yes, no = "✓", "✗"
         thinking_info = yes if capabilities.supports_thinking else no
@@ -671,7 +671,8 @@ class MinimalRenderer(Renderer):
             f"thinking={thinking_info}",
             highlight=False,
         )
-        self.con.print(f"    [{_MUTED}]saved to {saved_path}[/]")
+        if saved_path:
+            self.con.print(f"    [{_MUTED}]saved to {saved_path}[/]")
         self.con.print()
 
     def model_loaded(self, model: str, capabilities) -> None:
