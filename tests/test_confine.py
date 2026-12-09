@@ -735,17 +735,20 @@ class TestAutoApproveWhenNoOneCanBeAsked:
         denial = _confine.guard([str(outside / "x")], "write_file")
         assert denial is not None and "no one can be asked" in denial.error
 
-    def test_guard_auto_approve_on_is_refused(self, confined, surface):
+    def test_guard_auto_approve_on_is_allowed(self, confined, surface):
         _, outside = confined
         surface.set_auto_approve(True)
-        denial = _confine.guard([str(outside / "x")], "write_file")
-        assert denial is not None and "no one can be asked" in denial.error
+        assert _confine.guard([str(outside / "x")], "write_file") is None
+        assert "⚡ Auto-approved (no confirmation)" in surface.con.file.getvalue()
 
     def test_shell_auto_approve_off_is_refused(self, surface):
         denial = shell.confirm_dangerous("rm -rf build")
         assert denial is not None and "no one can be asked" in denial.error
 
-    def test_shell_auto_approve_on_is_refused(self, surface):
+    def test_shell_auto_approve_on_is_allowed(self, surface):
         surface.set_auto_approve(True)
-        denial = shell.confirm_dangerous("rm -rf build")
-        assert denial is not None and "no one can be asked" in denial.error
+        assert shell.confirm_dangerous("rm -rf build") is None
+        assert (
+            "⚡ Auto-approved (no confirmation): rm -rf build"
+            in surface.con.file.getvalue()
+        )

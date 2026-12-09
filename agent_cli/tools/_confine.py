@@ -734,6 +734,16 @@ def guard(
     # 민감 경로가 섞여 있으면 그쪽이 헤드라인이다 — "워크스페이스 밖"보다
     # 구체적이고, 사용자가 판단하는 데 실제로 쓰이는 정보다.
     secrets = [p for p in outside if why[str(p)] != "outside the workspace"]
+    head = (
+        "⚠ Touches sensitive path(s)"
+        if secrets
+        else f"⚠ {action} touches path(s) outside the workspace"
+    )
+    # ⚡ 자동 승인 (v10.120.0 부터 확인 밖 — 정책은 안전 확인의 것): 묻지 않고 once.
+    # 기록 이름은 종전과 같다(명령, 없으면 머리 한 줄). 답할 사람이 있는지 보기 **전에** —
+    # 켜져 있으면 확인은 열리지 않으므로 물을 수 없는 자리(비대화형 `run`)도 같다.
+    if renderer.auto_approved(command or head):
+        return None
     if not confirm.answerable():
         what = (
             f"reads/touches sensitive path(s) ({joined})"
@@ -749,21 +759,12 @@ def guard(
             ),
         )
     listing = "\n".join(f"  {p}\n    ↳ {why[str(p)]}" for p in outside)
-    head = (
-        "⚠ Touches sensitive path(s)"
-        if secrets
-        else f"⚠ {action} touches path(s) outside the workspace"
-    )
     # Highlight the offending path tokens inside the command (shell only).
     danger_spans = (
         _outside_spans(command, [lit_of[str(p)] for p in outside if str(p) in lit_of])
         if command
         else None
     )
-    # ⚡ 자동 승인 (v10.120.0 부터 확인 밖 — 정책은 안전 확인의 것): 묻지 않고 once.
-    # 기록 이름은 종전과 같다(명령, 없으면 머리 한 줄).
-    if renderer.auto_approved(command or head):
-        return None
     cid, decision = confirm.ask_person(
         head.removeprefix("⚠ "),
         f"  (workspace: {root}):\n{listing}",

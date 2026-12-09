@@ -403,6 +403,8 @@ agent-cli run "task" -m gpt-4o-mini
   `a` 는 해당 디렉토리 서브트리를 세션 allowlist 에 넣어 이후 같은 곳은 재프롬프트하지 않습니다.
 - **비대화형**(TTY 없음·연결된 클라이언트 없음)에서 밖 경로를 건드리면 **거부**됩니다
   (멈추지 않음). 배치/CI 에서는 `AGENT_CLI_WORKSPACE_CONFINE=0` 으로 끄세요.
+  ⚡ 자동 승인(`--auto-approve`·`AGENT_CLI_AUTO_APPROVE=1`)이 켜져 있으면 확인 자체가 열리지 않아
+  비대화형에서도 허용됩니다 — 위험 셸 확인도 같은 순서입니다(v10.186.0; 종전엔 비대화형 `run` 이 거부했습니다).
 - **루트**: 기본은 프로세스 실행 디렉토리. `AGENT_CLI_WORKSPACE_ROOT` 로 override.
   agent-board 는 각 인스턴스를 그 게시물 워크스페이스에서 spawn 하므로 그대로 맞습니다.
 
