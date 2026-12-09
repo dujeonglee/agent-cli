@@ -179,6 +179,33 @@ class TestRecentExchanges:
     def test_missing_file_returns_empty(self, tmp_path):
         assert recent_exchanges(tmp_path / "missing.jsonl") == []
 
+    def test_the_recorded_shape_pairs_with_its_last_complete(self, tmp_path):
+        """실제 기록 모양 — 방언이 쓰는 ops 레코드(호출 응답·종결 레코드). 되돌려진 `complete`
+        (열린 항목 독촉)도 종결 레코드를 남기므로 요청의 답은 그 요청 뒤 **마지막** 종결 레코드다."""
+        from agent_cli.dialects.engine import Dialect
+        from agent_cli.dialects.specs.json_fc import JSON_FC
+
+        d = Dialect(JSON_FC)
+        path = tmp_path / "history.jsonl"
+        self._write(
+            path,
+            [
+                {"role": "user", "content": "Run ls"},
+                d.serialize_assistant_for_history(
+                    'List it.\n[{"action": "shell", "command": "ls"}]'
+                ),
+                {"role": "user", "tool": "shell", "content": "a\nb"},
+                d.serialize_terminal_for_history("", "first try", ["u-1"]),
+                {"role": "user", "content": "Observation: u-2 is still open"},
+                d.serialize_terminal_for_history("", "Listed 2 files", ["u-1", "u-2"]),
+                {"role": "user", "content": "Then?"},
+            ],
+        )
+        assert recent_exchanges(path) == [
+            ("Run ls", "(no completion)"),
+            ("Then?", "(no completion)"),
+        ]
+
     def test_simple_pair(self, tmp_path):
         path = tmp_path / "history.jsonl"
         self._write(
