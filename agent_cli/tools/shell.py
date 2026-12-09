@@ -125,6 +125,10 @@ def confirm_dangerous(
     # renderer needs a terminal, the web renderer needs a connected client (no
     # TTY). Gating on the renderer lets web prompt over SSE and stops the CLI
     # from trying when no prompt could be shown.
+    # ⚡ 자동 승인 (v10.120.0 부터 확인 밖 — 정책은 안전 확인의 것): 묻지 않고 once.
+    # 답할 사람이 있는지 보기 **전에** — 켜져 있으면 확인은 열리지 않는다(`_confine.guard` 와 같은 순서).
+    if get_renderer().auto_approved(cmd):
+        return None
     if not confirm.answerable():
         return ToolResult(
             False,
@@ -135,9 +139,6 @@ def confirm_dangerous(
                 "answer."
             ),
         )
-    # ⚡ 자동 승인 (v10.120.0 부터 확인 밖 — 정책은 안전 확인의 것): 묻지 않고 once.
-    if get_renderer().auto_approved(cmd):
-        return None
     cid, decision = confirm.ask_person(
         f"Dangerous command detected (`{keyword}`)",
         "",
