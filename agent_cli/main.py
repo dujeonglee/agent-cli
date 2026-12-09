@@ -594,7 +594,7 @@ def _verify_model_or_exit(
     base_url: str,
     credentials: Credentials,
     *,
-    explicit: bool,
+    origin: str,
     quiet: bool,
     source: str,
 ) -> str:
@@ -617,7 +617,6 @@ def _verify_model_or_exit(
         verify_model,
     )
 
-    origin = "--model" if explicit else source
     try:
         listing = verify_model(
             resolved_model, base_url, credentials, provider, origin=origin
@@ -797,7 +796,9 @@ def _setup_provider(
         provider,
         resolved_url,
         credentials,
-        explicit=explicit or bool(model),
+        # 그 이름이 온 곳 — 실패 문구가 고칠 곳을 가리킨다. 플래그가 아닌데 값이 있으면
+        # 부트가 env 에서 읽은 것이다(`_boot_model`: ``-m`` > ``AGENT_CLI_MODEL``).
+        origin="--model" if explicit else "AGENT_CLI_MODEL" if model else source,
         quiet=quiet,
         source=source,
     )
@@ -1136,6 +1137,12 @@ _IMAGE_OPTION = typer.Option(
     "workspace are copied to .agent-cli/tmp/uploads/. Fails immediately when the "
     "model cannot view images (models.json supports_vision / probe).",
 )
+# run·web 이 같은 글을 쓴다 — 화면에는 아무것도 보이지 않고 세션 폴더에 기록한다
+_VERBOSE_HELP = "Record raw LLM responses to verbose.jsonl in the session folder."
+_RECORD_TURNS_HELP = (
+    "Append per-turn observability data to {session_dir}/turns.jsonl (recovery "
+    "analysis; structural metadata only, no prompts/responses)"
+)
 _VIDEO_OPTION = typer.Option(
     None,
     "--video",
@@ -1176,21 +1183,14 @@ def run(
         "--max-depth",
         help="Maximum subagent nesting depth",
     ),
-    verbose: bool = typer.Option(
-        False,
-        "--verbose",
-        "-v",
-        help="Show raw LLM response",
-    ),
+    verbose: bool = typer.Option(False, "--verbose", "-v", help=_VERBOSE_HELP),
     style: str | None = typer.Option(
         None,
         "--style",
         help="Renderer style: minimal (default) or custom renderer name",
     ),
     record_turns: bool = typer.Option(
-        True,
-        "--record-turns/--no-record-turns",
-        help="Append per-turn observability data to {session_dir}/turns.jsonl (recovery analysis; structural metadata only, no prompts/responses)",
+        True, "--record-turns/--no-record-turns", help=_RECORD_TURNS_HELP
     ),
     dialect: str | None = typer.Option(
         None,
@@ -2247,8 +2247,10 @@ def web(
         0, "--max-turns", "-n", help="Max iterations per chat turn (0=unlimited)"
     ),
     max_depth: int = typer.Option(2, "--max-depth", help="Subagent nesting depth"),
-    verbose: bool = typer.Option(False, "--verbose", "-v"),
-    record_turns: bool = typer.Option(True, "--record-turns/--no-record-turns"),
+    verbose: bool = typer.Option(False, "--verbose", "-v", help=_VERBOSE_HELP),
+    record_turns: bool = typer.Option(
+        True, "--record-turns/--no-record-turns", help=_RECORD_TURNS_HELP
+    ),
     dialect: str | None = typer.Option(
         None,
         "--dialect",
