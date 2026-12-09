@@ -109,3 +109,16 @@ class TestPickRecentSession:
         session = _pick_recent_session(ws, lambda _p: "y")
 
         assert session.session_id == "1700000003"
+
+
+class TestSessionsCommand:
+    """`sessions` 는 이 폴더(세션 루트)의 세션만 — 다른 폴더를 고르는 옵션은 없다 (A3)."""
+
+    def test_workspace_option(self, tmp_path):
+        from typer.testing import CliRunner
+
+        from agent_cli.main import app
+
+        _make_session(str(tmp_path / "ws"))
+        res = CliRunner().invoke(app, ["sessions", "-w", "/elsewhere"])
+        assert res.exit_code == 0
