@@ -124,15 +124,14 @@ class TestC4Bootstrap:
 
 
 def _option_help(command: str, option: str) -> str:
-    import click
     import typer
 
     import agent_cli.main as m
 
+    # click 의 클래스로 isinstance 를 보지 않는다 — typer 0.29 는 click 을 품고 있어 빗나간다
     cmd = typer.main.get_command(m.app).commands[command]
     (param,) = [p for p in cmd.params if option in getattr(p, "opts", [])]
-    assert isinstance(param, click.Option)
-    return param.help or ""
+    return getattr(param, "help", None) or ""
 
 
 def test_verbose_and_record_turns_help_say_what_they_do():
