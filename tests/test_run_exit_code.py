@@ -410,7 +410,7 @@ def test_model_with_too_small_a_window(isolated, monkeypatch):
     assert "Unsupported model:" in r.output
 
 
-# 노브의 잘못된 환경 변수 값 — 지금은 조용히 기본값으로 간다(같은 값을 플래그로 주면 2).
+# 노브의 잘못된 환경 변수 값 — 플래그와 같은 검사, 같은 종료 코드 2, 부트 전에.
 _BAD_KNOB_ENV = [
     ("AGENT_CLI_THINKING", "maybe"),
     ("AGENT_CLI_MAX_AGENTS", "abc"),
@@ -420,24 +420,20 @@ _BAD_KNOB_ENV = [
 ]
 
 
-@pytest.mark.parametrize("env,value", _BAD_KNOB_ENV)
-def test_bad_knob_env_on_run(isolated, monkeypatch, env, value):
-    monkeypatch.setenv(env, value)
-    r = _run(_Provider(_complete("done")), "hi")
-    assert r.exit_code == 0, r.output
-
-
 class _Booted(Exception):
     pass
 
 
+@pytest.mark.parametrize("cmd", ["run", "web"])
 @pytest.mark.parametrize("env,value", _BAD_KNOB_ENV)
-def test_bad_knob_env_on_web(isolated, monkeypatch, env, value):
+def test_bad_knob_env(isolated, monkeypatch, cmd, env, value):
     monkeypatch.setenv(env, value)
     monkeypatch.setattr(M, "_pick_recent_session", lambda fn: None)
+    extra = ["hi"] if cmd == "run" else ["--no-browser"]
     with patch("agent_cli.main._bootstrap_provider", side_effect=_Booted):
-        r = CliRunner().invoke(app, ["web", "--no-browser"])
-    assert isinstance(r.exception, _Booted), r.output
+        r = _usage_case(cmd, *extra)
+    assert r.exit_code == 2, r.output
+    assert env in r.output
 
 
 def test_a_flag_shadows_a_bad_knob_env(isolated, monkeypatch):
