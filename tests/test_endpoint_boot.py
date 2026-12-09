@@ -328,6 +328,30 @@ class TestWebResumePromptBeforeBoot:
         assert calls == ["ask", ("boot", None)]
         assert _sessions(servers) == []
 
+    def test_busy_port_leaves_no_session(self, servers, monkeypatch):
+        """``--port`` 이 이미 쓰이고 있으면 방이 서지 못한다 — 그 실행이 세션을 남기는가 (A5)."""
+        import socket
+
+        monkeypatch.setattr(m, "_pick_recent_session", lambda fn: None)
+        held = socket.socket()
+        held.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        held.bind(("127.0.0.1", 0))
+        held.listen(1)
+        port = held.getsockname()[1]
+        try:
+            with (
+                patch("agent_cli.main.create_provider", _Provider),
+                patch("agent_cli.main._setup_mcp", return_value=(None, {})),
+            ):
+                r = CliRunner().invoke(
+                    m.app, ["web", "--no-browser", "--port", str(port)]
+                )
+        finally:
+            held.close()
+        assert r.exit_code == 1, r.output
+        assert len(_sessions(servers)) == 1
+        assert "saved." in r.output
+
     def test_resumed_session_boots_with_its_server(self, servers, monkeypatch):
         prior = session_mod.create_session(str(servers))
         prior.endpoint = "work"
