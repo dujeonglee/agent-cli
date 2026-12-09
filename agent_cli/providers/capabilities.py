@@ -127,13 +127,14 @@ _DEFAULT_CONTEXT_FALLBACK = 131072  # 128K
 _CONTEXT_PROBE_WORDS = 2_000_000
 
 
-# Tracks whether the last get_capabilities() call triggered runtime detection
-_last_was_runtime_detected: bool = False
+# 마지막 get_capabilities() 의 탐지 — None 이면 탐지하지 않았다, 아니면 결과를 저장했는가
+_last_detection: bool | None = None
 
 
-def was_runtime_detected() -> bool:
-    """Return True if the last get_capabilities() call used runtime detection."""
-    return _last_was_runtime_detected
+def last_detection() -> bool | None:
+    """마지막 :func:`get_capabilities` 가 런타임 탐지를 했나 — ``None`` 이면 안 했다(엔트리·기본값),
+    ``True`` 면 탐지해 ``models.json`` 에 썼다, ``False`` 면 탐지했지만 쓰지 못했다."""
+    return _last_detection
 
 
 def get_capabilities(
@@ -146,8 +147,8 @@ def get_capabilities(
 
     ``credentials`` 는 런타임 감지(``provider``·``base_url`` 이 있을 때)에만 쓰인다 —
     그 경로에서 빠뜨리면 TypeError(빈 키로 조용히 묻지 않는다)."""
-    global _last_was_runtime_detected
-    _last_was_runtime_detected = False
+    global _last_detection
+    _last_detection = None
 
     # Priority 1: Static registry (models.json)
     entry = get_model_entry(model)
@@ -164,8 +165,7 @@ def get_capabilities(
             raise TypeError("get_capabilities: runtime detection needs credentials")
         detected = _detect_runtime_capabilities(provider, base_url, model, credentials)
         if detected is not None:
-            _auto_save_detected(model, detected)
-            _last_was_runtime_detected = True
+            _last_detection = _auto_save_detected(model, detected)
             return detected
 
     # Priority 3: Conservative defaults
@@ -202,9 +202,10 @@ def caps_to_entry(caps: ModelCapabilities, *, auto_detected: bool = False) -> di
     return entry
 
 
-def _auto_save_detected(model: str, caps: ModelCapabilities) -> None:
-    """Save runtime-detected capabilities to ~/.agent-cli/models.json (new models only)."""
-    save_model_entry(model, caps_to_entry(caps, auto_detected=True))
+def _auto_save_detected(model: str, caps: ModelCapabilities) -> bool:
+    """Save runtime-detected capabilities to ~/.agent-cli/models.json (new models only).
+    True 면 썼다."""
+    return save_model_entry(model, caps_to_entry(caps, auto_detected=True))
 
 
 def _build_from_entry(entry: dict) -> ModelCapabilities:
