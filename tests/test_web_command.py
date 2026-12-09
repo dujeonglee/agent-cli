@@ -109,9 +109,9 @@ class TestC4Bootstrap:
         try:
             m._load_resume_session("no-such-session-id-000")
         except typer.Exit as e:
-            assert e.exit_code == 1
+            assert e.exit_code == 2
         else:  # pragma: no cover
-            raise AssertionError("unknown session must exit(1)")
+            raise AssertionError("unknown session must exit(2)")
 
     def test_run_and_web_have_resume_option(self):
         # run 도 web 과 동일하게 --resume 을 노출 (C4 ③)

@@ -294,7 +294,7 @@ def test_two_runs_in_one_second_get_two_sessions(isolated, monkeypatch):
 
 
 # ── 사용자가 준 값이 틀려 세션을 열기 전에 멈춘 실행 ────────────────────────
-# 지금 값 고정: 아래는 전부 종료 코드 1 이다(문서의 "2 = 설정·사용법 오류" 와 어긋난다).
+# 전부 종료 코드 2 — 설정·사용법 오류. 값은 맞는데 환경이 받지 못한 것(세션 잠김·포트·서버)은 1.
 
 _URL = "http://127.0.0.1:1/v1"
 
@@ -312,13 +312,13 @@ def _usage_case(*args, **patches):
 def test_unknown_resume_id(isolated, cmd):
     extra = ["hi"] if cmd == "run" else ["--no-browser"]
     r = _usage_case(cmd, *extra, "--resume", "nosuch-id")
-    assert r.exit_code == 1, r.output
+    assert r.exit_code == 2, r.output
     assert "Session 'nosuch-id' not found." in r.output
 
 
 def test_unknown_style(isolated):
     r = _usage_case("run", "hi", "--style", "bogus")
-    assert r.exit_code == 1, r.output
+    assert r.exit_code == 2, r.output
     assert "bogus" in r.output
 
 
@@ -334,13 +334,13 @@ def test_bad_media_file(isolated, flag, name, data, word):
     if data is not None:
         (isolated / name).write_bytes(data)
     r = _usage_case("run", "hi", flag, name)
-    assert r.exit_code == 1, r.output
+    assert r.exit_code == 2, r.output
     assert word in r.output
 
 
 def test_empty_sh(isolated):
     r = _usage_case("run", "/sh")
-    assert r.exit_code == 1, r.output
+    assert r.exit_code == 2, r.output
     assert "No command to execute." in r.output
 
 
@@ -375,7 +375,7 @@ def test_media_the_model_cannot_take(isolated, flag):
     binding = make_binding(provider=provider, capabilities=caps)
     with patch("agent_cli.main._bootstrap_provider", return_value=binding):
         r = _usage_case("run", "hi", flag, name)
-    assert r.exit_code == 1, r.output
+    assert r.exit_code == 2, r.output
     assert f"{flag}: model 'm'" in r.output
 
 
@@ -392,7 +392,7 @@ def test_model_not_on_the_server(isolated, monkeypatch):
     monkeypatch.setattr(model_check, "verify_model", _missing)
     monkeypatch.setattr(model_check, "is_interactive", lambda: False)
     r = _usage_case("run", "hi", *_boot_flags("no-such-model-xyz"))
-    assert r.exit_code == 1, r.output
+    assert r.exit_code == 2, r.output
     assert "The configured model was not found on the server" in r.output
     assert "real-model" in r.output
 
@@ -406,7 +406,7 @@ def test_model_with_too_small_a_window(isolated, monkeypatch):
 
     monkeypatch.setattr(M, "get_capabilities", _too_small)
     r = _usage_case("run", "hi", *_boot_flags("tiny"))
-    assert r.exit_code == 1, r.output
+    assert r.exit_code == 2, r.output
     assert "Unsupported model:" in r.output
 
 

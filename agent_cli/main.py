@@ -423,7 +423,7 @@ def _apply_style(style: str | None) -> None:
             load_renderer_by_name(style)
         except ValueError as e:
             console.print(str(e), style=C["error"], markup=False, highlight=False)
-            raise typer.Exit(1)
+            raise typer.Exit(2)
 
 
 # ────────────────────────────────────────────────────────────
@@ -458,7 +458,7 @@ def _stage_query_media(paths: list[str] | None, kind: str, flag: str) -> list[di
             console.print(
                 f"{flag}: {e}", style=C["error"], markup=False, highlight=False
             )
-            raise typer.Exit(1) from None
+            raise typer.Exit(2) from None
         refs.append(ref.to_dict())
     return refs
 
@@ -477,7 +477,7 @@ def _require_vision(binding) -> None:
             markup=False,
             highlight=False,
         )
-        raise typer.Exit(1)
+        raise typer.Exit(2)
 
 
 def _require_video(binding) -> None:
@@ -490,7 +490,7 @@ def _require_video(binding) -> None:
             markup=False,
             highlight=False,
         )
-        raise typer.Exit(1)
+        raise typer.Exit(2)
 
 
 def _ask_dialect(renderer) -> str:
@@ -729,7 +729,7 @@ def _choose_model_or_exit(
 
     if not interactive or quiet:
         console.print(f"\n  [{C['muted']}]Fix: agent-cli setup  or  --model <id>[/]\n")
-        raise typer.Exit(1)
+        raise typer.Exit(2)
 
     from rich.prompt import IntPrompt
 
@@ -823,7 +823,7 @@ def _setup_provider(
         console.print(
             f"Unsupported model: {e}", style=C["error"], markup=False, highlight=False
         )
-        raise typer.Exit(1) from e
+        raise typer.Exit(2) from e
     except ModelEntryError as e:
         # models.json 에 적은 값을 쓸 수 없다 — 설정 오류(2)
         console.print(str(e), style=C["error"], markup=False, highlight=False)
@@ -1031,7 +1031,7 @@ def _load_resume_session(resume_id: str):
             markup=False,
             highlight=False,
         )
-        raise typer.Exit(code=1)
+        raise typer.Exit(2)
     _claim_session(session)
     console.print(
         f"Resuming session {resume_id}",
@@ -1243,7 +1243,7 @@ def run(
         cmd = query[3:].strip()
         if not cmd:
             console.print(f"[{C['error']}]No command to execute.[/]")
-            raise typer.Exit(1)
+            raise typer.Exit(2)
         raise typer.Exit(_run_shell_inline(cmd))
 
     # 목록 명령은 부트 전에 답한다 (v10.127.1) — provider·서버·세션이 필요 없다

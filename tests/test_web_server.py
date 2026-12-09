@@ -1843,7 +1843,7 @@ class TestWebResumeCli:
     for an unknown session without spinning up a server.
     """
 
-    def test_unknown_session_exits_with_code_1(self, tmp_path, monkeypatch):
+    def test_unknown_session_exits_with_code_2(self, tmp_path, monkeypatch):
         """``--resume <bogus>`` aborts before uvicorn is touched."""
         import typer
         from typer.testing import CliRunner
@@ -1857,10 +1857,10 @@ class TestWebResumeCli:
             ["web", "--resume", "DOES-NOT-EXIST", "--no-browser"],
             catch_exceptions=False,
         )
-        assert result.exit_code == 1
+        assert result.exit_code == 2
         assert "not found" in result.stdout.lower()
         # Belt-and-braces — typer.Exit subclass not leaking.
-        assert not isinstance(result.exception, typer.Exit) or result.exit_code == 1
+        assert not isinstance(result.exception, typer.Exit) or result.exit_code == 2
 
 
 class TestMessageQueue:
