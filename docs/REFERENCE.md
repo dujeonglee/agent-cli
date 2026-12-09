@@ -315,6 +315,8 @@ agent-cli run "task" -m gpt-4o-mini
 
 ### 환경변수
 
+노브 env(`agent-cli knobs` 표의 env 열 — `AGENT_CLI_MODEL`·`THINKING`·`GRAMMAR`·`TEMPERATURE`·`TOP_P`·`MAX_AGENTS`·`COMPACTION_RATIO`·`STREAM_IDLE_TIMEOUT_S`·`STREAM_MAX_ATTEMPTS`·`AUTO_APPROVE`·`AUDITOR`)의 잘못된 값은 같은 값을 플래그로 준 것처럼 세션을 세우기 전에 종료 코드 `2` 로 멈춥니다(v10.187.0 — 예: `Invalid value: AGENT_CLI_THINKING: expected one of off, on; got 'maybe'`). 빈 값은 미설정입니다. 플래그를 준 노브의 env 는 읽지 않습니다.
+
 | 변수 | config.json 키 | 설명 |
 |------|---------------|------|
 | `AGENT_CLI_ENDPOINT` | `endpoint` | 쓸 서버 이름 (v10.144.0) — `--endpoint` 다음, 세션 기록·config 의 `endpoint` 보다 앞선다. 없는 이름은 종료 코드 `2` |
@@ -640,7 +642,7 @@ agent-cli run "task description" [options]
 |---|---|
 | `0` | 답했다 — argv 질의의 답 사슬(질의 런 + 질의가 백그라운드 작업·`wait` 로 답을 미뤘으면 그 뒤 깨우기 런)의 **마지막 런**이 성공. 빈 답 성공도 0(파일은 안 생김). 목록 명령(`/help`·`/skills`·`@agents`·`@`) — `--resume` 없이 부르면 provider·서버·세션 없이 부트 전에 답하고 `sessions` 에 빈 세션을 남기지 않습니다(v10.127.1; `/help` 는 `--resume` 이어도 부트 전, 목록은 `--resume` 이면 살아난 상주 에이전트까지 보이도록 부트 뒤) |
 | `1` | 실패/무답 — LLM 호출 실패·max turns·실패한 `@agent task`·`/skill`, 못 찾은 명령(`Unknown command`·`Agent not found`). 잡히지 않은 예외도 1(traceback) |
-| `2` | 설정·사용법 오류 — 모르는 provider, 읽지 못한 `config.json`, 규칙을 어긴 `extra_headers`, 방언 없는 모델, 잘못된 옵션, 빈 질의(글도 이미지도 없다 — `query is empty`, 세션을 만들지 않는다) |
+| `2` | 설정·사용법 오류 — 모르는 provider, 읽지 못한 `config.json`, 규칙을 어긴 `extra_headers`, 방언 없는 모델, 잘못된 옵션, 빈 질의(글도 이미지도 없다 — `query is empty`, 세션을 만들지 않는다), 빈 `/sh`, 없는 `--resume` 세션, 없는 `--style`, 서버에 없는 모델(비대화식), 최소보다 작은 컨텍스트 창(`Unsupported model`), `--image`·`--video` 의 없는 파일·다른 형식·그 매체를 못 받는 모델, 노브 env 의 잘못된 값(v10.187.0 — 종전엔 이 중 env 는 조용히 기본값, 나머지는 1). 값은 맞는데 그때의 환경이 받지 못한 것(세션이 다른 프로세스에 열려 있음·포트 사용 중·`web` 패키지 미설치·서버에 닿지 못함)은 1 |
 | `130` | 사람이 멈췄다 — 답 사슬의 마지막 런이나 `@agent task`·`/skill` 질의가 정지로 끝났다(Ctrl+C 한 번·`/stop`·Stop everything, 명령의 에이전트를 ■·✕, v10.177.20 — 종전엔 1), 또는 Ctrl-C 로 중단(멈출 것이 없을 때, 또는 강제 종료) |
 | 신호 15 | SIGTERM 으로 끝났다(보드가 방을 끌 때·`kill`, v10.134.1) — 작업·모니터·에이전트를 거두고 세션을 저장한 뒤 신호 15 로 끝납니다. 셸에서는 `143`(128+15), 부모 프로세스는 "신호 15 로 죽음" 으로 봅니다 |
 
