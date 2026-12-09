@@ -136,7 +136,9 @@ def _option_help(command: str, option: str) -> str:
 
 
 def test_verbose_and_record_turns_help_say_what_they_do():
-    """``--verbose`` 는 화면에 아무것도 보이지 않고 기록만 한다; web 의 두 옵션은 설명이 없다 (A8)."""
-    assert _option_help("run", "--verbose") == "Show raw LLM response"
-    assert _option_help("web", "--verbose") == ""
-    assert _option_help("web", "--record-turns") == ""
+    """``--verbose`` 는 화면에 아무것도 보이지 않고 기록만 한다; web 도 run 과 같은 글이다 (A8)."""
+    assert _option_help("run", "--verbose") == (
+        "Record raw LLM responses to verbose.jsonl in the session folder."
+    )
+    for option in ("--verbose", "--record-turns"):
+        assert _option_help("web", option) == _option_help("run", option) != ""
