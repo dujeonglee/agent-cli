@@ -121,3 +121,22 @@ class TestC4Bootstrap:
 
         assert "resume" in inspect.signature(m.run).parameters
         assert "resume" in inspect.signature(m.web).parameters
+
+
+def _option_help(command: str, option: str) -> str:
+    import click
+    import typer
+
+    import agent_cli.main as m
+
+    cmd = typer.main.get_command(m.app).commands[command]
+    (param,) = [p for p in cmd.params if option in getattr(p, "opts", [])]
+    assert isinstance(param, click.Option)
+    return param.help or ""
+
+
+def test_verbose_and_record_turns_help_say_what_they_do():
+    """``--verbose`` 는 화면에 아무것도 보이지 않고 기록만 한다; web 의 두 옵션은 설명이 없다 (A8)."""
+    assert _option_help("run", "--verbose") == "Show raw LLM response"
+    assert _option_help("web", "--verbose") == ""
+    assert _option_help("web", "--record-turns") == ""

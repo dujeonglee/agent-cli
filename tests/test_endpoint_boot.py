@@ -305,6 +305,34 @@ class TestRunCommand:
         assert _Provider.made[0][1] == URL_HOME
 
 
+# ── 서버에 없는 모델 이름의 출처 (A7) ──────────────────────────
+
+
+class TestModelNotFoundSource:
+    """``source`` 는 그 이름이 실제로 온 곳 — 고칠 곳을 가리킨다."""
+
+    @pytest.fixture(autouse=True)
+    def _listed(self, monkeypatch):
+        monkeypatch.setattr(
+            model_check,
+            "list_models",
+            lambda *a, **k: model_check.ModelListing(
+                models=("m-home",), available=True
+            ),
+        )
+
+    def test_from_the_env(self, servers, monkeypatch):
+        monkeypatch.setenv("AGENT_CLI_MODEL", "nope")
+        r = _run("hi")
+        assert r.exit_code == 1, r.output
+        assert "source  --model" in r.output
+
+    def test_from_the_flag(self, servers):
+        r = _run("hi", "-m", "nope")
+        assert r.exit_code == 1, r.output
+        assert "source  --model" in r.output
+
+
 # ── web: 이어가기 질문은 부트 전 ───────────────────────────────
 
 
