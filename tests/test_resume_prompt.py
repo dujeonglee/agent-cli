@@ -43,7 +43,7 @@ class TestPickRecentSession:
         ws = str(tmp_path / "ws")
         sid = _make_session(ws)
 
-        session = _pick_recent_session(ws, lambda _p: "y")
+        session = _pick_recent_session(lambda _p: "y")
 
         assert session.session_id == sid
 
@@ -51,7 +51,7 @@ class TestPickRecentSession:
         ws = str(tmp_path / "ws")
         sid = _make_session(ws)
 
-        session = _pick_recent_session(ws, lambda _p: "  Y\n")
+        session = _pick_recent_session(lambda _p: "  Y\n")
 
         assert session.session_id == sid
 
@@ -59,7 +59,7 @@ class TestPickRecentSession:
         ws = str(tmp_path / "ws")
         _make_session(ws)
 
-        assert _pick_recent_session(ws, lambda _p: "n") is None
+        assert _pick_recent_session(lambda _p: "n") is None
         assert (
             len(list(session_mod._SESSIONS_DIR.iterdir())) == 1
         )  # 새 세션을 안 만든다
@@ -69,7 +69,7 @@ class TestPickRecentSession:
         ws = str(tmp_path / "ws")
         _make_session(ws)
 
-        assert _pick_recent_session(ws, lambda _p: "") is None
+        assert _pick_recent_session(lambda _p: "") is None
 
     def test_non_interactive_never_prompts(self, tmp_path):
         """prompt_fn=None (pipe / cron): always new, and the prompt reader is
@@ -77,16 +77,15 @@ class TestPickRecentSession:
         ws = str(tmp_path / "ws")
         _make_session(ws)
 
-        assert _pick_recent_session(ws, None) is None
+        assert _pick_recent_session(None) is None
 
     def test_no_sessions_starts_new_without_prompting(self, tmp_path):
-        """An empty workspace must NOT prompt — there is nothing to resume."""
-        ws = str(tmp_path / "empty-ws")
+        """An empty sessions root must NOT prompt — there is nothing to resume."""
 
         def _fail_prompt(_p):
             raise AssertionError("must not prompt when there is no session")
 
-        assert _pick_recent_session(ws, _fail_prompt) is None
+        assert _pick_recent_session(_fail_prompt) is None
 
     def test_picks_latest_of_several(self, tmp_path):
         """list_sessions sorts ascending by id (timestamp); the resume offer
@@ -106,6 +105,20 @@ class TestPickRecentSession:
                 )
             )
 
-        session = _pick_recent_session(ws, lambda _p: "y")
+        session = _pick_recent_session(lambda _p: "y")
 
         assert session.session_id == "1700000003"
+
+
+class TestSessionsCommand:
+    """`sessions` 는 이 폴더(세션 루트)의 세션만 — 다른 폴더를 고르는 옵션은 없다 (A3)."""
+
+    def test_workspace_option_is_gone(self, tmp_path):
+        from typer.testing import CliRunner
+
+        from agent_cli.main import app
+
+        _make_session(str(tmp_path / "ws"))
+        res = CliRunner().invoke(app, ["sessions", "-w", "/elsewhere"])
+        assert res.exit_code == 2
+        assert "No such option" in res.output

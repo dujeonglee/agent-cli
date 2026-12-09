@@ -121,3 +121,23 @@ class TestC4Bootstrap:
 
         assert "resume" in inspect.signature(m.run).parameters
         assert "resume" in inspect.signature(m.web).parameters
+
+
+def _option_help(command: str, option: str) -> str:
+    import typer
+
+    import agent_cli.main as m
+
+    # click 의 클래스로 isinstance 를 보지 않는다 — typer 0.29 는 click 을 품고 있어 빗나간다
+    cmd = typer.main.get_command(m.app).commands[command]
+    (param,) = [p for p in cmd.params if option in getattr(p, "opts", [])]
+    return getattr(param, "help", None) or ""
+
+
+def test_verbose_and_record_turns_help_say_what_they_do():
+    """``--verbose`` 는 화면에 아무것도 보이지 않고 기록만 한다; web 도 run 과 같은 글이다 (A8)."""
+    assert _option_help("run", "--verbose") == (
+        "Record raw LLM responses to verbose.jsonl in the session folder."
+    )
+    for option in ("--verbose", "--record-turns"):
+        assert _option_help("web", option) == _option_help("run", option) != ""

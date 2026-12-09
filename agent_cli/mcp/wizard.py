@@ -36,6 +36,7 @@ from rich.prompt import Confirm, IntPrompt, Prompt
 from rich.table import Table
 
 from agent_cli.fsio import atomic_write_json
+from agent_cli.mcp.adapter import MCP_PREFIX
 from agent_cli.mcp.client import CONNECT_TIMEOUT_S, humanize_error
 from agent_cli.mcp.config import _parse_server_config
 from agent_cli.paths import project_dir, user_dir
@@ -501,7 +502,11 @@ class McpWizard:
             if tools:
                 shown = " · ".join(tools[:5]) + (" · …" if len(tools) > 5 else "")
                 self.console.print(f"       [dim]{shown}[/]")
-            self.console.print(f"   [dim]The LLM calls these as {name}.<tool>.[/]")
+            # 실제 도구 이름 `mcp__{서버}__{도구}` (`adapter.mcp_tool_name`) — 이름은 `_ask_name` 이
+            # 함수 이름 문자로 받아 그대로 이름에 들어간다
+            self.console.print(
+                f"   [dim]The LLM calls these as {MCP_PREFIX}{name}__<tool>.[/]"
+            )
             return True
         self.console.print(f"   [red]✗[/] connection failed [dim]({secs:.1f}s)[/]")
         self.console.print(f"       [red]{msg}[/]")

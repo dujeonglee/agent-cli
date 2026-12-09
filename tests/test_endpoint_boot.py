@@ -305,6 +305,34 @@ class TestRunCommand:
         assert _Provider.made[0][1] == URL_HOME
 
 
+# ── 서버에 없는 모델 이름의 출처 (A7) ──────────────────────────
+
+
+class TestModelNotFoundSource:
+    """``source`` 는 그 이름이 실제로 온 곳 — 고칠 곳을 가리킨다."""
+
+    @pytest.fixture(autouse=True)
+    def _listed(self, monkeypatch):
+        monkeypatch.setattr(
+            model_check,
+            "list_models",
+            lambda *a, **k: model_check.ModelListing(
+                models=("m-home",), available=True
+            ),
+        )
+
+    def test_from_the_env(self, servers, monkeypatch):
+        monkeypatch.setenv("AGENT_CLI_MODEL", "nope")
+        r = _run("hi")
+        assert r.exit_code == 1, r.output
+        assert "source  AGENT_CLI_MODEL" in r.output
+
+    def test_from_the_flag(self, servers):
+        r = _run("hi", "-m", "nope")
+        assert r.exit_code == 1, r.output
+        assert "source  --model" in r.output
+
+
 # ── web: 이어가기 질문은 부트 전 ───────────────────────────────
 
 
@@ -315,7 +343,7 @@ class TestWebResumePromptBeforeBoot:
         monkeypatch.setattr(
             m,
             "_pick_recent_session",
-            lambda ws, fn: calls.append("ask") or None,
+            lambda fn: calls.append("ask") or None,
         )
 
         def _boot(*a, **k):
@@ -328,11 +356,36 @@ class TestWebResumePromptBeforeBoot:
         assert calls == ["ask", ("boot", None)]
         assert _sessions(servers) == []
 
+    def test_busy_port_leaves_no_session(self, servers, monkeypatch):
+        """``--port`` 이 이미 쓰이고 있으면 방이 서지 못한다 — 세션을 만들기 전에 끝난다 (A5)."""
+        import socket
+
+        monkeypatch.setattr(m, "_pick_recent_session", lambda fn: None)
+        held = socket.socket()
+        held.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        held.bind(("127.0.0.1", 0))
+        held.listen(1)
+        port = held.getsockname()[1]
+        try:
+            with (
+                patch("agent_cli.main.create_provider", _Provider),
+                patch("agent_cli.main._setup_mcp", return_value=(None, {})),
+            ):
+                r = CliRunner().invoke(
+                    m.app, ["web", "--no-browser", "--port", str(port)]
+                )
+        finally:
+            held.close()
+        assert r.exit_code == 1, r.output
+        assert _sessions(servers) == []
+        assert f"Cannot listen on 127.0.0.1:{port}" in r.output
+        assert "saved." not in r.output
+
     def test_resumed_session_boots_with_its_server(self, servers, monkeypatch):
         prior = session_mod.create_session(str(servers))
         prior.endpoint = "work"
         session_mod.save_meta(prior)
-        monkeypatch.setattr(m, "_pick_recent_session", lambda ws, fn: prior)
+        monkeypatch.setattr(m, "_pick_recent_session", lambda fn: prior)
         seen = []
 
         def _boot(*a, **k):

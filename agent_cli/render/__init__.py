@@ -296,7 +296,7 @@ def render_compaction_progress(
 
 
 def render_model_detected(
-    model: str, capabilities, provider: str, saved_path: str
+    model: str, capabilities, provider: str, saved_path: str | None
 ) -> None:
     _flush_thought()
     _renderer.model_detected(model, capabilities, provider, saved_path)

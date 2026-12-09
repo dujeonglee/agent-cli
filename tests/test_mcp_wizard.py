@@ -662,3 +662,10 @@ class TestRemoteAutodetect:
         import inspect
 
         assert inspect.signature(W.probe_server).parameters["warn"].default is False
+
+
+def test_probe_names_the_tools_as_the_model_calls_them():
+    """연결 확인 줄의 "모델이 부르는 이름" 은 실제 도구 이름이다 (A6)."""
+    w, buf = _wizard()
+    assert w._render_probe("echo1", True, "", ["echo"], 0.1)
+    assert "The LLM calls these as mcp__echo1__<tool>." in buf.getvalue()

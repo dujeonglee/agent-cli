@@ -313,6 +313,7 @@ def _select_endpoint(flag: str | None, recorded: str | None):
     from agent_cli.config import (
         ConfigError,
         EndpointError,
+        check_models_file,
         config_path,
         default_endpoint_name,
         endpoint_config,
@@ -326,6 +327,9 @@ def _select_endpoint(flag: str | None, recorded: str | None):
         name = pick_endpoint_name(flag, os.environ, recorded, default_endpoint_name())
         saved = sorted(list_endpoints()) if name is None else []
         values = endpoint_config(name) if name else env_endpoint_config()
+        # models.json 도 같은 규칙 (v10.186.0) — 못 읽은 표로 가면 바인딩을 잃고 탐지(모델 호출)로
+        # 넘어가 엉뚱한 "No dialect" 로 끝났다
+        check_models_file()
     except ConfigError as e:
         # 못 읽은 설정으로 계속 가면 기본값(공개 엔드포인트)이 된다 (v10.123.4)
         console.print(
@@ -594,7 +598,7 @@ def _verify_model_or_exit(
     base_url: str,
     credentials: Credentials,
     *,
-    explicit: bool,
+    origin: str,
     quiet: bool,
     source: str,
 ) -> str:
@@ -617,7 +621,6 @@ def _verify_model_or_exit(
         verify_model,
     )
 
-    origin = "--model" if explicit else source
     try:
         listing = verify_model(
             resolved_model, base_url, credentials, provider, origin=origin
@@ -773,8 +776,8 @@ def _setup_provider(
     )
     from agent_cli.providers.capabilities import (
         DEFAULT_CAPABILITIES,
+        last_detection,
         set_progress_callback,
-        was_runtime_detected,
     )
     from agent_cli.render import (
         render_model_detected,
@@ -797,7 +800,9 @@ def _setup_provider(
         provider,
         resolved_url,
         credentials,
-        explicit=explicit or bool(model),
+        # 그 이름이 온 곳 — 실패 문구가 고칠 곳을 가리킨다. 플래그가 아닌데 값이 있으면
+        # 부트가 env 에서 읽은 것이다(`_boot_model`: ``-m`` > ``AGENT_CLI_MODEL``).
+        origin="--model" if explicit else "AGENT_CLI_MODEL" if model else source,
         quiet=quiet,
         source=source,
     )
@@ -836,14 +841,19 @@ def _setup_provider(
             capabilities = user_caps
 
     if not quiet:
-        if was_runtime_detected():
+        detection = last_detection()
+        if detection is None:
+            render_model_loaded(resolved_model, capabilities)
+        else:
             from agent_cli.config import models_path_label
 
+            # 실제로 쓴 때만 "saved to" — 못 썼으면 경로 없이 (이유는 config 의 [warn] 줄)
             render_model_detected(
-                resolved_model, capabilities, provider, models_path_label()
+                resolved_model,
+                capabilities,
+                provider,
+                models_path_label() if detection else None,
             )
-        else:
-            render_model_loaded(resolved_model, capabilities)
 
     return (
         llm_provider,
@@ -1136,6 +1146,12 @@ _IMAGE_OPTION = typer.Option(
     "workspace are copied to .agent-cli/tmp/uploads/. Fails immediately when the "
     "model cannot view images (models.json supports_vision / probe).",
 )
+# run·web 이 같은 글을 쓴다 — 화면에는 아무것도 보이지 않고 세션 폴더에 기록한다
+_VERBOSE_HELP = "Record raw LLM responses to verbose.jsonl in the session folder."
+_RECORD_TURNS_HELP = (
+    "Append per-turn observability data to {session_dir}/turns.jsonl (recovery "
+    "analysis; structural metadata only, no prompts/responses)"
+)
 _VIDEO_OPTION = typer.Option(
     None,
     "--video",
@@ -1176,21 +1192,14 @@ def run(
         "--max-depth",
         help="Maximum subagent nesting depth",
     ),
-    verbose: bool = typer.Option(
-        False,
-        "--verbose",
-        "-v",
-        help="Show raw LLM response",
-    ),
+    verbose: bool = typer.Option(False, "--verbose", "-v", help=_VERBOSE_HELP),
     style: str | None = typer.Option(
         None,
         "--style",
         help="Renderer style: minimal (default) or custom renderer name",
     ),
     record_turns: bool = typer.Option(
-        True,
-        "--record-turns/--no-record-turns",
-        help="Append per-turn observability data to {session_dir}/turns.jsonl (recovery analysis; structural metadata only, no prompts/responses)",
+        True, "--record-turns/--no-record-turns", help=_RECORD_TURNS_HELP
     ),
     dialect: str | None = typer.Option(
         None,
@@ -1906,16 +1915,12 @@ def knobs(
 
 
 @app.command()
-def sessions(
-    workspace: str | None = typer.Option(
-        None, "--workspace", "-w", help="Filter by workspace path"
-    ),
-):
-    """List previous sessions. Use with 'web --resume <id>' to continue."""
+def sessions():
+    """List this folder's sessions. Use with 'web --resume <id>' to continue."""
     from agent_cli.session.store import list_sessions as _list_sessions
 
-    ws = workspace or os.getcwd()
-    session_list = _list_sessions(ws)
+    ws = os.getcwd()
+    session_list = _list_sessions()
     # 경로가 든 줄은 마크업으로 읽지 않고(`[x]` 가 든 경로) 80칸에서 끊지 않는다 — 복사해 쓸 수
     # 있도록 (v10.127.6, 1-A·1-B 의 경로 줄과 같은 방식).
     if not session_list:
@@ -2058,7 +2063,7 @@ def _print_session(s, indent: str = "  ") -> None:
         )
 
 
-def _pick_recent_session(workspace: str, prompt_fn):
+def _pick_recent_session(prompt_fn):
     """No ``--resume`` given: offer the most recent session (shown in the same
     format as the ``sessions`` command) and ask [y/N]. 'y' returns it; anything
     else (incl. Enter) returns None — the caller starts a new session.
@@ -2070,7 +2075,7 @@ def _pick_recent_session(workspace: str, prompt_fn):
     from agent_cli.session.store import list_sessions, load_session
 
     if prompt_fn is not None:
-        recent = list_sessions(workspace)
+        recent = list_sessions()
         if recent:
             last = recent[-1]  # list_sessions sorts by id (timestamp) ascending
             console.print(f"\n[{C['muted']}]Most recent session:[/]")
@@ -2251,8 +2256,10 @@ def web(
         0, "--max-turns", "-n", help="Max iterations per chat turn (0=unlimited)"
     ),
     max_depth: int = typer.Option(2, "--max-depth", help="Subagent nesting depth"),
-    verbose: bool = typer.Option(False, "--verbose", "-v"),
-    record_turns: bool = typer.Option(True, "--record-turns/--no-record-turns"),
+    verbose: bool = typer.Option(False, "--verbose", "-v", help=_VERBOSE_HELP),
+    record_turns: bool = typer.Option(
+        True, "--record-turns/--no-record-turns", help=_RECORD_TURNS_HELP
+    ),
     dialect: str | None = typer.Option(
         None,
         "--dialect",
@@ -2326,6 +2333,7 @@ def web(
         from agent_cli.render.web import WebRenderer
         from agent_cli.web.server import (
             WebServer,
+            bind_listener,
             create_app,
             pick_port,
             suppress_incomplete_response_log,
@@ -2361,7 +2369,7 @@ def web(
         session_resumed = _load_resume_session(resume)
     else:
         prompt_fn = input if sys.stdin.isatty() else None
-        session_resumed = _pick_recent_session(os.getcwd(), prompt_fn)
+        session_resumed = _pick_recent_session(prompt_fn)
         if session_resumed is not None:
             _claim_session(session_resumed)
             console.print(
@@ -2378,6 +2386,21 @@ def web(
         endpoint=endpoint,
         recorded_endpoint=session_resumed.endpoint if session_resumed else None,
     )
+
+    # 듣는 포트는 세션·MCP·워커보다 먼저 잡는다 — 못 잡으면 아무것도 남기지 않고 끝난다
+    # (종전엔 uvicorn 이 그 뒤에 바인드하다 실패해 빈 세션과 "Session … saved." 를 남겼다).
+    # ``--port`` 를 안 주면 0xC0DE(49374, "CODE")를 먼저, 쓰이고 있으면 OS 가 고른 포트.
+    resolved_port = port if port is not None else pick_port(host, 0xC0DE)
+    try:
+        listener = bind_listener(host, resolved_port)
+    except OSError as e:
+        console.print(
+            f"Cannot listen on {host}:{resolved_port}: {e.strerror or e}",
+            style=C["error"],
+            markup=False,
+            highlight=False,
+        )
+        raise typer.Exit(1) from None
 
     # MCP servers (v4.46.0: run 과 동형 배선 — 이전엔 web 만 미지원이었음)
     mcp_manager, mcp_tools = _setup_mcp()
@@ -2597,11 +2620,7 @@ def web(
     )
     worker.start()
 
-    # 4. Print URL + start uvicorn.
-    # When ``--port`` is omitted, prefer 0xC0DE (49374, "CODE") but fall back
-    # to an OS-assigned port if it's busy. Explicit ``--port N`` skips the
-    # probe — let uvicorn surface the bind error so the operator notices.
-    resolved_port = port if port is not None else pick_port(host, 0xC0DE)
+    # 4. Print URL + start uvicorn (on the listener bound above).
     display_host = "localhost" if host in ("0.0.0.0", "::") else host
     ui_url = f"http://{display_host}:{resolved_port}/?token={server.token}"
     console.print(
@@ -2718,7 +2737,7 @@ def web(
     prev_term = sigterm.install_for_server(server_obj)
     try:
         try:
-            server_obj.run()
+            server_obj.run(sockets=[listener])
         except KeyboardInterrupt:
             # Second Ctrl+C arrives here (the first was caught inside
             # uvicorn's serve loop). Suppress the traceback — finally

@@ -657,15 +657,13 @@ class Renderer(ABC):
         """
 
     def model_detected(
-        self, model: str, capabilities, provider: str, saved_path: str
+        self, model: str, capabilities, provider: str, saved_path: str | None
     ) -> None:
         """Newly detected model info. Default (C8): 코어 ``status`` 위임 —
         최소 구현(코어 7)만으로도 정보가 표출된다. 리치 표(스펙 카드)가
-        필요한 렌더러만 override."""
-        self.status(
-            "done",
-            f"model detected: {model} (provider={provider}, saved={saved_path})",
-        )
+        필요한 렌더러만 override. ``saved_path`` 는 탐지 결과를 실제로 쓴 표, 못 썼으면 None."""
+        saved = f", saved to {saved_path}" if saved_path else ""
+        self.status("done", f"model detected: {model} (provider={provider}{saved})")
 
     def model_loaded(self, model: str, capabilities) -> None:
         """Loaded model one-liner. Default (C8): 코어 ``status`` 위임."""

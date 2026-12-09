@@ -1711,7 +1711,7 @@ class WebRenderer(Renderer):
         self._persist_prompt_view(scope)
 
     def model_detected(
-        self, model: str, capabilities, provider: str, saved_path: str
+        self, model: str, capabilities, provider: str, saved_path: str | None
     ) -> None:
         # One-shot info — frontend can toast or log it. Capabilities is a
         # dataclass, expose only the safe public fields.

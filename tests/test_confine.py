@@ -10,11 +10,15 @@ python -c, variables).
 
 from __future__ import annotations
 
+import io
 import pathlib
 
 import pytest
+from rich.console import Console
 
-from agent_cli.tools import _confine
+import agent_cli.render as render_mod
+from agent_cli.render.minimal import MinimalRenderer
+from agent_cli.tools import _confine, shell
 from agent_cli.tools.edit_file import tool_edit_file
 from agent_cli.tools.result import ToolResult
 from agent_cli.tools.shell import tool_shell
@@ -701,3 +705,50 @@ class TestShellFalsePositives:
         from agent_cli.tools import shell
 
         assert shell._unquoted_mask is _confine._unquoted_mask
+
+
+# ── 물을 사람이 없을 때의 자동 승인 (A1) ──────────────────────────
+
+
+class _NoOneToAsk(MinimalRenderer):
+    """답을 받을 수 없는 표면 — 비대화형 ``run`` (stdin·stdout 이 터미널이 아님)."""
+
+    def can_prompt(self) -> bool:
+        return False
+
+
+class TestAutoApproveWhenNoOneCanBeAsked:
+    """안전 확인(경로 `guard`·위험 셸 `confirm_dangerous`)의 순서 하나: 자동 승인이 켜져 있으면 확인은 열리지
+    않는다. 열어야 하는데 답할 사람이 없으면 거절. 물을 수 없는 자리 × 자동 승인 켬/끔."""
+
+    @pytest.fixture
+    def surface(self, monkeypatch):
+        r = _NoOneToAsk(Console(file=io.StringIO(), width=200))
+        monkeypatch.setattr(render_mod, "get_renderer", lambda: r)
+        monkeypatch.setattr(shell, "_session_allowlist", set())
+        # 대상(`build`)이 임시 자리로 판정되지 않게 — 그 판정은 따로 본다
+        monkeypatch.setattr(_confine, "temp_targets_only", lambda c, k: False)
+        return r
+
+    def test_guard_auto_approve_off_is_refused(self, confined, surface):
+        _, outside = confined
+        denial = _confine.guard([str(outside / "x")], "write_file")
+        assert denial is not None and "no one can be asked" in denial.error
+
+    def test_guard_auto_approve_on_is_allowed(self, confined, surface):
+        _, outside = confined
+        surface.set_auto_approve(True)
+        assert _confine.guard([str(outside / "x")], "write_file") is None
+        assert "⚡ Auto-approved (no confirmation)" in surface.con.file.getvalue()
+
+    def test_shell_auto_approve_off_is_refused(self, surface):
+        denial = shell.confirm_dangerous("rm -rf build")
+        assert denial is not None and "no one can be asked" in denial.error
+
+    def test_shell_auto_approve_on_is_allowed(self, surface):
+        surface.set_auto_approve(True)
+        assert shell.confirm_dangerous("rm -rf build") is None
+        assert (
+            "⚡ Auto-approved (no confirmation): rm -rf build"
+            in surface.con.file.getvalue()
+        )
