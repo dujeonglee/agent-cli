@@ -35,7 +35,7 @@ def ws(tmp_path):
 
 def _changed(s: GitSnapshot) -> list[dict] | None:
     """기준점 ↔ 지금 디스크의 바뀐 파일 — `/api/changes` 가 읽는 `report().files`. 비교할 수 없으면 None."""
-    rep = s.report()
+    rep = s.report(s._disk_tree())
     return rep.files if rep is not None else None
 
 
@@ -118,7 +118,7 @@ def test_clear_empties_the_list_and_touches_nothing_else(ws):
     files = _files(ws)
     assert len(_changed(s)) == 2
 
-    new, n = s.clear()
+    new, n, _ = s.clear()
     assert new[1] == "cleared" and n == 2  # 비운 수는 같은 트리로 센 것
     assert _changed(s) == []
     assert s.baseline() == new
@@ -147,7 +147,7 @@ def test_undo_restores_the_previous_baseline_once(ws):
     assert s.undo_clear() is False  # 한 단계만
     assert s.baseline() == start
     # Clear 두 번 → Undo 는 첫 Clear 로
-    first, _ = s.clear()
+    first, _, _ = s.clear()
     (ws / "old.csv").write_text("two\n")
     s.clear()
     assert s.undo_clear() is True
@@ -176,7 +176,7 @@ def test_resume_keeps_the_first_session_start(ws):
 def test_clear_survives_a_new_process(ws):
     s = _store(ws, sid="s-1")
     (ws / "inventory.py").write_text("x\n")
-    cleared, _ = s.clear()
+    cleared, _, _ = s.clear()
     again = _store(ws, sid="s-1")
     assert again.baseline() == cleared
     assert _changed(again) == []
@@ -270,10 +270,10 @@ def test_clear_counts_what_is_on_disk_now_not_the_last_listing(ws):
     (ws / "inventory.py").write_text("x\n")
     (ws / "old.csv").unlink()
     (ws / "new.txt").write_text("n\n")
-    base, n = s.clear()
+    base, n, _ = s.clear()
     assert n == 3 and base[1] == "cleared"
     assert _changed(s) == []
-    _, again = s.clear()
+    _, again, _ = s.clear()
     assert again == 0
 
 
@@ -282,5 +282,5 @@ def test_clear_without_a_count_when_the_list_cannot_be_read(ws, monkeypatch):
     s = _store(ws)
     (ws / "inventory.py").write_text("x\n")
     monkeypatch.setattr(s, "report", lambda disk=None: None)
-    base, n = s.clear()
+    base, n, _ = s.clear()
     assert n is None and base[1] == "cleared"

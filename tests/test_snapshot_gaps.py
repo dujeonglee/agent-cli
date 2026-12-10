@@ -377,7 +377,7 @@ def test_checkpoint_failure_is_recorded_and_cleared(ws_locked):
     assert "secret.txt" in st.failure
     assert s.checkpoint("again", force=True) is None
     assert st.failing_since == first  # 첫 실패 시각을 지킨다
-    rep = s.report()  # "Snapshots are off" 가 아니다 — 안내 + 가능한 목록
+    rep = s.report(s._disk_tree())  # "Snapshots are off" 가 아니다 — 안내 + 가능한 목록
     assert rep is not None
     (n,) = rep.notices
     assert n["cause"] == "snapshot_failing" and n["dismissable"] is False
@@ -389,6 +389,6 @@ def test_checkpoint_failure_is_recorded_and_cleared(ws_locked):
     os.chmod(bad, 0o644)
     assert s.checkpoint("ok", force=True)
     assert st.failing_since == 0 and st.failure == ""
-    rep = s.report()
+    rep = s.report(s._disk_tree())
     assert rep.notices == []
     assert {f["path"] for f in rep.files} == {"a.txt", "secret.txt"}

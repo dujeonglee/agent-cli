@@ -141,9 +141,8 @@ def by_path(files):
 
 
 def look(s):
-    """웹과 같은 순서 — 기록을 지금과 맞추고(``sync_nested_records``) 센다."""
-    s.sync_nested_records()
-    return s.report()
+    """웹과 같은 셈 — 기록을 지금과 맞추고 센다(``recount``)."""
+    return s.recount()
 
 
 def files(s):
@@ -613,20 +612,20 @@ def test_listing_reads_only_and_sync_is_its_own_call(ws, situation):
         shutil.rmtree(sub / ".git")
     before = _all_refs(s)
     for _ in range(2):
-        rep = s.report()
+        rep = s.report(s._disk_tree())
         s.change_diff("git-proj/util.py")
         s.change_diff("lib-x")
         assert _all_refs(s) == before
     assert rep.notices == []  # 저장된 기록 그대로 센다
     assert [r["state"] for r in rep.repos if r["path"] == "lib-x"] == []
-    assert s.sync_nested_records() is True
+    assert s.sync_nested_records(s._disk_tree()) is True
     assert _all_refs(s) != before
-    after = s.report()
+    after = s.report(s._disk_tree())
     if situation == "new":
         assert [r["state"] for r in after.repos] == ["normal", "new"]
     else:
         assert [n["cause"] for n in after.notices] == [situation]
-    assert s.sync_nested_records() is False  # 이미 맞다
+    assert s.sync_nested_records(s._disk_tree()) is False  # 이미 맞다
 
 
 def test_index_reading_calls_use_our_copy_of_the_nested_index(ws):

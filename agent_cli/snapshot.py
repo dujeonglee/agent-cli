@@ -759,20 +759,20 @@ class GitSnapshot:
             return None
         return parse_raw(st.stdout), parse_numstat(ns.stdout)
 
-    def sync_nested_records(self) -> bool:
-        """하위 저장소 기록을 지금과 맞춘다 — 기준을 잃은 저장소(rebase+gc·다시 clone)는 그
+    def sync_nested_records(self, disk: DiskTree) -> bool:
+        """하위 저장소 기록을 ``disk``(지금 디스크의 트리)와 맞춘다 — 기준을 잃은 저장소(rebase+gc·다시 clone)는 그
         저장소만 지금으로 다시 기록하고 안내를 단다, ``.git`` 이 지워진 폴더는 일반 폴더
         기록으로, 기록에 없는 새 저장소(지금 트리의 새 gitlink)는 그 순간으로 기록한다
         (:meth:`NestedRepos.reconcile`). **기록 ref 를 쓰는 셈은 이것뿐** — :meth:`report`·
-        :meth:`changes`·:meth:`change_diff` 는 읽기만 한다. 웹은 목록을 세기 전에 이것을
-        부른다("발견한 순간" 이 곧 패널을 센 순간). 기록이 바뀌었으면 True."""
+        :meth:`changes`·:meth:`change_diff` 는 읽기만 한다. :meth:`recount` 가 세기 전에
+        이것을 부른다("발견한 순간" 이 곧 패널을 센 순간). 기록이 바뀌었으면 True."""
         base = self.baseline()
         for _ in range(3):
             ref, rc, record = self._active_record(base)
             if ref is None or record is None:
                 return False
             verdicts = {r.path: self._nested.observe(r, r.path) for r in record.repos}
-            tree = self._disk_tree().tree
+            tree = disk.tree
             ws = self._workspace_diff(base[0], tree, record) if tree else None
             if tree is None or ws is None:
                 return False
@@ -795,7 +795,16 @@ class GitSnapshot:
             )  # 그 사이 다른 셈·Clear 가 기록을 옮겼다 — 다시
         return False
 
-    def report(self, disk: DiskTree | None = None) -> ChangeReport | None:
+    def recount(self, disk: DiskTree | None = None) -> ChangeReport | None:
+        """Changes 패널 한 번의 셈 — 디스크 트리 하나로(``disk`` 를 주면 그것, 없으면 지금
+        만든다) 하위 저장소 기록을 맞추고(:meth:`sync_nested_records`) 센다(:meth:`report`).
+        목록을 돌려주는 경로는 모두 이것을 거친다."""
+        if disk is None:
+            disk = self._disk_tree()
+        self.sync_nested_records(disk)
+        return self.report(disk)
+
+    def report(self, disk: DiskTree) -> ChangeReport | None:
         """기준점 ↔ 지금 디스크 — 워크스페이스 파일 + 기록이 있는 하위 저장소 안의 파일,
         하위 저장소 그룹 머리와 안내 줄. 읽기만 한다(기록·ref·실제 색인 불변) — 기록을
         지금과 맞추는 것은 :meth:`sync_nested_records`. 비교할 수 없으면 None.
@@ -803,14 +812,12 @@ class GitSnapshot:
         안내 줄은 기록에 남은 것(기준 잃음 — ✕ 로 닫는다) 앞에 셀 때마다 정하는 것
         (``dismissable: False`` — 닫을 수 없다): 체크포인트가 실패하고 있음
         (``snapshot_failing``), 커밋 없는 하위 저장소.
-        지금 디스크를 못 읽으면(``add`` 실패) 마지막 스냅샷(HEAD)까지의 목록 + 실패 안내.
-        ``disk`` 를 주면 그 트리로 센다(:meth:`clear` 가 기준으로 찍을 바로 그 트리)."""
+        지금 디스크(``disk``)를 못 읽었으면(``add`` 실패) 마지막 스냅샷(HEAD)까지의 목록 +
+        실패 안내."""
         base = self.baseline()
         if not base:
             return None
         _, _, record = self._active_record(base)
-        if disk is None:
-            disk = self._disk_tree()
         tree = disk.tree or self.head()
         ws = self._workspace_diff(base[0], tree, record) if tree else None
         if tree is None or ws is None:
@@ -903,15 +910,18 @@ class GitSnapshot:
             lines = lines[:max_lines] + [f"… truncated, {more} more lines"]
         return "\n".join(lines), ""
 
-    def clear(self) -> tuple[tuple[str, str, int], int | None] | None:
+    def clear(
+        self,
+    ) -> tuple[tuple[str, str, int], int | None, ChangeReport | None] | None:
         """지금 디스크를 새 기준점으로 — 그 트리를 커밋(부모 HEAD, 라벨
         ``BASELINE_LABEL``)하고 ``BASELINE_REF`` 를 옮긴다. 옮기기 전 기준점 커밋은
         ``BASELINE_PREV_REF`` 에(Undo 한 단계). 하위 저장소도 지금 상태로 다시 기록해
         ``NESTED_BASELINE_REF`` 로(이전 기록은 ``NESTED_BASELINE_PREV_REF``) — ref 넷을 한
-        트랜잭션으로. HEAD·색인·파일은 건드리지 않는다. ``(새 기준점, 비운 항목 수)`` 를
-        돌려준다(실패 None) — 수는 이전 기준점 ↔ 새 기준점으로 찍는 **같은 트리**로 센다
+        트랜잭션으로. HEAD·색인·파일은 건드리지 않는다. ``(새 기준점, 비운 항목 수, 새 목록)``
+        을 돌려준다(실패 None) — 수는 이전 기준점 ↔ 새 기준점으로 찍는 **같은 트리**로 센다
         (:meth:`report` 의 항목 수, v10.144.2): 화면의 낡은 목록이 아니고 셈과 기준 잡기
-        사이에 디스크가 바뀌는 틈도 없다. 셀 수 없으면(``report`` 가 None) 수는 None."""
+        사이에 디스크가 바뀌는 틈도 없다. 셀 수 없으면(``report`` 가 None) 수는 None.
+        새 목록도 그 트리로 다시 센 것(:meth:`recount`)이라 워크스페이스 항목이 0 이다."""
         if not self.enabled:
             return None
         with self._lock:  # Clear·Undo 끼리의 순서 — ref 들을 함께 옮긴다
@@ -948,7 +958,7 @@ class GitSnapshot:
             ]
             if not self._update_refs(ops):
                 return None
-            return (new, "cleared", when), cleared
+            return (new, "cleared", when), cleared, self.recount(disk)
 
     def undo_clear(self) -> bool:
         """마지막 Clear 를 되돌린다 — 한 단계만(두 번째는 무동작, False). 이전 기준점이
