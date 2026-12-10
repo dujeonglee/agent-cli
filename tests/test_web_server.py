@@ -3947,8 +3947,8 @@ class TestChangesEndpoints:
         orig = store.clear
 
         def no_count():
-            base, _ = orig()
-            return base, None
+            base, _, rep = orig()
+            return base, None, rep
 
         monkeypatch.setattr(store, "clear", no_count)
         got = client.post("/api/changes/clear?token=testtoken").json()
@@ -3958,7 +3958,7 @@ class TestChangesEndpoints:
         """저장소는 있으나 기준점·목록을 못 센다 → ``unreadable``(웹이 정한다)."""
         _, client, store = ws
         q = "/api/changes?token=testtoken"
-        monkeypatch.setattr(store, "report", lambda: None)
+        monkeypatch.setattr(store, "recount", lambda: None)
         store.stats.failure = "fatal: index file corrupt"
         got = client.get(q).json()
         assert got == {
@@ -4000,6 +4000,28 @@ class TestChangesEndpoints:
         assert [f["path"] for f in undo["files"]] == ["a.py", "new.md"]
         again = client.post("/api/changes/undo" + q).json()
         assert again["undone"] is False and len(again["files"]) == 2
+
+    def test_one_disk_tree_per_request(self, ws, monkeypatch):
+        """디스크 트리(가장 비싼 일 — 임시 색인 ``add``)를 요청마다 몇 번 만드는가."""
+        w, client, store = ws
+        q = "?token=testtoken"
+        orig = store._disk_tree
+        calls = []
+
+        def counted():
+            calls.append(1)
+            return orig()
+
+        monkeypatch.setattr(store, "_disk_tree", counted)
+        (w / "a.py").write_text("one\nTWO\n")
+        for method, path in (
+            ("get", "/api/changes"),
+            ("post", "/api/changes/clear"),
+            ("post", "/api/changes/undo"),
+        ):
+            calls.clear()
+            assert getattr(client, method)(path + q).status_code == 200
+            assert len(calls) == 1, path
 
     def test_git_runs_off_the_event_loop(self):
         """git 을 부르는 경로는 실행기에서 — 큰 워크스페이스가 SSE 를 막지 않게."""
@@ -4168,6 +4190,4 @@ class TestChangesEndpoints:
         payload = src[
             src.index("def _changes_payload") : src.index("async def _in_executor")
         ]
-        assert payload.index("store.sync_nested_records()") < payload.index(
-            "store.report()"
-        )
+        assert "store.recount()" in payload

@@ -167,7 +167,9 @@ list→at 우회 시퀀스 수, db-wal·financial 통과(35B 가 민감). 테스
   체크포인트와 같은 pathspec 으로 `add -A --force` → `write-tree`. 실제 색인을 **mtime 까지** 복사해 시작한다 —
   stat 캐시로 안 바뀐 파일을 다시 해시하지 않되, 새 mtime 의 복사본은 racy-git 검사를 꺼 같은 초·같은 크기 편집을
   놓친다(실측). 실제 색인·HEAD·`_last_checkpoint` 를 건드리지 않으므로 런 도중에 불러도 체크포인트와 엉키지 않고
-  `_lock` 도 잡지 않는다.
+  `_lock` 도 잡지 않는다. 가장 비싼 일이라 **한 번의 셈은 트리 하나로** 한다 — `GitSnapshot.recount(disk)` 가 그 트리로
+  하위 저장소 기록을 맞추고(`sync_nested_records(disk)`) 센다(`report(disk)`). 웹 목록·Undo·안내 닫기는 요청마다 한 번,
+  Clear 는 기준점으로 찍은 트리를 새 목록에도 쓴다(그 사이 바뀐 파일은 다음 셈에 나온다).
 - **목록·diff**: 기준 커밋 ↔ 그 트리의 `diff --no-renames -z`(`--name-status`·`--numstat`) — 이름 바뀜은 D+A, 바이너리는
   줄 수 없음. 파일 diff 는 `relative` 로 경로를 검사하고 `CHANGE_DIFF_MAX_LINES` 에서 자른다.
 - **Clear**: 지금 트리를 `commit-tree`(부모 HEAD, 라벨 `baseline (cleared)`) 하고 이전 기준 커밋을
@@ -181,7 +183,7 @@ list→at 우회 시퀀스 수, db-wal·financial 통과(35B 가 민감). 테스
   그리고 📁 Workspace files 서랍 머리 아래 **늘 서 있는 한 줄** — N(강조, `View changes ›`)·0(흐림, `Open ›`
   — 빈 패널)·꺼짐(점선, 누를 수 없음, 까닭 한 줄).
 - **Clear 는 늘 눌린다**(v10.144.2, 사용자 결정): 화면 숫자는 마지막으로 센 때의 것이라 밖에서 디스크가 바뀌면
-  (git reset 등) 화면 0·실제 N 일 수 있다. 토스트의 수는 `clear()` 가 돌려주는 `(기준점, 비운 수)` 의 수 — 새
+  (git reset 등) 화면 0·실제 N 일 수 있다. 토스트의 수는 `clear()` 가 돌려주는 `(기준점, 비운 수, 새 목록)` 의 수 — 새
   기준점으로 찍는 **같은 트리**로 `report(disk)` 가 센 것이라 셈과 기준 잡기 사이에 틈이 없다(서버는 실행기
   한 번). 웹 응답 `cleared` — 셀 수 없었으면 `null` 이고 토스트는 수 없이 `List cleared.`
 - **꺼진 까닭**: runtime 은 실패한 저장소를 남기지 않는다(도구 광고·훅이 `get_snapshot` 을 본다). 대신
@@ -224,7 +226,7 @@ list→at 우회 시퀀스 수, db-wal·financial 통과(35B 가 민감). 테스
   다시 기록 + 안내) / 첫 커밋 다름 → 다시 clone(같은 처리, 원인만 다름) / 폴더 없음 → `D P/` 요약 한 줄 / 폴더 있는데
   저장소 아님 → 일반 폴더 기록(그 순간의 그 폴더 트리가 기준, 워크스페이스 그룹으로; 안내) / 기록에 없는 저장소(지금
   트리의 새 gitlink) → 그 순간으로 기록하고 `A P/` 요약 한 줄. 기록을 고치는 것은 **`GitSnapshot.sync_nested_records`
-  하나뿐**이다 — 목록(`report`·`changes`)과 diff(`change_diff`)는 읽기만 한다(우리 저장소에 내용 객체를 쓰는 것은 트리를
+  하나뿐**이다 — 목록(`report`)과 diff(`change_diff`)는 읽기만 한다(우리 저장소에 내용 객체를 쓰는 것은 트리를
   만드는 방법일 뿐, ref·색인·기록은 그대로). 웹은 `GET /api/changes`·Undo 에서 셈 앞에 그것을 부른다 — "발견한 순간" 이
   곧 패널을 센 순간이다. 겨룸은 잠금 대신 `update-ref <ref> <new> <old>`, 지면 다시 읽는다.
 - **하위 저장소는 읽기만**: 하위 git 호출은 `GIT_OPTIONAL_LOCKS=0`·`core.fsmonitor=false`·`--no-ext-diff`·`--no-textconv`.

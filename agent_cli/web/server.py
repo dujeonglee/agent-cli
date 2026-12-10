@@ -1446,18 +1446,19 @@ def create_app(server: WebServer) -> FastAPI:
         }
 
     def _changes_payload(store) -> dict:
-        """다시 셀 때 하위 저장소 기록을 지금과 맞추고(``sync_nested_records`` — 기준 잃음·
-        새 저장소) 센다(``report`` — 읽기만). 목록을 돌려주는 경로는 모두 이것을 거친다.
+        """다시 센 목록(``store.recount`` — 하위 저장소 기록을 지금과 맞추고 센다).
         저장소가 없으면 runtime 이 남긴 까닭(``snapshot_off``) — 남긴 것이 없으면 이
         프로세스가 저장소를 세운 적이 없는 것이라 ``init_failed``."""
         if store is None:
             off = snapshot_off() or ("init_failed", "no snapshot repository")
             return _changes_off(*off)
-        store.sync_nested_records()
-        base = store.baseline()
+        rep = store.recount()
+        return _changes_body(store, store.baseline(), rep)
+
+    def _changes_body(store, base, rep) -> dict:
+        """기준점과 센 목록으로 응답을 만든다 — 목록을 돌려주는 경로는 모두 이것을 거친다."""
         if base is None:
             return _changes_off("unreadable", "no baseline commit")
-        rep = store.report()
         if rep is None:
             return _changes_off("unreadable", store.stats.failure or "git diff failed")
         return {
@@ -1498,15 +1499,16 @@ def create_app(server: WebServer) -> FastAPI:
     async def changes_clear():
         """지금 디스크를 새 기준점으로 — 목록만 비운다(파일은 그대로). 새 목록과
         ``cleared``(비운 항목 수 — Clear 가 기준으로 찍은 트리로 센 것, 화면 목록이 아니다;
-        셀 수 없었으면 null)를 준다. 셈과 기준 잡기는 ``store.clear`` 한 호출(실행기
-        한 번) 안이라 다른 뷰어의 Clear·Undo 가 그 사이에 끼지 않는다. 다시 셀 때 하위 저장소 기록을 지금과 맞춘다(기준 잃음·새 저장소)."""
+        셀 수 없었으면 null)를 준다. 셈·기준 잡기·새 목록은 ``store.clear`` 한 호출(실행기
+        한 번, 디스크 트리 하나) 안이라 다른 뷰어의 Clear·Undo 가 그 사이에 끼지 않는다."""
         store = _changes_store()
         if store is None:
             raise HTTPException(status_code=409, detail="snapshots are off")
         done = await _in_executor(store.clear)
         if done is None:
             raise HTTPException(status_code=500, detail="clear failed")
-        return {"cleared": done[1], **await _in_executor(_changes_payload, store)}
+        base, cleared, rep = done
+        return {"cleared": cleared, **_changes_body(store, base, rep)}
 
     @app.post("/api/changes/notices/dismiss")
     async def changes_dismiss(request: Request):

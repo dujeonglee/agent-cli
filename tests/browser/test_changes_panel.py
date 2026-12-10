@@ -1081,7 +1081,12 @@ def test_clear_toast_without_a_count(stack, page, ws, monkeypatch):
     _edit(ws)
     store = get_snapshot(ws)
     orig = store.clear
-    monkeypatch.setattr(store, "clear", lambda: (orig()[0], None))
+
+    def clear_uncounted():
+        base, _, rep = orig()
+        return base, None, rep
+
+    monkeypatch.setattr(store, "clear", clear_uncounted)
     errors = _open(page, stack)
     page.wait_for_function(f"() => {_BADGE_EXPR} === '3'", timeout=8000)
     page.click("#changes-badge")
