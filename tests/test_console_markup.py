@@ -77,7 +77,7 @@ def test_sh_output_is_printed_verbatim(isolated):
 def test_exception_text_from_image_flag(isolated):
     """예외 문자열: ``--image`` 의 ValueError(없는 파일 경로가 든다)."""
     r = CliRunner().invoke(app, ["run", "hi", "--image", f"no{_CLOSE}.png"])
-    assert r.exit_code == 1, r.output
+    assert r.exit_code == 2, r.output
     assert f"--image: no{_CLOSE}.png: no such file" in r.output
 
 

@@ -50,7 +50,7 @@ v10.42.0 까지 같은 노브가 세 표면에 손으로 따로 배선돼 있었
 | `auditor` | `--auditor/--no-auditor` | `AGENT_CLI_AUDITOR` | bool | off | auditor |
 | `model` | `--model` / `-m` | `AGENT_CLI_MODEL` | 이름 | None(config `default_model` → 프로바이더 기본) | binding |
 
-범위 보정(clamp)은 종전처럼 소유자의 setter 가 한다(`set_compaction_ratio`·`set_max_agents` …). 잘못된 CLI 값은 즉시 실패(`typer.BadParameter`, 세션을 세우기 전), 잘못된 env 값은 기본값으로 떨어진다(종전 env 들의 동작 그대로).
+범위 보정(clamp)은 종전처럼 소유자의 setter 가 한다(`set_compaction_ratio`·`set_max_agents` …). 잘못된 값은 표면과 무관하게 즉시 실패한다(`typer.BadParameter`, 종료 코드 2, 세션을 세우기 전) — CLI 값, 그리고 플래그로 주지 않은 노브의 env 값(v10.187.0; 종전엔 env 는 기본값으로 떨어졌다).
 
 ### 2.2 부팅 순서
 
@@ -102,7 +102,7 @@ typer 는 함수 시그니처에서 옵션을 만든다. `knob_options` 는 `ins
 - README 의 env 표와 CLI 표가 표의 env·플래그를 전부 싣는다.
 - 표의 기본값 = 소유자가 아무 노브 없이 시작한 값(기본값이 둘이 되지 않게).
 - 각 노브의 `set` 이 자기 소유자를 실제로 바꾸고 `get` 으로 되돌아온다.
-- 우선순위 CLI > env > 기본값; 잘못된 CLI 값은 `BadParameter`, 잘못된 env 는 기본값.
+- 우선순위 CLI > env > 기본값; 잘못된 CLI 값·env 값은 `BadParameter`.
 - 서브에이전트 ctx 는 부모의 사고·문법 값을 **복사**로 물려받는다.
 
 ## 5. 다음 단계

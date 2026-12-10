@@ -97,11 +97,11 @@ def test_help_output_contains_every_run_command(isolated, monkeypatch):
 
 def test_listings_with_resume_take_the_old_path(isolated, monkeypatch):
     """--resume 이면 세션이 이미 있고, 살아난 상주 에이전트가 목록에 들어가야 한다 —
-    목록은 부트 뒤 펌프 라우팅으로 (resume 은 없는 id 라 그 전에 1 로 끝난다)."""
+    목록은 부트 뒤 펌프 라우팅으로 (resume 은 없는 id 라 그 전에 2 로 끝난다)."""
     monkeypatch.setattr(m, "_bootstrap_provider", _no_boot)
     for query in ("/skills", "@agents", "@"):
         r = CliRunner().invoke(m.app, ["run", query, "--resume", "nope"])
-        assert r.exit_code == 1, r.output
+        assert r.exit_code == 2, r.output
         assert "Session 'nope' not found" in r.output
     # /help 는 세션에 기대는 것이 없어 --resume 이어도 부트 전에 답한다
     r = CliRunner().invoke(m.app, ["run", "/help", "--resume", "nope"])

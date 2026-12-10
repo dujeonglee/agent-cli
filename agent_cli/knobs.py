@@ -13,9 +13,8 @@
 sticky 를 모르고, 표면은 어떤 노브가 있는지 모른다. 새 노브는 선언 한 줄이다.
 
 우선순위는 **CLI 인자 > env > 기본값**, 전부 세션 한정(재시작 시 다시 해석).
-잘못된 CLI 값은 즉시 실패(`typer.BadParameter`), 잘못된 env 값은 기본값으로
-떨어진다(종전 env 들의 동작 그대로 — 헤드리스에서 오타가 세션을 못 세우는 것과
-조용히 기본값으로 가는 것 사이의 기존 결정).
+잘못된 값은 어느 표면으로 주든 같은 검사를 받는다 — CLI 값도, 플래그로 주지 않은
+노브의 env 값도 세션을 세우기 전에 `typer.BadParameter`(종료 코드 2) 로 실패한다.
 
 상태 소유자는 흩어져 있다(ctx·registry·renderer·auditor). `KnobSession` 이 그
 넷을 한 묶음으로 들고, 각 노브의 ``get``/``set`` 이 자기 소유자만 만진다.
@@ -227,14 +226,11 @@ class Knob:
         return self.kind.parse(text)
 
     def env_value(self, environ: Mapping[str, str] | None = None) -> Any:
-        """env 표면 — 미설정·빈 값·잘못된 값은 None(= 기본값으로)."""
+        """env 표면 — 미설정·빈 값은 None(= 기본값으로), 잘못된 값은 ``ValueError``."""
         raw = (os.environ if environ is None else environ).get(self.env, "")
         if not str(raw).strip():
             return None
-        try:
-            return self.parse(raw)
-        except ValueError:
-            return None
+        return self.parse(raw)
 
     def resolve(self, cli_value: Any = None, environ=None) -> Any:
         """CLI 인자 > env > 기본값."""
@@ -851,8 +847,9 @@ def apply_all(session: KnobSession, values: Mapping[str, Any]) -> None:
 def knob_options(fn: Callable) -> Callable:
     """`run`/`web` 에 노브 플래그 전부를 붙이는 데코레이터 — 두 명령이 같은
     표에서 같은 플래그를 받으니 어긋날 수 없다. 꾸며진 함수는 ``knob_args``
-    키워드 하나로 ``{name: parsed_value}``(준 것만)를 받는다. 잘못된 값은
-    여기서 `typer.BadParameter` — 세션을 세우기 전에 실패한다."""
+    키워드 하나로 ``{name: parsed_value}``(준 것만)를 받는다. 잘못된 값(플래그,
+    또는 플래그로 주지 않은 노브의 env)은 여기서 `typer.BadParameter` — 세션을
+    세우기 전에 실패한다."""
     import typer
 
     # `from __future__ import annotations` 모듈의 함수는 주석이 문자열이다 —
@@ -898,6 +895,14 @@ def knob_options(fn: Callable) -> Callable:
                 knob_args[knob.name] = knob.parse(raw)
             except ValueError as exc:
                 raise typer.BadParameter(f"{knob.flag}: {exc}") from None
+        # 플래그로 주지 않은 노브의 env — 부트가 읽을 값을 같은 검사로 먼저 본다
+        for knob in KNOBS:
+            if knob.name in knob_args:
+                continue
+            try:
+                knob.env_value()
+            except ValueError as exc:
+                raise typer.BadParameter(f"{knob.env}: {exc}") from None
         return fn(*args, knob_args=knob_args, **kwargs)
 
     wrapper.__signature__ = sig.replace(parameters=base + extra)  # type: ignore[attr-defined]

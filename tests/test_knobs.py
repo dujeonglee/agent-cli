@@ -108,20 +108,17 @@ class TestKinds:
 
 
 class TestResolution:
-    """CLI 인자 > env > 기본값. 잘못된 env 는 기본값으로(종전 env 들의 동작)."""
+    """CLI 인자 > env > 기본값. 잘못된 env 는 플래그와 같이 거절(``ValueError``)."""
 
     @pytest.mark.parametrize(
         "name,env,expected",
         [
             ("thinking", None, "off"),  # v9.24.8: 미설정은 끔
             ("thinking", "ON", "on"),
-            ("thinking", "auto", "off"),  # v10.72.0: auto 는 없다 — 모르는 값은 끔
-            ("thinking", "bogus", "off"),
             ("grammar", None, "auto"),
             ("grammar", "off", "off"),
             ("max_agents", None, 10),
             ("max_agents", "3", 3),
-            ("max_agents", "abc", 10),
             ("compaction_ratio", "0.6", 0.6),
             ("compaction_ratio", "", 1.0),
             ("stall", "900", 900),
@@ -137,6 +134,20 @@ class TestResolution:
         knob = KNOB_BY_NAME[name]
         environ = {} if env is None else {knob.env: env}
         assert knob.resolve(None, environ) == expected
+
+    @pytest.mark.parametrize(
+        "name,env",
+        [
+            ("thinking", "auto"),  # v10.72.0: auto 는 없다
+            ("thinking", "bogus"),
+            ("max_agents", "abc"),
+            ("auto_approve", "maybe"),
+        ],
+    )
+    def test_bad_env_is_refused(self, name, env):
+        knob = KNOB_BY_NAME[name]
+        with pytest.raises(ValueError):
+            knob.resolve(None, {knob.env: env})
 
     def test_cli_beats_env(self):
         knob = KNOB_BY_NAME["max_agents"]

@@ -324,12 +324,12 @@ class TestModelNotFoundSource:
     def test_from_the_env(self, servers, monkeypatch):
         monkeypatch.setenv("AGENT_CLI_MODEL", "nope")
         r = _run("hi")
-        assert r.exit_code == 1, r.output
+        assert r.exit_code == 2, r.output
         assert "source  AGENT_CLI_MODEL" in r.output
 
     def test_from_the_flag(self, servers):
         r = _run("hi", "-m", "nope")
-        assert r.exit_code == 1, r.output
+        assert r.exit_code == 2, r.output
         assert "source  --model" in r.output
 
 

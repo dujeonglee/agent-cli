@@ -11,19 +11,29 @@ from __future__ import annotations
 import json
 import os
 import signal
+import struct
 import subprocess
 import threading
+import zlib
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 from typer.testing import CliRunner
 
 import agent_cli.main as M
+from agent_cli import model_check
 from agent_cli.main import app
 from agent_cli.providers.base import LLMResponse
-from agent_cli.providers.capabilities import DEFAULT_CAPABILITIES
+from agent_cli.providers.capabilities import (
+    DEFAULT_CAPABILITIES,
+    ModelCapabilities,
+    UnsupportedModelError,
+)
 from tests.binding_support import make_binding
 from tests.oracle.driver import until
+from tests.test_media_video import mp4_bytes
 
 
 class _Provider:
@@ -281,3 +291,153 @@ def test_two_runs_in_one_second_get_two_sessions(isolated, monkeypatch):
     for _ in range(2):
         assert _run(_Provider(_complete("done")), "hi").exit_code == 0
     assert _session_dirs(isolated) == ["1800000000", "1800000001"]
+
+
+# ── 사용자가 준 값이 틀려 세션을 열기 전에 멈춘 실행 ────────────────────────
+# 전부 종료 코드 2 — 설정·사용법 오류. 값은 맞는데 환경이 받지 못한 것(세션 잠김·포트·서버)은 1.
+
+_URL = "http://127.0.0.1:1/v1"
+
+
+def _usage_case(*args, **patches):
+    """부트까지 진짜로 태우되 서버·MCP 는 가짜로 — 세션이 생기지 않는 것도 함께 본다."""
+    before = _session_dirs(Path.cwd())
+    with patch("agent_cli.main._setup_mcp", return_value=(None, {})):
+        r = CliRunner().invoke(app, list(args))
+    assert _session_dirs(Path.cwd()) == before, r.output
+    return r
+
+
+@pytest.mark.parametrize("cmd", ["run", "web"])
+def test_unknown_resume_id(isolated, cmd):
+    extra = ["hi"] if cmd == "run" else ["--no-browser"]
+    r = _usage_case(cmd, *extra, "--resume", "nosuch-id")
+    assert r.exit_code == 2, r.output
+    assert "Session 'nosuch-id' not found." in r.output
+
+
+def test_unknown_style(isolated):
+    r = _usage_case("run", "hi", "--style", "bogus")
+    assert r.exit_code == 2, r.output
+    assert "bogus" in r.output
+
+
+@pytest.mark.parametrize(
+    "flag,name,data,word",
+    [
+        ("--image", "nope.png", None, "no such file"),
+        ("--video", "nope.mp4", None, "no such file"),
+        ("--image", "a.txt", b"plain text\n", "not a PNG/JPEG/GIF/WebP image"),
+    ],
+)
+def test_bad_media_file(isolated, flag, name, data, word):
+    if data is not None:
+        (isolated / name).write_bytes(data)
+    r = _usage_case("run", "hi", flag, name)
+    assert r.exit_code == 2, r.output
+    assert word in r.output
+
+
+def test_empty_sh(isolated):
+    r = _usage_case("run", "/sh")
+    assert r.exit_code == 2, r.output
+    assert "No command to execute." in r.output
+
+
+def _png(path: Path) -> Path:
+    """1×1 PNG — Pillow 없이 짓는다."""
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        crc = zlib.crc32(kind + body) & 0xFFFFFFFF
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    raw = zlib.compress(b"\x00\xff\x00\x00")
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", raw)
+        + chunk(b"IEND", b"")
+    )
+    return path
+
+
+@pytest.mark.parametrize("flag", ["--image", "--video"])
+def test_media_the_model_cannot_take(isolated, flag):
+    if flag == "--image":
+        name = _png(isolated / "a.png").name
+    else:
+        name = "a.mp4"
+        (isolated / name).write_bytes(mp4_bytes())
+    caps = ModelCapabilities(10_000, 100, False, supports_vision=False)
+    # 등록값(False)이 탐지보다 먼저다 — 탐지 길은 닿지 않는다
+    provider = SimpleNamespace(capability_transport=None)
+    binding = make_binding(provider=provider, capabilities=caps)
+    with patch("agent_cli.main._bootstrap_provider", return_value=binding):
+        r = _usage_case("run", "hi", flag, name)
+    assert r.exit_code == 2, r.output
+    assert f"{flag}: model 'm'" in r.output
+
+
+def _boot_flags(model: str) -> list[str]:
+    return ["-p", "openai", "--base-url", _URL, "-m", model]
+
+
+def test_model_not_on_the_server(isolated, monkeypatch):
+    listing = model_check.ModelListing(models=("real-model",), available=True)
+
+    def _missing(model, base_url, credentials, provider, *, origin):
+        raise model_check.ModelNotFound(model, listing, base_url, origin)
+
+    monkeypatch.setattr(model_check, "verify_model", _missing)
+    monkeypatch.setattr(model_check, "is_interactive", lambda: False)
+    r = _usage_case("run", "hi", *_boot_flags("no-such-model-xyz"))
+    assert r.exit_code == 2, r.output
+    assert "The configured model was not found on the server" in r.output
+    assert "real-model" in r.output
+
+
+def test_model_with_too_small_a_window(isolated, monkeypatch):
+    listing = model_check.ModelListing(models=("tiny",), available=True)
+    monkeypatch.setattr(model_check, "verify_model", lambda *a, **k: listing)
+
+    def _too_small(*a, **k):
+        raise UnsupportedModelError("window 2048 is below the minimum")
+
+    monkeypatch.setattr(M, "get_capabilities", _too_small)
+    r = _usage_case("run", "hi", *_boot_flags("tiny"))
+    assert r.exit_code == 2, r.output
+    assert "Unsupported model:" in r.output
+
+
+# 노브의 잘못된 환경 변수 값 — 플래그와 같은 검사, 같은 종료 코드 2, 부트 전에.
+_BAD_KNOB_ENV = [
+    ("AGENT_CLI_THINKING", "maybe"),
+    ("AGENT_CLI_MAX_AGENTS", "abc"),
+    ("AGENT_CLI_TEMPERATURE", "hot"),
+    ("AGENT_CLI_AUTO_APPROVE", "maybe"),
+    ("AGENT_CLI_STREAM_IDLE_TIMEOUT_S", "xx"),
+]
+
+
+class _Booted(Exception):
+    pass
+
+
+@pytest.mark.parametrize("cmd", ["run", "web"])
+@pytest.mark.parametrize("env,value", _BAD_KNOB_ENV)
+def test_bad_knob_env(isolated, monkeypatch, cmd, env, value):
+    monkeypatch.setenv(env, value)
+    monkeypatch.setattr(M, "_pick_recent_session", lambda fn: None)
+    extra = ["hi"] if cmd == "run" else ["--no-browser"]
+    with patch("agent_cli.main._bootstrap_provider", side_effect=_Booted):
+        r = _usage_case(cmd, *extra)
+    assert r.exit_code == 2, r.output
+    assert env in r.output
+
+
+def test_a_flag_shadows_a_bad_knob_env(isolated, monkeypatch):
+    """플래그를 준 노브의 env 는 쓰이지 않는다 — 읽지도 않는다."""
+    monkeypatch.setenv("AGENT_CLI_THINKING", "maybe")
+    r = _run(_Provider(_complete("done")), "hi", "--thinking", "on")
+    assert r.exit_code == 0, r.output
