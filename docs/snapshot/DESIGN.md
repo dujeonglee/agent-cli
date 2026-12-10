@@ -226,7 +226,7 @@ list→at 우회 시퀀스 수, db-wal·financial 통과(35B 가 민감). 테스
   다시 기록 + 안내) / 첫 커밋 다름 → 다시 clone(같은 처리, 원인만 다름) / 폴더 없음 → `D P/` 요약 한 줄 / 폴더 있는데
   저장소 아님 → 일반 폴더 기록(그 순간의 그 폴더 트리가 기준, 워크스페이스 그룹으로; 안내) / 기록에 없는 저장소(지금
   트리의 새 gitlink) → 그 순간으로 기록하고 `A P/` 요약 한 줄. 기록을 고치는 것은 **`GitSnapshot.sync_nested_records`
-  하나뿐**이다 — 목록(`report`·`changes`)과 diff(`change_diff`)는 읽기만 한다(우리 저장소에 내용 객체를 쓰는 것은 트리를
+  하나뿐**이다 — 목록(`report`)과 diff(`change_diff`)는 읽기만 한다(우리 저장소에 내용 객체를 쓰는 것은 트리를
   만드는 방법일 뿐, ref·색인·기록은 그대로). 웹은 `GET /api/changes`·Undo 에서 셈 앞에 그것을 부른다 — "발견한 순간" 이
   곧 패널을 센 순간이다. 겨룸은 잠금 대신 `update-ref <ref> <new> <old>`, 지면 다시 읽는다.
 - **하위 저장소는 읽기만**: 하위 git 호출은 `GIT_OPTIONAL_LOCKS=0`·`core.fsmonitor=false`·`--no-ext-diff`·`--no-textconv`.

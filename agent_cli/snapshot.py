@@ -127,7 +127,7 @@ class NestedRepo:
 
 @dataclass
 class ChangeReport:
-    """Changes 패널 한 번의 셈 — ``files`` 는 :meth:`GitSnapshot.changes` 의 항목(하위
+    """Changes 패널 한 번의 셈 — ``files`` 는 바뀐 파일 항목(하위
     저장소 안의 것은 ``repo``, 요약 줄은 ``summary`` 가 더 붙는다), ``repos`` 는 하위 저장소
     그룹의 머리, ``notices`` 는 안내 줄."""
 
@@ -764,7 +764,7 @@ class GitSnapshot:
         저장소만 지금으로 다시 기록하고 안내를 단다, ``.git`` 이 지워진 폴더는 일반 폴더
         기록으로, 기록에 없는 새 저장소(지금 트리의 새 gitlink)는 그 순간으로 기록한다
         (:meth:`NestedRepos.reconcile`). **기록 ref 를 쓰는 셈은 이것뿐** — :meth:`report`·
-        :meth:`changes`·:meth:`change_diff` 는 읽기만 한다. :meth:`recount` 가 세기 전에
+        :meth:`change_diff` 는 읽기만 한다. :meth:`recount` 가 세기 전에
         이것을 부른다("발견한 순간" 이 곧 패널을 센 순간). 기록이 바뀌었으면 True."""
         base = self.baseline()
         for _ in range(3):
