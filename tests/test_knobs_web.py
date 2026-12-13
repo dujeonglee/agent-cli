@@ -45,7 +45,7 @@ def _full(tmp_path, *, supports_thinking=True, supports_grammar=True):
     )
     server.agent_registry = AgentRegistry(tmp_path)
     server.auditor = SimpleNamespace(enabled=False, in_flight=0)
-    return server, renderer, TestClient(create_app(server))
+    return server, renderer, TestClient(create_app(server), base_url="http://localhost")
 
 
 def _get(client, name):
@@ -116,7 +116,9 @@ class TestTableDriven:
 
     def test_missing_owner_is_refused_not_crashed(self, tmp_path):
         renderer = WebRenderer()
-        client = TestClient(create_app(WebServer(renderer, token=TOKEN)))
+        client = TestClient(
+            create_app(WebServer(renderer, token=TOKEN)), base_url="http://localhost"
+        )
         assert _get(client, "max_agents")["available"] is False
         assert _get(client, "max_agents")["value"] is None
         r = _post(client, "max_agents", 3)

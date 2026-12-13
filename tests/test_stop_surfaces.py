@@ -221,7 +221,7 @@ class TestSlashStop:
 @pytest.fixture
 def web():
     server = WebServer(WebRenderer(), token="t")
-    return server, TestClient(create_app(server))
+    return server, TestClient(create_app(server), base_url="http://localhost")
 
 
 class TestWebStop:
@@ -255,7 +255,9 @@ class TestWebStop:
         server.agent_registry = FakeRegistry()
         assert client.post("/api/agent/agt-5/stop?token=t").json() == {"ok": True}
         assert client.post("/api/agent/agt-9/stop?token=t").status_code == 404
-        fresh = TestClient(create_app(server))  # 쿠키 없는 손님
+        fresh = TestClient(
+            create_app(server), base_url="http://localhost"
+        )  # 쿠키 없는 손님
         assert fresh.post("/api/agent/agt-5/stop?token=x").status_code == 401
 
     def test_agent_stop_conflict(self, web):

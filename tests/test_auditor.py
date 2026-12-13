@@ -520,7 +520,11 @@ class TestWebKnob:
         renderer = WebRenderer(session_dir=str(tmp_path))
         server = WebServer(renderer, token="t")
         server.auditor = auditor
-        return renderer, server, TestClient(create_app(server))
+        return (
+            renderer,
+            server,
+            TestClient(create_app(server), base_url="http://localhost"),
+        )
 
     def _state(self, client, name="auditor"):
         ks = client.get("/api/knobs?token=t").json()["knobs"]

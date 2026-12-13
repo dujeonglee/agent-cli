@@ -21,6 +21,14 @@ Endpoints (not exhaustive — see the route decorators):
     panel: files changed on disk since the snapshot baseline (v10.137.0,
     ``snapshot.GitSnapshot.baseline``), nested git repositories included (v10.139.0)
 
+Request origin (checked by the same middleware, BEFORE auth, on every method and
+path): the ``Host`` name must be an IP literal, ``localhost``, this machine's name
+(or its ``.local`` form), or a name given with ``--allowed-host`` — a DNS-rebound
+page reaches the room under the attacker's name, never under an IP. A
+state-changing request (not GET/HEAD/OPTIONS) that carries an ``Origin`` must
+come from the ``Host`` itself (``Origin: null`` is foreign); a request without
+``Origin`` (curl, scripts) passes. A refusal is a 403 naming what did not match.
+
 Auth: the ``_AuthMiddleware`` is the SOLE enforcer, default-deny. Every
 ``/api/*`` path except ``/api/health`` requires authentication; ``/``, ``/static``
 and the health probe are public. A request authenticates via ``--trust-local``
@@ -42,6 +50,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import ipaddress
 import json
 import logging
 import os
@@ -330,6 +339,7 @@ class WebServer:
         trust_local: bool = False,
         base_path: str = "",
         binding=None,
+        allowed_hosts: tuple[str, ...] = (),
     ) -> None:
         self.renderer = renderer
         #: 세션의 `ModelBinding` (v10.43.0) — 능력(🧠/📐 잠김)·✨ directive 생성의
@@ -344,6 +354,13 @@ class WebServer:
         # ("" = root). The served index.html gets ``<base href="<prefix>/">``
         # and all frontend URLs are relative, so they resolve under the prefix.
         self.base_path = (base_path or "").rstrip("/")
+        # 요청의 ``Host`` 이름으로 받는 것 — IP 리터럴 밖에서 (`_origin_refusal`).
+        # ``--allowed-host`` 로 이름을 더한다. 소문자로 비교한다.
+        machine = socket.gethostname().lower()
+        self.allowed_hosts = frozenset(
+            {"localhost", machine, f"{machine}.local"}
+            | {h.lower() for h in allowed_hosts}
+        )
         # The live ContextManager (shared with the worker's run_loop) — read
         # by the Prompt Inspector to show the DYNAMIC context (conversation +
         # observations), not just the static system prompt. May be None
@@ -686,13 +703,57 @@ def _build_auth_cookie(token: str, base_path: str, *, secure: bool) -> str:
     return "; ".join(parts)
 
 
-async def _send_401(send) -> None:
-    """Emit a JSON 401 straight from the middleware (the endpoint never runs)."""
-    body = b'{"detail":"invalid or missing token"}'
+#: 상태를 바꾸지 않는 메서드 — 출처 규칙(``Origin``)을 보지 않는다.
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def _header(scope, name: bytes) -> str | None:
+    """요청 헤더 ``name``(소문자 바이트) 의 값, 없으면 None."""
+    for k, v in scope.get("headers", []):
+        if k == name:
+            return v.decode("latin-1")
+    return None
+
+
+def _host_name(host: str) -> str:
+    """``Host`` 값의 호스트 부분 — 포트를 떼고 IPv6 의 대괄호를 벗긴다."""
+    if host.startswith("["):
+        return host[1:].partition("]")[0]
+    return host.rpartition(":")[0] if ":" in host else host
+
+
+def _origin_refusal(scope, allowed_hosts: frozenset[str]) -> str | None:
+    """요청 출처 규칙 둘 — 어긋나면 거절 문장, 맞으면 None.
+
+    1. ``Host`` 의 이름이 IP 리터럴이거나 ``allowed_hosts`` 에 있어야 한다(모든 메서드). rebinding 은
+       공격자의 이름을 반드시 거친다 — IP 리터럴로는 그럴 수 없다.
+    2. 상태를 바꾸는 메서드에 ``Origin`` 이 붙어 있으면 그 ``host:port`` 가 ``Host`` 와 같아야 한다.
+       ``Origin: null`` 은 다르다. ``Origin`` 이 없는 요청(curl·스크립트)은 받는다."""
+    host = (_header(scope, b"host") or "").lower()
+    name = _host_name(host)
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        if name not in allowed_hosts:
+            return (
+                f"Host name '{name}' is not allowed; start the room with "
+                f"--allowed-host {name} to accept it."
+            )
+    origin = _header(scope, b"origin")
+    if scope.get("method") in _SAFE_METHODS or origin is None:
+        return None
+    if origin.lower().partition("://")[2] != host:
+        return f"Origin '{origin}' does not match the host '{host}' of this request."
+    return None
+
+
+async def _send_error(send, status: int, detail: str) -> None:
+    """Emit a JSON error straight from the middleware (the endpoint never runs)."""
+    body = json.dumps({"detail": detail}).encode()
     await send(
         {
             "type": "http.response.start",
-            "status": 401,
+            "status": status,
             "headers": [
                 (b"content-type", b"application/json"),
                 (b"referrer-policy", b"no-referrer"),
@@ -704,6 +765,10 @@ async def _send_401(send) -> None:
 
 class _AuthMiddleware:
     """Pure-ASGI auth chokepoint — the SOLE enforcer, default-deny.
+
+    Before auth, the request origin rules (:func:`_origin_refusal`) refuse a
+    foreign ``Host`` name or a foreign ``Origin`` with 403 — ``--trust-local``,
+    a token and ``--base-path`` change nothing about them.
 
     A request authenticates via a trusted loopback peer (``--trust-local``), a
     valid ``act`` cookie, or a valid ``?token=`` (the one-time bootstrap URL the
@@ -729,6 +794,10 @@ class _AuthMiddleware:
             await self.app(scope, receive, send)
             return
         server = self.server
+        refusal = _origin_refusal(scope, server.allowed_hosts)
+        if refusal is not None:
+            await _send_error(send, 403, refusal)
+            return
         client = scope.get("client")
         host = client[0] if client else None
         qs = scope.get("query_string", b"")
@@ -740,7 +809,7 @@ class _AuthMiddleware:
         # Default-deny: reject an unauthenticated request to a protected path
         # before the endpoint runs.
         if _needs_auth(scope.get("path", "")) and not authed:
-            await _send_401(send)
+            await _send_error(send, 401, "invalid or missing token")
             return
 
         # Bootstrap: a valid ?token= installs the cookie so the browser stops

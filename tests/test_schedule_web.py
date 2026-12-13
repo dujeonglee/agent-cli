@@ -40,7 +40,7 @@ def stack(tmp_path, clock):
         None, prompt, nickname=nickname, src=schedule_addr(sid)
     )
     set_schedule_registry(reg)
-    yield server, reg, TestClient(create_app(server))
+    yield server, reg, TestClient(create_app(server), base_url="http://localhost")
     set_schedule_registry(None)
 
 
@@ -115,7 +115,9 @@ class TestScheduleApi:
 
     def test_no_registry_is_503(self):
         set_schedule_registry(None)
-        client = TestClient(create_app(WebServer(WebRenderer(), token="t")))
+        client = TestClient(
+            create_app(WebServer(WebRenderer(), token="t")), base_url="http://localhost"
+        )
         assert client.get(f"/api/schedules{T}").status_code == 503
 
     def test_requires_the_token(self, stack):

@@ -40,7 +40,7 @@ def _app(trust):
 
 def _client(app, host):
     transport = httpx.ASGITransport(app=app, client=(host, 5555))
-    return httpx.AsyncClient(transport=transport, base_url="http://t")
+    return httpx.AsyncClient(transport=transport, base_url="http://localhost")
 
 
 class TestTrustLocalEndToEnd:

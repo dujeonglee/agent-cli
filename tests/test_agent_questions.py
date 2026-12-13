@@ -416,7 +416,7 @@ class TestWebAnswerEndpoint:
         qid, _ = reg.register_question(a, "덮어쓸까요?")
         server = WebServer(WebRenderer(), token="t")
         server.agent_registry = reg
-        client = TestClient(create_app(server))
+        client = TestClient(create_app(server), base_url="http://localhost")
         r = client.post(
             f"/api/agent/{a}/input?token=t",
             json={"content": "네 덮어쓰세요", "answer_id": qid},

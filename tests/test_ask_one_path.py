@@ -120,7 +120,11 @@ def test_the_board_sees_an_open_question(reg, tmp_path, monkeypatch, asker):
 
     assert board() is True and r.needs_answer() is True
     server = WebServer(r, token="t")
-    assert TestClient(create_app(server)).get("/api/health").json()["awaiting_input"]
+    assert (
+        TestClient(create_app(server), base_url="http://localhost")
+        .get("/api/health")
+        .json()["awaiting_input"]
+    )
     assert reg.close_question(qid, by="user:dj") == ""
     assert board() is False and r.needs_answer() is False
 
@@ -146,7 +150,7 @@ def _client(reg):
     renderer = WebRenderer()
     server = WebServer(renderer, token="t")
     server.agent_registry = reg
-    return TestClient(create_app(server))
+    return TestClient(create_app(server), base_url="http://localhost")
 
 
 def test_the_question_path_answers_and_closes(reg):
@@ -278,7 +282,7 @@ def test_plain_words_in_the_web_chat_box_stay_mains_request(reg, asker):
     qid, _ = port.ask("which directory?")
     server = WebServer(WebRenderer(), token="t")
     server.agent_registry = reg
-    r = TestClient(create_app(server)).post(
+    r = TestClient(create_app(server), base_url="http://localhost").post(
         "/api/input?token=t", json={"kind": "chat", "content": "use src/util"}
     )
     assert r.status_code == 200
