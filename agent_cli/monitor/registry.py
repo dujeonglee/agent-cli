@@ -320,6 +320,10 @@ class MonitorRegistry:
                 pass
             with self._lock:
                 if not any(m.alive for m in self._monitors.values()):
+                    # 끝내기로 정한 자리에서 스레드 기록도 비운다 — 같은 락 안이다.
+                    # 비우지 않으면 이 스레드가 실제로 죽기 전에 들어온 등록의
+                    # `start()` 가 "아직 살아 있다" 고 보고 폴러를 띄우지 않는다.
+                    self._thread = None
                     return
 
     def tick(self, now: float) -> None:

@@ -532,5 +532,6 @@ class TestPollThreadExit:
             release.set()
             r.stop()
             old.join(10)
-        # 현재 값: 죽어 가는 스레드를 믿고 새로 띄우지 않는다 — b 는 폴러가 없다
-        assert poller is old
+        # 죽어 가는 스레드를 믿지 않는다 — b 를 평가할 새 폴러가 떴다
+        assert poller is not None and poller is not old
+        poller.join(10)
