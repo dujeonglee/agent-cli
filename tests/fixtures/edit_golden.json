@@ -12,9 +12,9 @@
 "path": "<FILE>"
 }
 ],
-"ok": true,
+"ok": false,
 "after": "\nx = 1\nx = 1\n\tz\n\tz\n# c\n",
-"msg": "No change: \"<FILE>\" is unchanged — `end` comes before `pos`, so the range is empty. Nothing was written.",
+"msg": "edit_file apply failed: `end` (line 2) comes before `pos` (line 4).",
 "parts": null
 },
 {
@@ -280,14 +280,14 @@
 "path": "<FILE>"
 }
 ],
-"ok": true,
-"after": "  \n# c\n“q”\n\tz\ndef f():",
-"msg": "Edit complete: <FILE> (4 edits, 5 lines)\n\n--- a/<FILE>\n+++ b/<FILE>\n@@ -1 +1,5 @@\n-\n+  \n+# c\n+“q”\n+\tz\n+def f():\n\nUpdated region (`edit_file` refs below):\n1#ZP:  \n2#YX:# c\n3#ZJ:“q”\n4#KV:\tz\n5#HS:def f():",
+"ok": false,
+"after": "\n",
+"msg": "edit_file batch: 1 of 4 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 1 (delete 2#ZM..1#ZP): `end` (line 1) comes before `pos` (line 2).\nThe other 3 refs are valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
 "parts": [
-"delete 2#ZM..1#ZP: inserted 0 line(s) after original line 1",
-"replace 2#ZM: replaced original lines 2–2 (1 → 1 line(s))\n- \n+ “q”",
-"append: inserted 2 line(s) after original line 2\n+ \tz\n+ def f():",
-"replace 1#ZP: replaced original lines 1–1 (1 → 2 line(s))\n- \n+   \n+ # c\n\nEdit complete: <FILE> (4 edits, 5 lines)\n\n--- a/<FILE>\n+++ b/<FILE>\n@@ -1 +1,5 @@\n-\n+  \n+# c\n+“q”\n+\tz\n+def f():\n\nUpdated region (`edit_file` refs below):\n1#ZP:  \n2#YX:# c\n3#ZJ:“q”\n4#KV:\tz\n5#HS:def f():"
+"op 1 (delete 2#ZM..1#ZP): `end` (line 1) comes before `pos` (line 2). — nothing written, \"<FILE>\" is unchanged.",
+"replace 2#ZM: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
+"append: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
+"replace 1#ZP: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
 ]
 },
 {
@@ -382,11 +382,11 @@
 ],
 "ok": false,
 "after": "“q”\n  \nx = 1\n“q”\ndef f():\n\tz\n“q”\n    return y\nx = 1\n    return y\ndef f():\nx = 1\n",
-"msg": "edit_file batch: 1 of 3 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 1 (prepend 5#HS): `lines` must be a JSON array of strings, one per line with its indentation — not a single string.\nThe other 2 refs are valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
+"msg": "edit_file batch: 2 of 3 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 1 (prepend 5#HS): `lines` must be a JSON array of strings, one per line with its indentation — not a single string.\n  op 3 (delete 6#KV..1#ZJ): `end` (line 1) comes before `pos` (line 6).\nThe other 1 ref is valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
 "parts": [
 "op 1 (prepend 5#HS): `lines` must be a JSON array of strings, one per line with its indentation — not a single string. — nothing written, \"<FILE>\" is unchanged.",
 "delete 12#SW: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
-"delete 6#KV..1#ZJ: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
+"op 3 (delete 6#KV..1#ZJ): `end` (line 1) comes before `pos` (line 6). — nothing written, \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
 ]
 },
 {
@@ -490,12 +490,12 @@
 "path": "<FILE>"
 }
 ],
-"ok": true,
-"after": "\tz\n# c\n\tz\nx = 1\nx = 1\n\ndef f():\na — b\n  \n# c\n",
-"msg": "Edit complete: <FILE> (2 edits, 11 lines)\n\n--- a/<FILE>\n+++ b/<FILE>\n@@ -3,5 +3,8 @@\n \tz\n x = 1\n+x = 1\n+\n+def f():\n a — b\n   \n-# c\n+# c\n\nUpdated region (`edit_file` refs below):\n2#YX:# c\n3#KV:\tz\n4#SW:x = 1\n5#SW:x = 1\n6#ZW:\n7#HS:def f():\n8#WS:a — b\n9#ZK:  \n10#YX:# c\n11#ZX:",
+"ok": false,
+"after": "\tz\n# c\n\tz\nx = 1\na — b\n  \n# c",
+"msg": "edit_file batch: 1 of 2 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 2 (replace 5#WS:a — b..2#YX): `end` (line 2) comes before `pos` (line 5).\nThe other 1 ref is valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
 "parts": [
-"append 7#YX: inserted 1 line(s) after original line 7\n+ ",
-"replace 5#WS:a — b..2#YX: replaced original lines 5–2 (-2 → 3 line(s))\n+ x = 1\n+ \n+ def f():\n\nEdit complete: <FILE> (2 edits, 11 lines)\n\n--- a/<FILE>\n+++ b/<FILE>\n@@ -3,5 +3,8 @@\n \tz\n x = 1\n+x = 1\n+\n+def f():\n a — b\n   \n-# c\n+# c\n\nUpdated region (`edit_file` refs below):\n2#YX:# c\n3#KV:\tz\n4#SW:x = 1\n5#SW:x = 1\n6#ZW:\n7#HS:def f():\n8#WS:a — b\n9#ZK:  \n10#YX:# c\n11#ZX:"
+"append 7#YX: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
+"op 2 (replace 5#WS:a — b..2#YX): `end` (line 2) comes before `pos` (line 5). — nothing written, \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
 ]
 },
 {
@@ -908,9 +908,9 @@
 "path": "<FILE>"
 }
 ],
-"ok": true,
-"after": "  \n\tz\n\n\tz\n“q”\nx = 1\n  \n    return y\n    return y\na — b\n",
-"msg": "Edit complete: <FILE> (11 lines)\n\n--- a/<FILE>\n+++ b/<FILE>\n@@ -8,2 +8,3 @@\n     return y\n     return y\n+a — b\n\nUpdated region (`edit_file` refs below):\n7#ZS:  \n8#HQ:    return y\n9#HQ:    return y\n10#WS:a — b\n11#ZX:",
+"ok": false,
+"after": "  \n\tz\n\n\tz\n“q”\nx = 1\n  \n    return y\n    return y\n",
+"msg": "edit_file apply failed: `end` (line 3) comes before `pos` (line 10).",
 "parts": null
 },
 {
@@ -1360,9 +1360,9 @@
 "path": "<FILE>"
 }
 ],
-"ok": true,
+"ok": false,
 "after": "“q”\nx = 1\nx = 1\n“q”\n",
-"msg": "No change: \"<FILE>\" is unchanged — `end` comes before `pos`, so the range is empty. Nothing was written.",
+"msg": "edit_file apply failed: `end` (line 2) comes before `pos` (line 4).",
 "parts": null
 },
 {
@@ -2364,12 +2364,12 @@
 ],
 "ok": false,
 "after": "\tz\n# c\n# c\na — b\nx = 1\ndef f():\n“q”\n    return y",
-"msg": "edit_file batch: 1 of 4 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 4 (append 4#ZZ): Hash mismatch at line 4: ref \"4#ZZ\" does not match current content. This is a guardrail, not a failure: the ref does not match that line as it is now.\n    Current lines 1–7 (fresh refs — retry from these, no re-read needed):\n    1#KV:\tz\n    2#YX:# c\n    3#YX:# c\n    4#WS:a — b\n    5#SW:x = 1\n    6#HS:def f():\n    7#ZJ:“q”\nThe other 3 refs are valid as sent. Correct the rejected refs from the current lines shown (no re-read needed), then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
+"msg": "edit_file batch: 2 of 4 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 3 (replace 7#ZJ..4#WS): `end` (line 4) comes before `pos` (line 7).\n  op 4 (append 4#ZZ): Hash mismatch at line 4: ref \"4#ZZ\" does not match current content. This is a guardrail, not a failure: the ref does not match that line as it is now.\n    Current lines 1–7 (fresh refs — retry from these, no re-read needed):\n    1#KV:\tz\n    2#YX:# c\n    3#YX:# c\n    4#WS:a — b\n    5#SW:x = 1\n    6#HS:def f():\n    7#ZJ:“q”\nThe other 2 refs are valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
 "parts": [
 "append 7#ZJ: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
 "delete 8#HQ: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
-"replace 7#ZJ..4#WS: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
-"op 4 (append 4#ZZ): Hash mismatch at line 4: ref \"4#ZZ\" does not match current content. This is a guardrail, not a failure: the ref does not match that line as it is now. — nothing written, \"<FILE>\" is unchanged.\nCurrent lines 1–7 (fresh refs — retry from these, no re-read needed):\n1#KV:\tz\n2#YX:# c\n3#YX:# c\n4#WS:a — b\n5#SW:x = 1\n6#HS:def f():\n7#ZJ:“q”\nCorrect the rejected refs from the current lines shown (no re-read needed), then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
+"op 3 (replace 7#ZJ..4#WS): `end` (line 4) comes before `pos` (line 7). — nothing written, \"<FILE>\" is unchanged.",
+"op 4 (append 4#ZZ): Hash mismatch at line 4: ref \"4#ZZ\" does not match current content. This is a guardrail, not a failure: the ref does not match that line as it is now. — nothing written, \"<FILE>\" is unchanged.\nCurrent lines 1–7 (fresh refs — retry from these, no re-read needed):\n1#KV:\tz\n2#YX:# c\n3#YX:# c\n4#WS:a — b\n5#SW:x = 1\n6#HS:def f():\n7#ZJ:“q”\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
 ]
 },
 {
@@ -2492,10 +2492,10 @@
 ],
 "ok": false,
 "after": "  \n\tz\n“q”\na — b\n\n  \n“q”\na — b\n“q”\n    return y\n  ",
-"msg": "edit_file batch: 1 of 2 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 1 (delete 9#ZZ): Hash mismatch at line 9: ref \"9#ZZ\" does not match current content. This is a guardrail, not a failure: the ref does not match that line as it is now.\n    Current lines 6–11 (fresh refs — retry from these, no re-read needed):\n    6#ZW:  \n    7#ZJ:“q”\n    8#WS:a — b\n    9#ZJ:“q”\n    10#HQ:    return y\n    11#ZX:  \nThe other 1 ref is valid as sent. Correct the rejected refs from the current lines shown (no re-read needed), then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
+"msg": "edit_file batch: 2 of 2 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 1 (delete 9#ZZ): Hash mismatch at line 9: ref \"9#ZZ\" does not match current content. This is a guardrail, not a failure: the ref does not match that line as it is now.\n    Current lines 6–11 (fresh refs — retry from these, no re-read needed):\n    6#ZW:  \n    7#ZJ:“q”\n    8#WS:a — b\n    9#ZJ:“q”\n    10#HQ:    return y\n    11#ZX:  \n  op 2 (delete 4#WS..2#KV:\tz): `end` (line 2) comes before `pos` (line 4).\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
 "parts": [
 "op 1 (delete 9#ZZ): Hash mismatch at line 9: ref \"9#ZZ\" does not match current content. This is a guardrail, not a failure: the ref does not match that line as it is now. — nothing written, \"<FILE>\" is unchanged.\nCurrent lines 6–11 (fresh refs — retry from these, no re-read needed):\n6#ZW:  \n7#ZJ:“q”\n8#WS:a — b\n9#ZJ:“q”\n10#HQ:    return y\n11#ZX:  ",
-"delete 4#WS..2#KV:\tz: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.\nCorrect the rejected refs from the current lines shown (no re-read needed), then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
+"op 2 (delete 4#WS..2#KV:\tz): `end` (line 2) comes before `pos` (line 4). — nothing written, \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
 ]
 },
 {
@@ -4144,9 +4144,9 @@
 "path": "<FILE>"
 }
 ],
-"ok": true,
+"ok": false,
 "after": "\tz\na — b\nx = 1\n\tz\nx = 1\n  ",
-"msg": "No change: \"<FILE>\" is unchanged — `end` comes before `pos`, so the range is empty. Nothing was written.",
+"msg": "edit_file apply failed: `end` (line 1) comes before `pos` (line 4).",
 "parts": null
 },
 {
@@ -4593,10 +4593,10 @@
 ],
 "ok": false,
 "after": "    return y\n    return y\ndef f():\n“q”\ndef f():\n    return y\n\tz\ndef f():",
-"msg": "edit_file batch: 1 of 2 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 1 (prepend 7#ZZ): `lines` must be a JSON array of strings, one per line with its indentation — not a single string.\nThe other 1 ref is valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
+"msg": "edit_file batch: 2 of 2 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 1 (prepend 7#ZZ): `lines` must be a JSON array of strings, one per line with its indentation — not a single string.\n  op 2 (delete 7#KV..2#HQ:    return y): `end` (line 2) comes before `pos` (line 7).\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
 "parts": [
 "op 1 (prepend 7#ZZ): `lines` must be a JSON array of strings, one per line with its indentation — not a single string. — nothing written, \"<FILE>\" is unchanged.",
-"delete 7#KV..2#HQ:    return y: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
+"op 2 (delete 7#KV..2#HQ:    return y): `end` (line 2) comes before `pos` (line 7). — nothing written, \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
 ]
 },
 {
@@ -4872,9 +4872,9 @@
 "path": "<FILE>"
 }
 ],
-"ok": true,
+"ok": false,
 "after": "x = 1\n# c\n\n  \n# c\n\n\tz\ndef f():\ndef f():\nx = 1\n  ",
-"msg": "No change: \"<FILE>\" is unchanged — `end` comes before `pos`, so the range is empty. Nothing was written.",
+"msg": "edit_file apply failed: `end` (line 8) comes before `pos` (line 11).",
 "parts": null
 },
 {
@@ -5128,9 +5128,9 @@
 ],
 "ok": false,
 "after": "\n    return y\na — b\n“q”\nx = 1\n",
-"msg": "edit_file batch: 1 of 2 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 2 (bogus 1#ZP): Unknown edit op: \"bogus\". Use replace|append|prepend|delete.\nThe other 1 ref is valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
+"msg": "edit_file batch: 2 of 2 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 1 (replace 5#SW..2#HQ): `end` (line 2) comes before `pos` (line 5).\n  op 2 (bogus 1#ZP): Unknown edit op: \"bogus\". Use replace|append|prepend|delete.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
 "parts": [
-"replace 5#SW..2#HQ: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
+"op 1 (replace 5#SW..2#HQ): `end` (line 2) comes before `pos` (line 5). — nothing written, \"<FILE>\" is unchanged.",
 "op 2 (bogus 1#ZP): Unknown edit op: \"bogus\". Use replace|append|prepend|delete. — nothing written, \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
 ]
 },
@@ -6075,9 +6075,9 @@
 "path": "<FILE>"
 }
 ],
-"ok": true,
+"ok": false,
 "after": "x = 1\n",
-"msg": "No change: \"<FILE>\" is unchanged — there were no `lines` to insert. Nothing was written.",
+"msg": "edit_file apply failed: `end` (line 1) comes before `pos` (line 2).",
 "parts": null
 },
 {
@@ -6330,9 +6330,9 @@
 ],
 "ok": false,
 "after": "# c\nx = 1\nx = 1\na — b\n    return y\n  \n    return y\n“q”\n    return y\n",
-"msg": "edit_file batch: 1 of 3 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 2 (replace 1#YX..2#SW): `lines` must be a JSON array of strings, one per line with its indentation — not a single string.\nThe other 2 refs are valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
+"msg": "edit_file batch: 2 of 3 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 1 (delete 7#HQ..5#HQ:    return y): `end` (line 5) comes before `pos` (line 7).\n  op 2 (replace 1#YX..2#SW): `lines` must be a JSON array of strings, one per line with its indentation — not a single string.\nThe other 1 ref is valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
 "parts": [
-"delete 7#HQ..5#HQ:    return y: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
+"op 1 (delete 7#HQ..5#HQ:    return y): `end` (line 5) comes before `pos` (line 7). — nothing written, \"<FILE>\" is unchanged.",
 "op 2 (replace 1#YX..2#SW): `lines` must be a JSON array of strings, one per line with its indentation — not a single string. — nothing written, \"<FILE>\" is unchanged.",
 "delete 2#SW..5#HQ: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
 ]
@@ -7145,9 +7145,9 @@
 ],
 "ok": false,
 "after": "x = 1\ndef f():",
-"msg": "edit_file batch: 1 of 4 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 2 (bogus 2#HS:def f():): Unknown edit op: \"bogus\". Use replace|append|prepend|delete.\nThe other 3 refs are valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
+"msg": "edit_file batch: 2 of 4 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 1 (delete 2#HS:def f():..1#SW): `end` (line 1) comes before `pos` (line 2).\n  op 2 (bogus 2#HS:def f():): Unknown edit op: \"bogus\". Use replace|append|prepend|delete.\nThe other 2 refs are valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
 "parts": [
-"delete 2#HS:def f():..1#SW: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
+"op 1 (delete 2#HS:def f():..1#SW): `end` (line 1) comes before `pos` (line 2). — nothing written, \"<FILE>\" is unchanged.",
 "op 2 (bogus 2#HS:def f():): Unknown edit op: \"bogus\". Use replace|append|prepend|delete. — nothing written, \"<FILE>\" is unchanged.",
 "delete 1#SW..1#SW: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
 "prepend 1#SW: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
@@ -7293,11 +7293,11 @@
 ],
 "ok": false,
 "after": "    return y\nx = 1\nx = 1\nx = 1\n“q”\ndef f():\n    return y\n# c\na — b\n“q”\na — b\n  ",
-"msg": "edit_file batch: 2 of 3 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 1 (append 2#ZZ): Hash mismatch at line 2: ref \"2#ZZ\" does not match current content. This is a guardrail, not a failure: the ref does not match that line as it is now.\n    Current lines 1–5 (fresh refs — retry from these, no re-read needed):\n    1#HQ:    return y\n    2#SW:x = 1\n    3#SW:x = 1\n    4#SW:x = 1\n    5#ZJ:“q”\n  op 2 (replace): replace requires `pos`.\nThe other 1 ref is valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
+"msg": "edit_file batch: 3 of 3 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 1 (append 2#ZZ): Hash mismatch at line 2: ref \"2#ZZ\" does not match current content. This is a guardrail, not a failure: the ref does not match that line as it is now.\n    Current lines 1–5 (fresh refs — retry from these, no re-read needed):\n    1#HQ:    return y\n    2#SW:x = 1\n    3#SW:x = 1\n    4#SW:x = 1\n    5#ZJ:“q”\n  op 2 (replace): replace requires `pos`.\n  op 3 (delete 9#WS..5#ZJ): `end` (line 5) comes before `pos` (line 9).\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
 "parts": [
 "op 1 (append 2#ZZ): Hash mismatch at line 2: ref \"2#ZZ\" does not match current content. This is a guardrail, not a failure: the ref does not match that line as it is now. — nothing written, \"<FILE>\" is unchanged.\nCurrent lines 1–5 (fresh refs — retry from these, no re-read needed):\n1#HQ:    return y\n2#SW:x = 1\n3#SW:x = 1\n4#SW:x = 1\n5#ZJ:“q”",
 "op 2 (replace): replace requires `pos`. — nothing written, \"<FILE>\" is unchanged.",
-"delete 9#WS..5#ZJ: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
+"op 3 (delete 9#WS..5#ZJ): `end` (line 5) comes before `pos` (line 9). — nothing written, \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
 ]
 },
 {
@@ -7663,12 +7663,12 @@
 ],
 "ok": false,
 "after": "    return y\n",
-"msg": "edit_file batch: overlapping edits — edit #1 (lines 2-2) and edit #2 (lines 2-2). Split them across turns (re-read between). No changes written.",
+"msg": "edit_file batch: 1 of 4 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 4 (replace 2#ZM..1#HQ:    return y): `end` (line 1) comes before `pos` (line 2).\nThe other 3 refs are valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
 "parts": [
-"delete 2#ZM: not applied — edit_file batch: overlapping edits — edit #1 (lines 2-2) and edit #2 (lines 2-2). Split them across turns (re-read between). No changes written.",
-"delete 2#ZM..2#ZM: not applied — edit_file batch: overlapping edits — edit #1 (lines 2-2) and edit #2 (lines 2-2). Split them across turns (re-read between). No changes written.",
-"delete 1#HQ..2#ZM: not applied — edit_file batch: overlapping edits — edit #1 (lines 2-2) and edit #2 (lines 2-2). Split them across turns (re-read between). No changes written.",
-"replace 2#ZM..1#HQ:    return y: not applied — edit_file batch: overlapping edits — edit #1 (lines 2-2) and edit #2 (lines 2-2). Split them across turns (re-read between). No changes written."
+"delete 2#ZM: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
+"delete 2#ZM..2#ZM: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
+"delete 1#HQ..2#ZM: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
+"op 4 (replace 2#ZM..1#HQ:    return y): `end` (line 1) comes before `pos` (line 2). — nothing written, \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
 ]
 },
 {
@@ -7795,11 +7795,11 @@
 ],
 "ok": false,
 "after": "\tz\n# c\ndef f():\nx = 1\ndef f():\n“q”\nx = 1\n“q”\nx = 1\n\tz\n# c",
-"msg": "edit_file batch: 2 of 4 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 2 (delete): delete requires `pos`.\n  op 4 (replace): replace requires `pos`.\nThe other 2 refs are valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
+"msg": "edit_file batch: 3 of 4 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 2 (delete): delete requires `pos`.\n  op 3 (delete 4#SW..1#KV:\tz): `end` (line 1) comes before `pos` (line 4).\n  op 4 (replace): replace requires `pos`.\nThe other 1 ref is valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
 "parts": [
 "append 5#HS:def f():: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
 "op 2 (delete): delete requires `pos`. — nothing written, \"<FILE>\" is unchanged.",
-"delete 4#SW..1#KV:\tz: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
+"op 3 (delete 4#SW..1#KV:\tz): `end` (line 1) comes before `pos` (line 4). — nothing written, \"<FILE>\" is unchanged.",
 "op 4 (replace): replace requires `pos`. — nothing written, \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
 ]
 },
@@ -7875,9 +7875,9 @@
 "path": "<FILE>"
 }
 ],
-"ok": true,
+"ok": false,
 "after": "\n",
-"msg": "No change: \"<FILE>\" is unchanged — there were no `lines` to insert. Nothing was written.",
+"msg": "edit_file apply failed: `end` (line 1) comes before `pos` (line 2).",
 "parts": null
 },
 {
@@ -8629,9 +8629,9 @@
 ],
 "ok": false,
 "after": "    return y\n\tz\nx = 1\n",
-"msg": "edit_file batch: 1 of 2 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 2 (bogus 4#ZV): Unknown edit op: \"bogus\". Use replace|append|prepend|delete.\nThe other 1 ref is valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
+"msg": "edit_file batch: 2 of 2 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 1 (replace 3#SW:x = 1..1#HQ): `end` (line 1) comes before `pos` (line 3).\n  op 2 (bogus 4#ZV): Unknown edit op: \"bogus\". Use replace|append|prepend|delete.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
 "parts": [
-"replace 3#SW:x = 1..1#HQ: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
+"op 1 (replace 3#SW:x = 1..1#HQ): `end` (line 1) comes before `pos` (line 3). — nothing written, \"<FILE>\" is unchanged.",
 "op 2 (bogus 4#ZV): Unknown edit op: \"bogus\". Use replace|append|prepend|delete. — nothing written, \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
 ]
 },
@@ -8696,14 +8696,14 @@
 "path": "<FILE>"
 }
 ],
-"ok": true,
-"after": "\n\tz\nx = 1\n\tz\na — b\nx = 1\n",
-"msg": "Edit complete: <FILE> (4 edits, 7 lines)\n\n--- a/<FILE>\n+++ b/<FILE>\n@@ -3,2 +3,4 @@\n x = 1\n \tz\n+a — b\n+x = 1\n\nUpdated region (`edit_file` refs below):\n2#KV:\tz\n3#SW:x = 1\n4#KV:\tz\n5#WS:a — b\n6#SW:x = 1\n7#ZS:",
+"ok": false,
+"after": "\n\tz\nx = 1\n\tz\n",
+"msg": "edit_file batch: 1 of 4 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 4 (replace 5#ZR..1#ZP): `end` (line 1) comes before `pos` (line 5).\nThe other 3 refs are valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
 "parts": [
-"delete 3#SW..3#SW: deleted original lines 3–3 (1 line(s))\n- x = 1",
-"append 5#ZR: inserted 0 line(s) after original line 5",
-"append 2#KV: inserted 1 line(s) after original line 2\n+ x = 1",
-"replace 5#ZR..1#ZP: replaced original lines 5–1 (-3 → 2 line(s))\n+ a — b\n+ x = 1\n\nEdit complete: <FILE> (4 edits, 7 lines)\n\n--- a/<FILE>\n+++ b/<FILE>\n@@ -3,2 +3,4 @@\n x = 1\n \tz\n+a — b\n+x = 1\n\nUpdated region (`edit_file` refs below):\n2#KV:\tz\n3#SW:x = 1\n4#KV:\tz\n5#WS:a — b\n6#SW:x = 1\n7#ZS:"
+"delete 3#SW..3#SW: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
+"append 5#ZR: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
+"append 2#KV: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
+"op 4 (replace 5#ZR..1#ZP): `end` (line 1) comes before `pos` (line 5). — nothing written, \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
 ]
 },
 {
@@ -8915,9 +8915,9 @@
 "path": "<FILE>"
 }
 ],
-"ok": true,
+"ok": false,
 "after": "    return y\na — b",
-"msg": "No change: \"<FILE>\" is unchanged — there were no `lines` to insert. Nothing was written.",
+"msg": "edit_file apply failed: `end` (line 1) comes before `pos` (line 2).",
 "parts": null
 },
 {
@@ -9684,10 +9684,10 @@
 ],
 "ok": false,
 "after": "# c\ndef f():\n# c\nx = 1\n  \n“q”\nx = 1\n  \n“q”\n",
-"msg": "edit_file batch: 2 of 4 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 1 (bogus 6#ZJ): Unknown edit op: \"bogus\". Use replace|append|prepend|delete.\n  op 3 (bogus 4#SW:x = 1): Unknown edit op: \"bogus\". Use replace|append|prepend|delete.\nThe other 2 refs are valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
+"msg": "edit_file batch: 3 of 4 edits rejected — nothing written, \"<FILE>\" is unchanged.\n  op 1 (bogus 6#ZJ): Unknown edit op: \"bogus\". Use replace|append|prepend|delete.\n  op 2 (delete 7#SW..4#SW): `end` (line 4) comes before `pos` (line 7).\n  op 3 (bogus 4#SW:x = 1): Unknown edit op: \"bogus\". Use replace|append|prepend|delete.\nThe other 1 ref is valid as sent. Re-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs.",
 "parts": [
 "op 1 (bogus 6#ZJ): Unknown edit op: \"bogus\". Use replace|append|prepend|delete. — nothing written, \"<FILE>\" is unchanged.",
-"delete 7#SW..4#SW: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.",
+"op 2 (delete 7#SW..4#SW): `end` (line 4) comes before `pos` (line 7). — nothing written, \"<FILE>\" is unchanged.",
 "op 3 (bogus 4#SW:x = 1): Unknown edit op: \"bogus\". Use replace|append|prepend|delete. — nothing written, \"<FILE>\" is unchanged.",
 "prepend 4#SW: ref valid as sent — not applied, the batch is all-or-nothing and \"<FILE>\" is unchanged.\nRe-read the file for fresh tags of the rejected lines only, then resend ALL the ops in one turn — the valid ones unchanged, the rejected ones with corrected refs."
 ]
