@@ -95,7 +95,7 @@ def test_web_input_ignores_the_old_images_key(tmp_path):
     server = WebServer(WebRenderer(), token="t")
     server.workspace = tmp_path.resolve()
     Image.new("RGB", (40, 20), (0, 0, 255)).save(tmp_path / "p.png", format="PNG")
-    client = TestClient(create_app(server))
+    client = TestClient(create_app(server), base_url="http://localhost")
     r = client.post(
         "/api/input?token=t",
         json={"kind": "chat", "content": "hi", "images": [str(tmp_path / "p.png")]},

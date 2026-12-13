@@ -230,7 +230,9 @@ class TestStatusSummary:
 
     def test_health_carries_the_same_summary(self):
         r = WebRenderer()
-        client = TestClient(create_app(WebServer(r, token="t", ctx=None)))
+        client = TestClient(
+            create_app(WebServer(r, token="t", ctx=None)), base_url="http://localhost"
+        )
         assert client.get("/api/health").json()["open_items"] is None
         r.open_items(_snap(_item("u-1", turns=None)))
         assert client.get("/api/health").json()["open_items"] == {

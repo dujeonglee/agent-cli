@@ -1146,6 +1146,15 @@ _IMAGE_OPTION = typer.Option(
     "workspace are copied to .agent-cli/tmp/uploads/. Fails immediately when the "
     "model cannot view images (models.json supports_vision / probe).",
 )
+_ALLOWED_HOST_OPTION = typer.Option(
+    None,
+    "--allowed-host",
+    help="Accept requests whose Host header names this host (repeatable). "
+    "IP addresses, localhost and this machine's name (and its .local form) "
+    "are always accepted; any other name is refused with 403 — a guard "
+    "against DNS rebinding. Give the name the browser uses, e.g. a "
+    "gateway's name.",
+)
 # run·web 이 같은 글을 쓴다 — 화면에는 아무것도 보이지 않고 세션 폴더에 기록한다
 _VERBOSE_HELP = "Record raw LLM responses to verbose.jsonl in the session folder."
 _RECORD_TURNS_HELP = (
@@ -2314,6 +2323,7 @@ def web(
         "/<prefix>/* to this instance and strips the prefix (e.g. /s/doom). "
         "The UI's relative URLs resolve under it. Default '' = root.",
     ),
+    allowed_host: list[str] | None = _ALLOWED_HOST_OPTION,
     title: str = _TITLE_OPTION,
     endpoint: str | None = _ENDPOINT_OPTION,
 ) -> None:
@@ -2443,6 +2453,7 @@ def web(
         ctx=ctx,
         trust_local=trust_local,
         base_path=base_path,
+        allowed_hosts=tuple(allowed_host or ()),
         # 세션의 모델 바인딩 (v10.43.0) — ✨ directive 생성·🧠/📐 칩의 능력 조회가
         # 복사본이 아니라 이걸 읽는다.
         binding=binding,

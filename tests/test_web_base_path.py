@@ -24,7 +24,7 @@ from tests.web_static import STATIC, js_text, module_order
 
 def _client(base_path=""):
     server = WebServer(WebRenderer(), token="t", base_path=base_path)
-    return TestClient(create_app(server))
+    return TestClient(create_app(server), base_url="http://localhost")
 
 
 class TestBaseTag:

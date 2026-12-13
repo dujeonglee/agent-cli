@@ -53,7 +53,7 @@ def server_and_client():
     renderer = WebRenderer()
     server = WebServer(renderer, token="testtoken")
     app = create_app(server)
-    client = TestClient(app)
+    client = TestClient(app, base_url="http://localhost")
     return server, renderer, client
 
 
@@ -373,7 +373,11 @@ class TestPromptInspectorDynamic:
         )
         ctx = _FakeInspectorCtx([{"role": "user", "content": "[DJ]: hi"}])
         server = WebServer(renderer, token="t", ctx=ctx)
-        data = TestClient(create_app(server)).get("/api/debug/prompt?token=t").json()
+        data = (
+            TestClient(create_app(server), base_url="http://localhost")
+            .get("/api/debug/prompt?token=t")
+            .json()
+        )
         kinds = [s["kind"] for s in data["sections"]]
         assert kinds == ["system", "tools"]
         tool_sec = data["sections"][1]
@@ -383,7 +387,11 @@ class TestPromptInspectorDynamic:
         assert data["budget"]["measured"] is False and data["budget"]["tools"] is None
         # 텍스트 방언(tools 없음)은 시스템만.
         renderer.note_system_prompt([("Role", "you are an agent")], turn=2)
-        data = TestClient(create_app(server)).get("/api/debug/prompt?token=t").json()
+        data = (
+            TestClient(create_app(server), base_url="http://localhost")
+            .get("/api/debug/prompt?token=t")
+            .json()
+        )
         assert [s["kind"] for s in data["sections"]] == ["system"]
 
     def test_endpoint_has_no_conversation_and_reports_budget(self, tmp_path):
@@ -407,7 +415,11 @@ class TestPromptInspectorDynamic:
         server = WebServer(
             renderer, token="t", ctx=ctx, binding=make_binding(capabilities=caps)
         )
-        data = TestClient(create_app(server)).get("/api/debug/prompt?token=t").json()
+        data = (
+            TestClient(create_app(server), base_url="http://localhost")
+            .get("/api/debug/prompt?token=t")
+            .json()
+        )
         assert data["ok"]
         kinds = [s["kind"] for s in data["sections"]]
         assert "dynamic" not in kinds
@@ -424,7 +436,7 @@ class TestPromptInspectorDynamic:
             {"in": 2000, "out": 40, "context_window": 16000, "split": split}, 2
         )
         b = (
-            TestClient(create_app(server))
+            TestClient(create_app(server), base_url="http://localhost")
             .get("/api/debug/prompt?token=t")
             .json()["budget"]
         )
@@ -434,7 +446,7 @@ class TestPromptInspectorDynamic:
         # split 없는 usage(옛 기록)는 실측으로 치지 않는다 — 칸을 지어내지 않는다
         renderer.token_usage({"in": 2100, "out": 1, "context_window": 16000}, 3)
         b = (
-            TestClient(create_app(server))
+            TestClient(create_app(server), base_url="http://localhost")
             .get("/api/debug/prompt?token=t")
             .json()["budget"]
         )
@@ -456,7 +468,7 @@ class TestPromptInspectorDynamic:
             tail=[("Session State (per-turn tail)", "turn 1\n- a")],
         )
         server = WebServer(renderer, token="t", ctx=_FakeInspectorCtx([]))
-        client = TestClient(create_app(server))
+        client = TestClient(create_app(server), base_url="http://localhost")
         d1 = client.get("/api/debug/prompt?token=t").json()
         assert d1["tail_prev"] == [] and d1["prev_turn"] is None
         renderer.note_system_prompt(
@@ -480,7 +492,7 @@ class TestPromptInspectorDynamic:
         try:
             renderer.note_system_prompt([("Role", "reviewer")], turn=1)
             server = WebServer(renderer, token="t", ctx=_FakeInspectorCtx([]))
-            client = TestClient(create_app(server))
+            client = TestClient(create_app(server), base_url="http://localhost")
             live = client.get(f"/api/debug/prompt?token=t&task_id={sid}").json()
         finally:
             renderer.end_scope(task_id=sid)
@@ -505,7 +517,7 @@ class TestPromptInspectorDynamic:
             renderer.end_scope(task_id=sid)
         server = WebServer(renderer, token="t", ctx=_FakeInspectorCtx([]))
         data = (
-            TestClient(create_app(server))
+            TestClient(create_app(server), base_url="http://localhost")
             .get(f"/api/debug/prompt?token=t&task_id={sid}")
             .json()
         )
@@ -518,13 +530,17 @@ class TestPromptInspectorDynamic:
         renderer = WebRenderer()
         ctx = _FakeInspectorCtx([{"role": "user", "content": "[DJ]: resumed question"}])
         server = WebServer(renderer, token="t", ctx=ctx)
-        data = TestClient(create_app(server)).get("/api/debug/prompt?token=t").json()
+        data = (
+            TestClient(create_app(server), base_url="http://localhost")
+            .get("/api/debug/prompt?token=t")
+            .json()
+        )
         assert data["ok"] is False
 
     def test_empty_session_no_snapshot_no_messages_is_not_ok(self):
         renderer = WebRenderer()
         server = WebServer(renderer, token="t", ctx=_FakeInspectorCtx([]))
-        client = TestClient(create_app(server))
+        client = TestClient(create_app(server), base_url="http://localhost")
         assert client.get("/api/debug/prompt?token=t").json()["ok"] is False
 
     def test_startup_capture_populates_system_prompt_before_first_call(self):
@@ -564,7 +580,7 @@ class TestPromptInspectorDynamic:
         renderer._thread_to_task.pop(threading.get_ident(), None)
         ctx = _FakeInspectorCtx([{"role": "user", "content": "should NOT appear"}])
         server = WebServer(renderer, token="t", ctx=ctx)
-        client = TestClient(create_app(server))
+        client = TestClient(create_app(server), base_url="http://localhost")
         r = client.get("/api/debug/prompt?token=t&task_id=t-1")
         data = r.json()
         assert data["ok"]
@@ -654,7 +670,7 @@ class TestStaticUI:
         server = WebServer(
             renderer, token="t", ctx=ContextManager(session_dir=str(tmp_path))
         )
-        client = TestClient(create_app(server))
+        client = TestClient(create_app(server), base_url="http://localhost")
         assert client.get("/api/health").json()["grammar"] is False  # 능력 미확인
         server.binding = make_binding(
             capabilities=ModelCapabilities(32768, 4096, True, supports_grammar=True)
@@ -1536,7 +1552,7 @@ class TestCookieAuth:
         # requests, which is exactly the browser behaviour we exercise).
         renderer = WebRenderer()
         server = WebServer(renderer, token="testtoken")
-        return server, TestClient(create_app(server))
+        return server, TestClient(create_app(server), base_url="http://localhost")
 
     def test_bootstrap_sets_httponly_samesite_cookie(self):
         _, client = self._fresh_client()
@@ -1585,7 +1601,7 @@ class TestShareUrl:
     def test_share_url_returns_token_when_authed(self):
         renderer = WebRenderer()
         server = WebServer(renderer, token="testtoken")
-        client = TestClient(create_app(server))
+        client = TestClient(create_app(server), base_url="http://localhost")
         # cookie-authenticated session (what the browser holds after bootstrap)
         client.cookies.set("act", "testtoken")
         r = client.get("/api/share-url")
@@ -1595,7 +1611,7 @@ class TestShareUrl:
     def test_share_url_requires_auth(self):
         renderer = WebRenderer()
         server = WebServer(renderer, token="testtoken")
-        client = TestClient(create_app(server))
+        client = TestClient(create_app(server), base_url="http://localhost")
         # unauthenticated → 401 (middleware default-deny); wrong token → 401.
         # Never leaks the token either way.
         assert client.get("/api/share-url").status_code == 401
@@ -1626,13 +1642,13 @@ class TestDefaultDeny:
         # protected by construction. (Reverting _needs_auth makes this 404.)
         renderer = WebRenderer()
         server = WebServer(renderer, token="testtoken")
-        client = TestClient(create_app(server))
+        client = TestClient(create_app(server), base_url="http://localhost")
         assert client.get("/api/some/brand/new/route").status_code == 401
 
     def test_public_paths_open_without_auth(self):
         renderer = WebRenderer()
         server = WebServer(renderer, token="testtoken")
-        client = TestClient(create_app(server))
+        client = TestClient(create_app(server), base_url="http://localhost")
         assert client.get("/api/health").status_code == 200
         assert client.get("/").status_code == 200
 
@@ -2633,7 +2649,11 @@ class TestJsonObjectBody:
         server, _, _ = server_and_client
         server.workspace = tmp_path.resolve()
         server.agent_registry = self._Reg()
-        client = TestClient(create_app(server), raise_server_exceptions=False)
+        client = TestClient(
+            create_app(server),
+            raise_server_exceptions=False,
+            base_url="http://localhost",
+        )
         r = client.post(
             f"{path}?token=testtoken",
             content=body,
@@ -3003,7 +3023,7 @@ class TestDirectivesGenerate:
             token="t",
             binding=make_binding(provider=provider, model="m1", capabilities=object()),
         )
-        return server, TestClient(create_app(server))
+        return server, TestClient(create_app(server), base_url="http://localhost")
 
     def test_400_on_bad_input(self):
         _, client = self._client_with(self._FakeProvider("x"))
@@ -3314,7 +3334,7 @@ class TestMcpStatusEndpoint:
         renderer = WebRenderer()
         server = WebServer(renderer, token="testtoken")
         server.mcp_manager = manager
-        return TestClient(create_app(server))
+        return TestClient(create_app(server), base_url="http://localhost")
 
     def test_no_manager_is_empty_not_error(self):
         """mcp.json 이 없으면 매니저도 없다 — 칩은 숨겨지고 에러는 아니다."""

@@ -41,7 +41,11 @@ def _tail(turn: int) -> list[tuple[str, str]]:
 def _prompt(renderer, task_id: str = "") -> dict:
     server = WebServer(renderer, token="t", ctx=None)
     q = f"&task_id={task_id}" if task_id else ""
-    return TestClient(create_app(server)).get(f"/api/debug/prompt?token=t{q}").json()
+    return (
+        TestClient(create_app(server), base_url="http://localhost")
+        .get(f"/api/debug/prompt?token=t{q}")
+        .json()
+    )
 
 
 def _run_scope(renderer, sid: str, *, view: dict | None = None) -> None:

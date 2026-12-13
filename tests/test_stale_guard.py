@@ -275,7 +275,9 @@ class TestWebRenderer:
 
     def test_health_carries_the_same_summary(self):
         r = WebRenderer()
-        client = TestClient(create_app(WebServer(r, token="t", ctx=None)))
+        client = TestClient(
+            create_app(WebServer(r, token="t", ctx=None)), base_url="http://localhost"
+        )
         assert client.get("/api/health").json()["stuck"] is None
         r.stale_loop(_info(4, asking=True))
         assert client.get("/api/health").json()["stuck"] == {

@@ -33,7 +33,11 @@ def _events(conn) -> list[tuple[str, dict]]:
 def _prompt(renderer, task_id: str = "") -> dict:
     server = WebServer(renderer, token="t", ctx=None)
     q = f"&task_id={task_id}" if task_id else ""
-    return TestClient(create_app(server)).get(f"/api/debug/prompt?token=t{q}").json()
+    return (
+        TestClient(create_app(server), base_url="http://localhost")
+        .get(f"/api/debug/prompt?token=t{q}")
+        .json()
+    )
 
 
 class TestSnapshotEvent:

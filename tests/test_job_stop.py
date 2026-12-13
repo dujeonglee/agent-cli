@@ -281,7 +281,9 @@ class TestStatusFile:
         sess.mkdir()
         renderer = WebRenderer(session_dir=str(sess))
         reg.on_change = renderer.jobs_changed
-        client = TestClient(create_app(WebServer(renderer, token="t")))
+        client = TestClient(
+            create_app(WebServer(renderer, token="t")), base_url="http://localhost"
+        )
         assert client.get("/api/health").json()["jobs"] is None
         job = reg.start("sleep 60", owner="main")
         status = read_status_file(sess)
@@ -328,7 +330,9 @@ class TestStopEndpoint:
         renderer.hub.register(WebConnection(id="c1"))
         renderer.hub.set_nickname("c1", "alice")
         reg.on_change = renderer.jobs_changed
-        client = TestClient(create_app(WebServer(renderer, token="t")))
+        client = TestClient(
+            create_app(WebServer(renderer, token="t")), base_url="http://localhost"
+        )
         return renderer, client
 
     def test_stop_names_the_viewer_and_returns_the_view(self, reg, stack):
