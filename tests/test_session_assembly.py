@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -15,6 +16,7 @@ import pytest
 
 from agent_cli import runtime as R
 from agent_cli.main_input import MainInput
+from agent_cli.schedule.registry import ScheduleRegistry
 from agent_cli.runtime import (
     SessionOwners,
     SessionSpec,
@@ -506,3 +508,28 @@ class TestOnePostOfficeForReal:
         finally:
             s.close()
             set_renderer(before)
+
+
+class TestScheduleAndAClosedMainBox:
+    """호스트는 main 상자를 예약 레지스트리보다 먼저 닫는다(SIGTERM·Ctrl+C·웹 종료 →
+    `main_input.close()`, 그 뒤 `teardown_session` 이 `schedules.close()`). 그 사이에
+    시각이 된 예약을 실제 배선으로 본다."""
+
+    def test_a_fire_due_after_the_box_closed(self, tmp_path):
+        now = [datetime(2026, 10, 5, 8, 0, 0)]  # 월요일
+        reg = ScheduleRegistry(tmp_path, clock=lambda: now[0])
+        reg.start = lambda: None  # 스레드 없이 — settle() 을 직접 부른다
+        main = MainInput()
+        with ExitStack() as st:
+            _patch_parts(st, [])
+            st.enter_context(
+                patch.object(R, "build_schedule_registry", lambda _dir: reg)
+            )
+            build_session_stores(_spec(), main_input=main)
+        s = reg.add("0 9 * * *", "clean the desk")
+        main.close()  # 호스트의 순서 — 상자가 먼저 닫힌다
+        now[0] = datetime(2026, 10, 5, 9, 0, 5)  # 제때인 발화
+        reg.settle()
+        # 현재 값: 아무도 읽지 않을 상자에 넣고 "발화함" 으로 적는다 — 그 한 번이 사라진다
+        assert main.pending_count() == 1
+        assert reg.get(s.id).last_fired_at == "2026-10-05T09:00:05"
