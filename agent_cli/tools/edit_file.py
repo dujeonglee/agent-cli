@@ -156,8 +156,16 @@ def _op_to_span(
             raise RuntimeError(f"{op} requires `pos`.")
         repl = [] if op == "delete" else lines
         lo = resolve(pos)
-        hi = (resolve(end) + 1) if end else lo + 1
-        return lo, hi, repl
+        if not end:
+            return lo, lo + 1, repl
+        last = resolve(end)
+        if last < lo:
+            # 뒤집힌 범위는 언제나 거절한다 (v10.188.0) — 종전엔 슬라이스 대입이 삽입이 되어
+            # 넣을 줄이 있으면 `pos` 앞에 끼워 넣고 성공이라 했고, 없으면 "변화 없음" 이었다.
+            raise RuntimeError(
+                f"`end` (line {last + 1}) comes before `pos` (line {lo + 1})."
+            )
+        return lo, last + 1, repl
     if op == "append":
         if pos:
             i = resolve(pos)
@@ -362,9 +370,8 @@ def apply_edits_batch_parts(
         for lo, hi, repl, _ in sorted(spans)
         if hi > lo and repl == file_lines[lo:hi]
     ]
-    # 아무것도 하지 않는 편집의 까닭 — 넣을 줄 없음 / `end` 가 `pos` 보다 앞
+    # 아무것도 하지 않는 편집의 까닭 — 넣을 줄 없음
     empty_insert = any(hi == lo and not repl for lo, hi, repl, _ in spans)
-    reversed_range = any(hi < lo for lo, hi, _r, _ in spans)
 
     # 3. Bottom-up apply: highest line first so lower indices don't shift.
     #    Tie-break by emit index (descending) so same-position inserts keep
@@ -383,7 +390,6 @@ def apply_edits_batch_parts(
             unchanged,
             original_text.split("\n"),
             empty_insert=empty_insert,
-            reversed_range=reversed_range,
         )
         for part in parts:
             part["content"] += "\n\n" + msg
@@ -415,10 +421,9 @@ def _no_change_message(
     lines: list[str],
     *,
     empty_insert: bool = False,
-    reversed_range: bool = False,
 ) -> str:
     """변화 없는 편집의 관찰 (v10.77.1) — 파일은 그대로이고, 왜 그런지(이미 같은 줄 /
-    넣을 줄 없음 / `end` 가 `pos` 보다 앞), 같은 줄 옆에 같은 내용의 줄이 있으면 그것도.
+    넣을 줄 없음), 같은 줄 옆에 같은 내용의 줄이 있으면 그것도.
     줄 해시는 내용만으로 정해져 같은 내용의 줄은 태그도 같다 — ref 의 줄 번호가
     그중 하나를 고른다."""
 
@@ -431,8 +436,6 @@ def _no_change_message(
         why.append(f"the new `lines` are the same as {where} already there")
     if empty_insert:
         why.append("there were no `lines` to insert")
-    if reversed_range:
-        why.append("`end` comes before `pos`, so the range is empty")
     if not why:  # 빈 파일의 유일한 빈 줄을 지운 것처럼 — 결과 글이 그대로다
         why.append("the result is the same text as before")
     out = f'No change: "{path}" is unchanged — {"; ".join(why)}. Nothing was written.'
