@@ -108,6 +108,10 @@ class ScheduleRegistry:
         self._closed = False
         #: 입력 큐 seam — 부트스트랩이 꽂는다. 없으면 발화는 실패(→ missed).
         self.enqueue: Enqueue | None = None
+        #: 그 큐가 닫혔는가 — 부트스트랩이 꽂는다. 호스트는 main 상자를 이 레지스트리보다
+        #: 먼저 닫는다(SIGTERM·Ctrl+C·웹 종료). 닫힌 상자는 말을 받기는 하지만 아무도
+        #: 읽지 않는다 — `_ended()` 가 `close()` 와 한 규칙으로 본다.
+        self.queue_closed: Callable[[], bool] | None = None
         #: 상태가 바뀔 때마다 불린다 (web 이 SSE 로 알린다).
         self.on_change: Callable[[], None] | None = None
         self._schedules: dict[str, Schedule] = self._load()
@@ -289,7 +293,7 @@ class ScheduleRegistry:
         것은 질문으로 남긴다."""
         now = self._clock()
         with self._lock:
-            if self._closed:
+            if self._ended():
                 # 미정산으로 남긴다 — 다음 세션이 판정한다. 락 안에서 보므로 루프가
                 # `while` 검사와 이 호출 사이에 있을 때 닫혀도 발화하지 않는다.
                 return
@@ -303,8 +307,13 @@ class ScheduleRegistry:
                 else:
                     self._mark_missed(s, due, "missed")
 
+    def _ended(self) -> bool:
+        """이 세션은 더 발화를 받지 못한다 — 레지스트리가 닫혔거나(`close()`), 호스트가
+        입력 큐를 먼저 닫았다. 둘 다 같은 뜻이다: 발화하지 않고 아무것도 적지 않는다."""
+        return self._closed or (self.queue_closed is not None and self.queue_closed())
+
     def _fire(self, s: Schedule, due: datetime | None) -> bool:
-        if self._closed:
+        if self._ended():
             # 실패가 아니라 "이 세션은 끝났다" — missed 로 내리지 않고 아무것도
             # 적지 않는다 (`run_now` 경로; `settle` 은 위에서 먼저 돌아온다).
             return False

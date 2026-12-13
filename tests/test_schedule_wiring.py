@@ -5,13 +5,18 @@
 from __future__ import annotations
 
 import threading
+from contextlib import ExitStack
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
 import pytest
 
+from agent_cli import runtime as R
 from agent_cli.constants import schedule_addr
 from agent_cli.main_input import MainInput
+from agent_cli.runtime import build_session_stores
 from agent_cli.schedule.registry import ScheduleRegistry
+from tests.test_session_assembly import _patch_parts, _spec
 
 
 class Clock:
@@ -173,3 +178,38 @@ class TestWebServerInjection:
         assert [i["id"] for i in server.main_input.snapshot()] == [
             item["id"]
         ]  # 화면의 대기열에도 보인다
+
+
+class TestScheduleAndAClosedMainBox:
+    """호스트는 main 상자를 예약 레지스트리보다 먼저 닫는다(SIGTERM·Ctrl+C·웹 종료 →
+    `main_input.close()`, 그 뒤 `teardown_session` 이 `schedules.close()`). 그 사이에
+    시각이 된 예약을 실제 배선으로 본다."""
+
+    def test_a_fire_due_after_the_box_closed(self, tmp_path):
+        now = [datetime(2026, 10, 5, 8, 0, 0)]  # 월요일
+        reg = ScheduleRegistry(tmp_path, clock=lambda: now[0])
+        reg.start = lambda: None  # 스레드 없이 — settle() 을 직접 부른다
+        main = MainInput()
+        with ExitStack() as st:
+            _patch_parts(st, [])
+            st.enter_context(
+                patch.object(R, "build_schedule_registry", lambda _dir: reg)
+            )
+            build_session_stores(_spec(), main_input=main)
+        s = reg.add("0 9 * * *", "clean the desk")
+        main.close()  # 호스트의 순서 — 상자가 먼저 닫힌다
+        now[0] = datetime(2026, 10, 5, 9, 0, 5)  # 제때인 발화
+        reg.settle()
+        # 닫힌 상자로는 발화하지 않고 아무것도 적지 않는다 — `close()` 뒤와 같다
+        assert main.pending_count() == 0
+        after = reg.get(s.id)
+        assert (after.last_fired_at, after.missed_at) == (None, None)
+        assert reg.run_now(s.id) is False  # 수동 실행도 같은 규칙
+        assert main.pending_count() == 0
+        # 미정산으로 남았다 — 다음 세션이 같은 발화를 판정한다
+        sent: list[str] = []
+        nxt = ScheduleRegistry(tmp_path, clock=lambda: now[0])
+        nxt.enqueue = lambda prompt, nickname, sid: sent.append(prompt)
+        nxt.settle()
+        assert sent == ["clean the desk"]
+        assert nxt.get(s.id).last_fired_at == "2026-10-05T09:00:05"

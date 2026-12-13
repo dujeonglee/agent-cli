@@ -540,6 +540,8 @@ def build_session_stores(
     schedules.enqueue = lambda prompt, nickname, schedule_id: main_input.enqueue(
         None, prompt, nickname=nickname, src=schedule_addr(schedule_id)
     )
+    # 상자는 레지스트리보다 먼저 닫힌다 — 닫힌 상자로는 발화하지 않는다
+    schedules.queue_closed = main_input.closed
     if on_schedules_change is not None:
         schedules.on_change = on_schedules_change
     return SessionStores(

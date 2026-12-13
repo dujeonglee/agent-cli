@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 
 import pytest
@@ -500,3 +501,37 @@ class TestRunIsGone:
         reg.tick(time.time())
         rep = reg.deliver.take()[0]
         assert "↳ run" not in rep and reg_mod.RETIRE_ONCE in rep
+
+
+class TestPollThreadExit:
+    """폴링 스레드는 살아 있는 감시가 없으면 끝난다. 끝내기로 정한 뒤 스레드가 실제로
+    죽기까지의 틈에 등록된 감시에도 폴러가 있어야 한다 — 없으면 그 감시는 영영 평가되지
+    않고, `has_active_work()` 는 참이라 런도 끝나지 않는다."""
+
+    def test_add_while_the_poll_thread_is_dying(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(reg_mod, "POLL_SECS", 0.01)
+        r = MonitorRegistry()
+        r.deliver = RecordingDelivery()
+        decided, release = threading.Event(), threading.Event()
+        real_loop = r._loop
+
+        def dying_loop():
+            real_loop()  # 끝내기로 정할 때까지는 진짜 루프
+            decided.set()
+            release.wait(10)  # 정했지만 아직 살아 있다 — 그 틈을 붙잡는다
+
+        r._loop = dying_loop
+        a = _add(r, {"file": str(tmp_path / "a.log"), "pattern": "X"})
+        old = r._thread
+        try:
+            r.delete(a.id)
+            assert decided.wait(10) and old.is_alive()
+            _add(r, {"file": str(tmp_path / "b.log"), "pattern": "X"})
+            poller = r._thread
+        finally:
+            release.set()
+            r.stop()
+            old.join(10)
+        # 죽어 가는 스레드를 믿지 않는다 — b 를 평가할 새 폴러가 떴다
+        assert poller is not None and poller is not old
+        poller.join(10)

@@ -51,6 +51,7 @@ class _Schedules:
     def __init__(self, order):
         self.order = order
         self.enqueue = None
+        self.queue_closed = None
         self.on_change = None
 
     def start(self):
