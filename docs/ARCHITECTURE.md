@@ -155,6 +155,9 @@ agent_cli/
 │   ├── store.py             세션 영속화 디스크 I/O primitive(history 추가·compaction.json·fork)
 │   ├── exchanges.py         history 의 사용자 요청↔답 쌍 — 세션 목록·resume 의 요약(방언 알림 접두를 거른다)
 │   └── overflow.py          프로바이더별 컨텍스트 초과 감지·`ContextOverflowError`
+├── osdep/                   OS 마다 다른 일의 한 자리 — 그 밖의 코드는 OS 를 묻지 않는다(OS 고유 모듈을 import 하지 않는다)
+│   ├── __init__.py          규칙(docstring)과 이름 하나하나의 재수출 — 부르는 쪽은 `osdep.<이름>` 만 쓴다
+│   └── posix.py             POSIX 구현 — 파일 잠금(`try_lock`·`read_at`)
 ├── session/                 세션 디렉터리 저장소 — 맨 아래 층, 위로 아무것도 import 하지 않는다
 │   ├── __init__.py          패키지 표식(docstring) — 아무것도 내보내지 않는다
 │   ├── store.py             세션 디렉터리 배치·메타 `session.jsonl`·목록·resume
@@ -375,7 +378,7 @@ agent-cli.py                 하위 호환 래퍼 — `agent_cli.main.app` 실�
 | 3 | `dialects/` · `mcp/` · `web/` |
 | 2 | `tools/` · `render/` · `pump` · `actor` · `setup` |
 | 1 | `session/` · `config` · `hooks/` · `media` · `memory` · `monitor/` · `schedule/` · `verbose` · `main_input` · `browser` · `web_sources` · `instance_file` · `wake` |
-| 0 | `post/` · `paths` · `images` · `video` · `fsio` · `constants` · `item_ids` · `thinking_tags` · `net_errors` · `jobs` · `snapshot` · `snapshot_nested` · `code_index/` · `knobs` · `command_table` · `extras` · `model_check` · `resource_loader` · `token_estimator` · `agent_icon` · `session_slots` · `terminate` · `agents/` |
+| 0 | `osdep/` · `post/` · `paths` · `images` · `video` · `fsio` · `constants` · `item_ids` · `thinking_tags` · `net_errors` · `jobs` · `snapshot` · `snapshot_nested` · `code_index/` · `knobs` · `command_table` · `extras` · `model_check` · `resource_loader` · `token_estimator` · `agent_icon` · `session_slots` · `terminate` · `agents/` |
 
 `context/`·`prompts/`·`providers/` 는 패키지 단위로 서로를 모듈 수준에서 import 한다(모듈 단위로는 순환이 없다).
 그래서 한 층의 한 묶음으로 적는다. `main` 은 명령 함수 안에서 지연 import 하는 것이 많아(`runtime`·`loop/` 등) 층이 낮게 나온다.

@@ -13,9 +13,10 @@ it however the process dies, so there is no stale-lock case to clean up.
 
 from __future__ import annotations
 
-import fcntl
 import os
 from pathlib import Path
+
+from agent_cli import osdep
 
 _NAME = "session.lock"
 
@@ -44,7 +45,7 @@ def claim_session(session_dir: str | Path) -> None:
     sdir.mkdir(parents=True, exist_ok=True)
     fd = os.open(sdir / _NAME, os.O_RDWR | os.O_CREAT, 0o644)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        osdep.try_lock(fd, shared=False)
     except OSError:
         holder = _read_pid(fd)
         os.close(fd)
@@ -79,7 +80,7 @@ def session_is_open(session_dir: str | Path) -> bool:
     except OSError:
         return False  # 없음(또는 못 엶) — 잠금을 쥔 프로세스가 만든 적이 없다
     try:
-        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        osdep.try_lock(fd, shared=True)
     except OSError:
         return True
     finally:
@@ -89,6 +90,6 @@ def session_is_open(session_dir: str | Path) -> bool:
 
 def _read_pid(fd: int) -> int | None:
     try:
-        return int(os.pread(fd, 32, 0).decode().strip())
+        return int(osdep.read_at(fd, 32, 0).decode().strip())
     except (OSError, ValueError):
         return None
