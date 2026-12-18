@@ -225,6 +225,22 @@ function makeStepHead(icon, kind, summary, badges, cls, tailNode) {
   return row;
 }
 
+/** 답 카드(최종 답·`say`)가 답한 요청 줄 — `complete`·`say` 의 `answers` 를 푼 것. 라이브·resume 같은 모양. */
+function appendAnswered(card, requests) {
+  if (!Array.isArray(requests) || !requests.length) return;
+  const box = el("div", ["final-answers"]);
+  box.appendChild(el("span", ["fa-label"], "Answered request"));
+  requests.forEach(function (r) {
+    const chip = el("span", ["fa-chip"]);
+    chip.appendChild(el("span", ["fa-id"], "[" + (r.id || "?") + "]"));
+    if (r.author) chip.appendChild(el("span", ["fa-who"], r.author));
+    chip.appendChild(el("span", ["fa-text"], r.text || ""));
+    chip.title = (r.author ? r.author + ": " : "") + (r.text || "");
+    box.appendChild(chip);
+  });
+  card.appendChild(box);
+}
+
 export function renderAssistantTurn(d) {
   const card = el("div", ["card", "card-assistant"]);
   if (d.hidx != null) card.dataset.hidx = String(d.hidx);
@@ -233,6 +249,27 @@ export function renderAssistantTurn(d) {
   const thoughtBody = t && t !== first.trim()
     ? elHtml("div", ["md"], escapeAndFormat(t))
     : null;
+
+  if (d.say !== undefined) {
+    // `say` 의 글 (BRIEF-6) — 최종 답과 같은 본문, 접지 않는다. 런은 이어지므로 💬 표지와 왼쪽 선으로 가르고,
+    // 같은 턴의 다음 호출이 앞 스텝 카드에 이어 붙도록 열린 스텝(pendingStep)은 건드리지 않는다.
+    card.classList.add("card-say");
+    if (t) {
+      const think = makeRow("💭", "Thinking", first.trim(), thoughtBody, ["think", "final-think"]);
+      if (thoughtBody) {
+        thoughtBody.classList.remove("hide");
+        think.classList.add("open");
+        think.querySelector(".x").textContent = "▾";
+      }
+      card.appendChild(think);
+    }
+    card.appendChild(el("div", ["say-tag"], "💬 say"));
+    card.appendChild(elHtml("div", ["say"], escapeAndFormat(d.say)));
+    card._md = function () { return (t ? "💭 " + t + "\n\n" : "") + "💬 " + String(d.say); };
+    appendAnswered(card, d.requests);
+    finishCard(card, d);
+    return;
+  }
 
   if (d.final !== undefined) {
     // 최종 답변은 **접지 않는다** — 읽히려고 있는 것이고, 접으면 대화가
@@ -259,19 +296,7 @@ export function renderAssistantTurn(d) {
     // 알려주지 않는다 — 요청 둘이 한 턴에 들어오고 최종답은 하나다.
     // `d.requests` 는 모델이 `complete` 의 `answers` 로 주장한 요청들이고,
     // 라이브·resume 양쪽에서 같은 모양으로 온다.
-    if (Array.isArray(d.requests) && d.requests.length) {
-      const box = el("div", ["final-answers"]);
-      box.appendChild(el("span", ["fa-label"], "Answered request"));
-      d.requests.forEach(function (r) {
-        const chip = el("span", ["fa-chip"]);
-        chip.appendChild(el("span", ["fa-id"], "[" + (r.id || "?") + "]"));
-        if (r.author) chip.appendChild(el("span", ["fa-who"], r.author));
-        chip.appendChild(el("span", ["fa-text"], r.text || ""));
-        chip.title = (r.author ? r.author + ": " : "") + (r.text || "");
-        box.appendChild(chip);
-      });
-      card.appendChild(box);
-    }
+    appendAnswered(card, d.requests);
     delete pendingStep[stepKey(d)];
     finishCard(card, d);
     return;

@@ -1961,6 +1961,8 @@ class TestToolPolicyDeclarations:
         tools_list = [t for t in tools_list if t != "snapshot"]
         # ``wait`` (v10.65.0) 은 깨울 길(큐·받은편지함)이 있는 루프에만 — 이 포트엔 없다.
         tools_list = [t for t in tools_list if t != "wait"]
+        # ``say`` 는 사람이 있는 루프(입력 큐 포트 ``enqueue_user_message``)에만 — 이 포트엔 없다.
+        tools_list = [t for t in tools_list if t != "say"]
         # ``view_video`` (v10.181.0) 은 영상을 받는 모델(``video_input``)에만 — 이 바인딩엔 없다.
         tools_list = [t for t in tools_list if t != "view_video"]
         # ``tool_help`` (v10.109.0) 은 지연 도구가 남은 루프에만, 그런 루프면 강제 탑재
@@ -2039,6 +2041,8 @@ class TestToolPolicyDeclarations:
                 "requires_handler": "skills",
             },
             "agent": {"depth_gated": True},
+            # 사람이 있는 루프(main — 입력 큐 포트)에만. 런을 끝내지 않는다(BRIEF-6)
+            "say": {"requires_handler": "enqueue_user_message"},
             # 6b: 질문 포트가 있는 루프(main·에이전트·스킬 런)에만
             "ask": {"requires_handler": "questions"},
             "message": {"requires_handler": "message_handler", "force_mount": True},

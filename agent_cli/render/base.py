@@ -527,6 +527,14 @@ class Renderer(ABC):
         a sub-loop's final, or a model that did not declare).
         """
 
+    def say(self, content: str, turn: int, requests: list | None = None) -> None:
+        """`say` 의 글 (BRIEF-6) — 최종 답과 같은 Markdown 이고 런은 이어진다. ``requests`` 는 `final` 과 같은
+        모양(이 글이 닫은 요청).
+
+        기본은 최종 답의 자리에 그린다 — 출력 코어만 구현한 렌더러에서도 글이 사라지지 않게. 최종 답과 가르려면
+        덮어쓴다(CLI·웹)."""
+        self.final(content, turn)
+
     @abstractmethod
     def error(self, content: str, turn: int, *, failed: bool = True) -> None:
         """오류 한 줄, 또는 런이 끝난 까닭 한 줄(`render_run_ended`) — ``failed`` 가 참(기본)이면 오류로, 거짓이면

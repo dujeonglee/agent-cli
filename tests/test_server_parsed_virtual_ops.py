@@ -36,6 +36,7 @@ SPECIAL_OP_INPUTS: dict[str, dict] = {
     "run_skill": {"skill": "no-such-skill"},
     "message": {"to": "main", "text": "hi", "expects_reply": False},
     "reply": {"id": "r1", "text": "AUDIT run seq 1..8: pass"},
+    "say": {"text": "7 of 12 fixed"},
 }
 
 
