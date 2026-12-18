@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from agent_cli import osdep
 from agent_cli.constants import SHELL_COMMAND_TIMEOUT, SKILL_OWNER_PREFIX
 from agent_cli.loop.kind import (
     Caller,
@@ -61,6 +62,7 @@ def _execute_shell_inject(m: re.Match) -> str:
         result = subprocess.run(
             cmd,
             shell=True,
+            executable=osdep.shell_executable(bash=False),
             capture_output=True,
             text=True,
             timeout=SHELL_COMMAND_TIMEOUT,

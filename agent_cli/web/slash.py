@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import subprocess
 
+from agent_cli import osdep
 from agent_cli.command_table import WEB, help_text
 from agent_cli.constants import SHELL_COMMAND_TIMEOUT
 from agent_cli.render.web import WebRenderer
@@ -197,6 +198,7 @@ def _handle_sh(message: str, renderer: WebRenderer) -> bool:
         result = subprocess.run(
             cmd,
             shell=True,
+            executable=osdep.shell_executable(bash=False),
             capture_output=True,
             timeout=SHELL_COMMAND_TIMEOUT,
             check=False,
