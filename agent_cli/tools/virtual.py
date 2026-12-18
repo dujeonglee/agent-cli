@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
+from agent_cli.item_ids import REPLY, prefix_of
 from agent_cli.tools.base import Tool
 from agent_cli.tools.result import ToolResult
 
@@ -73,6 +74,72 @@ class CompleteTool(Tool):
                 "(Completed without result — model may lack capability for this task)",
             ),
         )
+
+
+class SayTool(Tool):
+    """``say`` (BRIEF-6) — ``complete`` 와 같다. 다른 점은 하나, 런이 끝나지 않는다.
+
+    사용자에게 글을 보이고, ``answers`` 에 적힌 열린 항목(``u-``·``n-``)을 그 자리에서 닫고, 관찰 한 줄을 남기고
+    계속한다. 닫는 길은 ``complete`` 와 같은 장부 함수다(`dispatch._op_say`). ``r-`` 는 닫지 못한다 — 에이전트의
+    요청은 ``reply`` 로만 답한다. 디스패치가 가로챈다 — ``_run`` 은 안 불린다."""
+
+    name = "say"
+    #: 사람이 있는 루프(main)에만 — 사람의 말을 입력 큐에 넣는 포트(``LoopPorts.enqueue_user_message``)가 있는 루프.
+    #: 그 포트는 main 종류에만 있고 일회용·상주 에이전트, 스킬·하니스 작업 런에는 없다.
+    requires_handler = "enqueue_user_message"
+    description = (
+        "Show `text` to the user now and keep working — for a progress update the "
+        "user asked for, or something they need to know before you finish. The user "
+        "sees it rendered as Markdown. It does not end the run: the final answer "
+        "still goes through `complete`. When `text` answers an item in "
+        "`## Open Items`, list its id in `answers` and that item closes now; ids "
+        "you leave out stay open. An agent's request is answered only with `reply`."
+    )
+    parameters: ClassVar[dict] = {
+        "type": "object",
+        "properties": {
+            "text": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What the user sees now (Markdown)",
+            },
+            "answers": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": (
+                    "Ids from `## Open Items` (`u-…` user requests, `n-…` mail) "
+                    "that this text answers."
+                ),
+            },
+        },
+        "required": ["text"],
+    }
+
+    def _run(self, args: dict, *, ctx=None) -> ToolResult:
+        return ToolResult(True, output=SAY_SHOWN)
+
+
+#: `say` 의 관찰 — 보였다는 사실 한 줄. 닫은 것이 있으면 ``Closed: u-2.`` 를 잇는다(`dispatch._op_say`).
+SAY_SHOWN = "Shown to the user."
+
+
+def say_refusal(args) -> str | None:
+    """`say` 가 거절되는 까닭 한 문장, 아니면 None — 디스패치(라이브)와 웹 재생이 같은 판정으로 카드를 고른다:
+    거절된 `say` 는 글을 보이지 않고 보통의 도구 호출처럼 그린다.
+
+    글이 비었거나, ``answers`` 에 에이전트의 요청(``r-``)이 있다."""
+    args = args if isinstance(args, dict) else {}
+    if not str(args.get("text") or "").strip():
+        return "say refused — `text` is empty: write what the user should see."
+    answers = args.get("answers")
+    ids = answers if isinstance(answers, list) else [answers]
+    owed = [str(i) for i in ids if prefix_of(str(i or "")) == REPLY]
+    if owed:
+        return (
+            f"say refused — {', '.join(owed)}: an agent's request is answered only "
+            "with `reply`. Nothing was shown."
+        )
+    return None
 
 
 class WaitTool(Tool):

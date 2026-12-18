@@ -104,7 +104,7 @@ agent_cli/
 │   ├── ports.py             루프에 주입되는 능력 포트 묶음 `LoopPorts` — 기본값 없음, 비움 사유·훅 포트·세션 자원 확인 (docs/wiring/DESIGN.md)
 │   ├── prompt.py            `SystemPromptSvc` — 이름 붙은 섹션 리스트가 진실, 시스템 프롬프트 문자열은 그 join
 │   ├── llm.py               `LLMCaller` — 스트리밍 호출·예방 압축·오버플로 재시도·압축 요약 호출
-│   ├── dispatch.py          `TurnDispatcher` — 파싱된 턴의 op 순회·가드·배치·관찰 조립·recovery, `ask`·`complete` 처리
+│   ├── dispatch.py          `TurnDispatcher` — 파싱된 턴의 op 순회·가드·배치·관찰 조립·recovery, `ask`·`say`·`complete` 처리
 │   ├── wait_sentences.py    `wait` 가 모델에게 말하는 문장(이미 도착·서로 기다림·갚지 않은 회신·기다릴 것 없음·깸) — 판정 없이 글만, 의존 없는 잎
 │   ├── tool_bridge.py       `ToolBridge` — 훅·도구 실행(일반·delegate)·`RunContext`·결과→관찰
 │   ├── skill_invoke.py      `run_skill` op 처리 — 이름·인자 검사 뒤 `SkillLoop` 실행
@@ -178,7 +178,7 @@ agent_cli/
 │   ├── base.py              `Tool` 기반 클래스·`RunContext`·지연 로딩 뼈대·큰 출력 저장 (docs/tool-help/DESIGN.md)
 │   ├── registry.py          `TOOLS` 인스턴스화, 도구 설명 렌더, 입력 검증, 액션 추론, 기록에서 건드린 파일 뽑기
 │   ├── result.py            `ToolResult` 데이터클래스
-│   ├── virtual.py           루프가 가로채는 스키마 전용 도구 — `complete`·`wait`·`ask`·`message`·`reply`·`run_skill`
+│   ├── virtual.py           루프가 가로채는 스키마 전용 도구 — `complete`·`say`·`wait`·`ask`·`message`·`reply`·`run_skill`
 │   ├── read_file.py         `read_file` — 해시라인(`LINE#HASH`) 형식 읽기
 │   ├── write_file.py        `write_file` — 파일 생성·덮어쓰기, 결과는 해시라인
 │   ├── edit_file.py         `edit_file` — 해시라인 검증 편집, 단일·같은 파일 묶음이 한 적용 코어
@@ -488,11 +488,11 @@ class ParsedTurn:              # 응답 하나
 `tools/registry.py` 가 `_ALL_TOOLS` 를 한 번 인스턴스화해 `TOOLS` 를 만들고, 시스템 프롬프트의 도구 설명·입력 검증·액션 추론을 그 하나에서 파생한다.
 `TOOLS` 의 순서가 프롬프트의 도구 순서다(`effective_tool_names`, MCP 도구는 내장 뒤).
 
-- **광고 조건 `requires_handler`**: 루프에 그 자원이 없으면 도구가 프롬프트에서 빠진다(예: `ask`→`ctx`, `browser`→`browser`, `snapshot`→`snapshot`, `view_image`→`vision`, `view_video`→`video`, `run_skill`→`skills`, `wait`→`wake`, `reply`→`questions`).
+- **광고 조건 `requires_handler`**: 루프에 그 자원이 없으면 도구가 프롬프트에서 빠진다(예: `ask`→`ctx`, `browser`→`browser`, `snapshot`→`snapshot`, `view_image`→`vision`, `view_video`→`video`, `run_skill`→`skills`, `wait`→`wake`, `reply`→`questions`, `say`→`enqueue_user_message` — 사람의 말을 받는 main 만 그 포트를 단다).
   세션 자원은 `loop.ports.browser_resource`·`snapshot_resource`·`skills_resource` 가 답한다.
 - **지연 설명 `deferred`**: 지연 도구는 프롬프트에 한 줄 요약과 인자 뼈대만 싣고, 전문은 `tool_help` 가 관찰로 준다 (docs/tool-help/DESIGN.md).
 - **`RunContext`** (frozen): 루프가 도구 호출마다 아는 값(`session_dir`·`oversized_cap` 등)을 한 객체로 넘긴다. `ToolBridge._run_ctx()` 가 단일 생성점이다.
-- **가상 도구** (`tools/virtual.py`): `complete`·`wait`·`ask`·`message`·`reply`·`run_skill` 은 스키마만 있고 루프가 이름으로 가로채 처리한다.
+- **가상 도구** (`tools/virtual.py`): `complete`·`say`·`wait`·`ask`·`message`·`reply`·`run_skill` 은 스키마만 있고 루프가 이름으로 가로채 처리한다.
 
 ---
 
@@ -680,6 +680,7 @@ fork 모드 서브에이전트는 부모의 history.jsonl 과 compaction.json �
 | `reply` | `tools/virtual.py` | 가상 · 지연 설명 · `questions` |
 | `agent` | `tools/agent_tool.py` | 지연 설명 — 모드 run·spawn·status·resume·kill, 실행은 `subagent/agent_modes.py::tool_agent`(run 은 `subagent/run_agent.py`) |
 | `run_skill` | `tools/virtual.py` | 가상 · `skills` — 실행은 `loop/skill_invoke.py` |
+| `say` | `tools/virtual.py` | 가상 · `enqueue_user_message`(main 만) — `complete` 와 같고 런이 끝나지 않는다: 글을 보이고(렌더 `say`), `answers` 의 열린 `u-`·`n-` 를 `complete` 와 같은 장부 정산으로 닫는다. `r-`·빈 글은 거절(`say_refusal` — 웹 재생이 같은 판정으로 카드를 고른다) |
 | `wait` | `tools/virtual.py` | 가상 · `wake` · 강제 탑재 — 깨울 것이 있으면 제자리에서 기다린다. 없으면 닫지 않은 것(`r-`·`u-`)이 있을 때 거절, 없을 때 작업 구간을 끝낸다 |
 | `tool_help` | `tools/tool_help.py` | `deferred` — 지연 도구가 남은 루프에만 |
 | `complete` | `tools/virtual.py` | 가상 · 항상 포함(`_ALWAYS_INCLUDE`) |

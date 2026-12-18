@@ -477,6 +477,18 @@ class MinimalRenderer(Renderer):
     def final(self, content: str, turn: int, requests: list | None = None) -> None:
         self._p("")
         self._render_markdown("✅", content)
+        self._answers_lines(requests)
+        self._p("")
+
+    def say(self, content: str, turn: int, requests: list | None = None) -> None:
+        """`say` 의 글 — 최종 답과 같은 그리기, 아이콘만 💬. 호출 줄(⚡)과 관찰 줄은 없다(글이 두 번 보이지 않게)."""
+        self._p("")
+        self._render_markdown("💬", content)
+        self._answers_lines(requests)
+        self._p("")
+
+    def _answers_lines(self, requests: list | None) -> None:
+        """이 글이 답한 요청 ``↳ answers [u-1] …`` — 최종 답과 `say` 가 같은 줄을 쓴다."""
         for r in requests or []:
             who = f" ({r['author']})" if r.get("author") else ""
             text = (r.get("text") or "").strip().replace("\n", " ")
@@ -486,7 +498,6 @@ class MinimalRenderer(Renderer):
             # `[u-1]` 을 스타일 태그로 읽어 지운다(옛 `[1]` 은 태그가 아니라 살았다).
             body = escape(f"[{r.get('id')}]{who} {text}")
             self._p(f"  [{_MUTED}]↳ answers {body}[/]")
-        self._p("")
 
     def error(self, content: str, turn: int, *, failed: bool = True) -> None:
         self._p(f"  {'✗' if failed else '●'} {content}", highlight=False)

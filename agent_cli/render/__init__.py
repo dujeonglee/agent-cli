@@ -135,6 +135,8 @@ def render_step(
             )
         elif step_type == "final":
             _renderer.final(content, turn, requests=requests)
+        elif step_type == "say":
+            _renderer.say(content, turn, requests=requests)
         elif step_type == "error":
             _renderer.error(content, turn)
         else:

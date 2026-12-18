@@ -585,8 +585,10 @@ body.multi-viewer .card-user .who {
      비워뒀던 자리도 같이 회수한다. */
   .row .row-time, .card-time { display: none; }
   /* ✔ complete 표식 (v10.47.1) — 최종 답 카드가 앞 액션 카드의 산문으로 읽히지 않게 */
-.final-tag { font-size: 11px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 2px; }
-.card-assistant .final { padding-right: 0; }
+.final-tag, .say-tag { font-size: 11px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 2px; }
+.card-assistant .final, .card-assistant .say { padding-right: 0; }
+/* `say` 의 글 (BRIEF-6) — 최종 답과 같은 본문, 런이 이어진다는 표시로 왼쪽 선 */
+.card-assistant.card-say { border-left: 2px solid var(--accent-soft-border); padding-left: 10px; margin-left: -12px; }
   .card-error, .card-sys .sys-text { padding-right: 0; }
 }
 
@@ -711,7 +713,7 @@ body.multi-viewer .card-user .who {
 #ch-back:hover { background: var(--accent-soft-bg2); color: var(--text); }
 /* 최종 답변은 접지 않는다 — 읽히려고 있는 것이다. 요약 칸과 같은 열에
    맞춰 들여쓴다(18+56+9*2 = 92px). */
-.card-assistant .final {
+.card-assistant .final, .card-assistant .say {
   white-space: pre-wrap;
   word-wrap: break-word;
   /* 오른쪽은 코너 시각 배지 자리 — 안 비우면 첫 줄이 배지 밑으로 들어간다. */

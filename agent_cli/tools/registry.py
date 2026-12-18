@@ -35,6 +35,7 @@ from agent_cli.tools.virtual import (
     MessageTool,
     ReplyTool,
     RunSkillTool,
+    SayTool,
     WaitTool,
 )
 from agent_cli.tools.write_file import WriteFileTool
@@ -142,6 +143,8 @@ _ALL_TOOLS: list[Tool] = [
     ReplyTool(),
     AgentTool(),
     RunSkillTool(),
+    # 💬 complete 와 같고 런이 끝나지 않는다: 지금 보이고 적은 항목만 닫는다 — 사람이 있는 루프(main)에만.
+    SayTool(),
     # ⏸ complete 의 짝 (v10.65.0): 닫지 않고 끝낸다 — 깨울 것이 있을 때만.
     WaitTool(),
     # 📖 한 줄로만 소개된(지연) 도구의 전문 (v10.109.0). ``requires_handler=

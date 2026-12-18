@@ -51,6 +51,7 @@ from agent_cli.render.base import Renderer
 from agent_cli.render.web_hub import EventHub, _JsonReady
 from agent_cli.session.records import is_final_record
 from agent_cli.token_estimator import estimate_tokens
+from agent_cli.tools.virtual import say_refusal
 
 # 모델 시점(v10.6.0): history 레코드 하나를 그리는 이벤트 — ``note_record`` 의
 # ``hidx`` 가 이들에만 붙는다.
@@ -975,6 +976,9 @@ class WebRenderer(Renderer):
                 # live ``observation()`` call would emit.
                 prefix = "Observation: "
                 content = content.removeprefix(prefix)
+                if msg.get("tool") == "say" and msg.get("success", True):
+                    # 받아들여진 `say` 의 관찰은 라이브도 그리지 않는다 — 글 카드가 이미 그것이다(BRIEF-6)
+                    return
                 if not sub:
                     # 메일·회신 빚 관찰은 그 항목 id 를 `request_id` 로 싣는다
                     rid = str(msg.get("request_id") or "")
@@ -1220,6 +1224,18 @@ class WebRenderer(Renderer):
         that field exists replay flat."""
         self.replay_from_history(ctx, scope_events=self._scope_replay_events())
 
+    def _replay_claimed(self, action_input) -> list:
+        """`complete`·`say` 의 ``answers`` 를 재생 중에 본 요청 ``{id, author, text}`` 로 푼다 — 모르는 id 는 뺀다."""
+        if not isinstance(action_input, dict):
+            return []
+        answers = action_input.get("answers")
+        ids = answers if isinstance(answers, list) else []
+        return [
+            self._replay_requests[str(i)]
+            for i in ids
+            if str(i) in self._replay_requests
+        ]
+
     def _replay_assistant_op(self, action: str, action_input, *, turn: int = 0) -> None:
         """Emit one assistant op as a replay card — ``final`` for a terminal
         ``complete``, otherwise an ``action`` card. Mirrors the live
@@ -1227,18 +1243,22 @@ class WebRenderer(Renderer):
         first op's card carries it. ``turn`` = the record's turn (v10.6.0 —
         the model-view boundary needs it; it used to be 0 on replay)."""
         if action == "complete":
-            claimed: list = []
             if isinstance(action_input, dict):
                 final_text = action_input.get("result", "") or ""
-                # v9.17.0 부터 터미널 레코드가 `answers`(요청 id)를 싣는다.
-                # 그 이전 세션에는 없다 — 그러면 칩도 없다(추측하지 않는다).
-                for cid in action_input.get("answers") or []:
-                    req = self._replay_requests.get(str(cid))
-                    if req:
-                        claimed.append(req)
             else:
                 final_text = str(action_input) if action_input else ""
-            self.final(final_text, turn=turn, requests=claimed)
+            # v9.17.0 부터 터미널 레코드가 `answers`(요청 id)를 싣는다.
+            # 그 이전 세션에는 없다 — 그러면 칩도 없다(추측하지 않는다).
+            self.final(
+                final_text, turn=turn, requests=self._replay_claimed(action_input)
+            )
+        elif action == "say" and say_refusal(action_input) is None:
+            # `say` (BRIEF-6) — 라이브와 같은 판정(`say_refusal`): 받아들여진 것만 글 카드, 거절은 보통의 호출 카드
+            self.say(
+                str(action_input.get("text")),
+                turn=turn,
+                requests=self._replay_claimed(action_input),
+            )
         elif action:
             if isinstance(action_input, dict):
                 tool_input = json.dumps(action_input, ensure_ascii=False)
@@ -1345,14 +1365,25 @@ class WebRenderer(Renderer):
         self._emit("observation", payload, persistent=True)
 
     def final(self, content: str, turn: int, requests: list | None = None) -> None:
+        self._answer_turn("final", content, turn, requests)
+
+    def say(self, content: str, turn: int, requests: list | None = None) -> None:
+        """`say` 의 글 — 최종 답과 같은 이벤트·같은 모양에 열쇠만 ``say`` (카드가 💬 표지로 가른다). 방의 상태는
+        바꾸지 않는다(일하는 중 그대로)."""
+        self._answer_turn("say", content, turn, requests)
+
+    def _answer_turn(
+        self, key: str, content: str, turn: int, requests: list | None
+    ) -> None:
+        """답 카드 하나(``final`` 또는 ``say``) — ``assistant_turn`` 에 그 열쇠로 글을 싣는다."""
         payload = {
             "turn": turn,
             "thought": self._pending_thoughts.get(threading.get_ident(), ""),
-            "final": content,
+            key: content,
         }
-        # ``requests`` (v9.19.0, additive) — 이 최종답이 답한다고 주장한 요청
+        # ``requests`` (v9.19.0, additive) — 이 글이 답한다고 주장한 요청
         # ``{id, author, text}``. 합쳐진 런에서는 카드 위치만 봐선 무엇에 대한
-        # 답인지 알 수 없다. `complete` 의 `answers`(요청 id)를 푼 것이다.
+        # 답인지 알 수 없다. `complete`·`say` 의 `answers`(요청 id)를 푼 것이다.
         if requests:
             payload["requests"] = [
                 {

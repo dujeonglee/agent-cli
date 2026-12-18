@@ -66,6 +66,7 @@ from agent_cli.render import (
 from agent_cli.tools import TOOLS, infer_action
 from agent_cli.tools.registry import effective_tool_names
 from agent_cli.tools.result import ToolResult
+from agent_cli.tools.virtual import SAY_SHOWN, say_refusal
 from agent_cli.verbose import debug_log as _debug_log
 from agent_cli.wake import harness_work_running
 
@@ -1161,6 +1162,10 @@ class TurnDispatcher:
         if op.action == "wait":
             return self._op_wait(llm_text, turn, op, outcome)
 
+        # 7c. say (BRIEF-6) — `complete` 와 같고 런이 끝나지 않는다.
+        if op.action == "say":
+            return self._op_say(turn, op, accumulate)
+
         if op.action == "ask":
             handled = self._op_ask(llm_text, turn, op, accumulate)
             if handled is not _NOT_HANDLED:
@@ -1246,6 +1251,48 @@ class TurnDispatcher:
         if self.ctx:
             self.ctx.add(self._terminal_record(turn, answer, claimed, open_now))
         return ToolResult(True, output=answer)
+
+    def _op_say(self, turn, op, accumulate):
+        """``say`` op (BRIEF-6) — ``complete`` 와 같다. 다른 점은 하나, 런이 끝나지 않는다.
+
+        글을 사용자에게 그리고(`render_step` "say" — 최종 답과 같은 Markdown, 다른 아이콘), ``answers`` 에 적힌
+        열린 항목을 **`complete` 와 같은 장부 함수**(`claimed_requests`·`settle`)로 그 자리에서 닫고, 관찰 한 줄을
+        남기고 계속한다. 예산(`ledger.spend`)을 쓰지 않고 되돌림도 없다. 적히지 않은 것·장부에 없는 id 는 닫지 않는다
+        (`complete` 와 같다 — 모르는 id 는 말없이 지나간다).
+
+        거절(`say_refusal` — 글이 비었거나 ``answers`` 에 ``r-``)이면 글을 그리지 않고 보통의 도구 호출처럼
+        호출 줄과 실패 관찰을 그린다. 재생(웹 resume)이 같은 판정으로 같은 카드를 고른다.
+
+        기록은 보통의 op + 관찰 모양이다(새 레코드 종류가 없다). 성공한 `say` 의 관찰은 그리지 않는다 — 글이 두 번
+        보이지 않게(재생도 그리지 않는다)."""
+        args = op.action_input if isinstance(op.action_input, dict) else {}
+        refused = say_refusal(args)
+        if refused:
+            render_step(
+                "action",
+                "",
+                self.state.turn,
+                hidx=self._next_hidx(),
+                tool_name="say",
+                tool_input=json.dumps(args, ensure_ascii=False),
+            )
+            return self._emit_obs(turn.record, accumulate, "say", refused, False)
+        ledger = self.state.ledger
+        claimed = _claimed_ids(args)
+        # **지우기 전에** 뽑는다 — 정산이 주장분을 지운다(`_op_complete` 와 같은 순서)
+        answered = ledger.claimed_requests(claimed)
+        ledger.settle(claimed)
+        render_step(
+            "say",
+            str(args.get("text")),
+            self.state.turn,
+            requests=answered,
+            hidx=self._next_hidx(),
+        )
+        show_open_items(self.cfg, self.state)  # 닫은 항목이 띠에서 바로 빠진다
+        closed = ", ".join(str(r.get("id")) for r in answered)
+        obs = SAY_SHOWN + (f" Closed: {closed}." if closed else "")
+        return self._emit_obs(turn.record, accumulate, "say", obs, True, render=False)
 
     def _op_wait(self, llm_text: str, turn, op, outcome: dict):
         """``wait`` op (v10.65.0, docs/wait/DESIGN.md) — 런을 끝내지 않는다(5c-1).
