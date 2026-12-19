@@ -366,22 +366,35 @@ agent-cli.py                 하위 호환 래퍼 — `agent_cli.main.app` 실�
 
 ### 3.1 층
 
-최상위 패키지·모듈을 모듈 수준 import 방향으로 쌓은 것이다. 각 항목은 아래 층의 것만 모듈 수준에서 import 한다
-(같은 층끼리는 서로 import 하지 않는다). 위층으로 가는 import 는 전부 지연 import 다(§3.2).
+최상위 패키지·모듈을 모듈 수준 import 방향으로 쌓은 것이다. 이 표는 계산 결과이고
+`tests/test_import_graph.py::test_layer_table_matches_the_import_graph` 가 표와 그래프를 대조한다.
+
+- **항목** — `agent_cli` 바로 아래의 패키지(`이름/`)·모듈(`이름`).
+- **간선** — 모듈 수준 import(`tests/import_graph.py` 의 `build_graph`)를 항목 단위로 접은 것.
+- **묶음** — 패키지 단위로 서로 물리는 항목들. 한 층에 함께 두고 `(한 묶음)` 으로 적는다(모듈 단위로는 순환이 없다 — §3.2).
+- **층** — 아래로 가장 긴 경로의 길이. 아무것도 import 하지 않으면 0.
+
+그래서 각 항목은 아래 층의 것만 모듈 수준에서 import 한다(묶음 안끼리는 예외). 위층으로 가는 import 는 전부 지연 import 다.
 
 | 층 | 항목 |
 |----|------|
-| 7 | `runtime` · `subagent/` · `skills/` · `harness/` |
-| 6 | `loop/` · `__main__` |
-| 5 | `main` · `recovery/` |
-| 4 | `context/` · `prompts/` · `providers/` (한 묶음) |
-| 3 | `dialects/` · `mcp/` · `web/` · `hooks/` |
-| 2 | `tools/` · `render/` · `pump` · `actor` · `setup` · `wake` |
-| 1 | `session/` · `config` · `media` · `memory` · `monitor/` · `schedule/` · `verbose` · `main_input` · `browser` · `web_sources` · `instance_file` · `jobs` |
-| 0 | `osdep/` · `post/` · `paths` · `images` · `video` · `fsio` · `constants` · `item_ids` · `thinking_tags` · `net_errors` · `snapshot` · `snapshot_nested` · `code_index/` · `knobs` · `command_table` · `extras` · `model_check` · `resource_loader` · `token_estimator` · `agent_icon` · `session_slots` · `terminate` · `agents/` |
+| 6 | `__main__` |
+| 5 | `harness/` · `main` · `pump` · `runtime` · `setup` · `skills/` · `web/` |
+| 4 | `context/` · `loop/` · `prompts/` · `providers/` · `recovery/` · `subagent/` (한 묶음) |
+| 3 | `command_dispatch` · `dialects/` · `hooks/` · `mcp/` |
+| 2 | `actor` · `wake` |
+| 2 | `confirm` · `render/` · `tools/` (한 묶음) |
+| 1 | `browser` · `config` · `instance_file` · `jobs` · `main_input` · `media` · `memory` · `monitor/` · `schedule/` · `session/` · `snapshot` · `verbose` · `web_sources` |
+| 0 | `agent_icon` · `agents/` · `code_index/` · `command_table` · `constants` · `ctrl_c` · `extras` · `fsio` · `images` · `item_ids` · `knobs` · `model_check` · `net_errors` · `osdep/` · `paths` · `post/` · `resource_loader` · `session_slots` · `snapshot_nested` · `terminate` · `thinking_tags` · `token_estimator` · `video` |
 
-`context/`·`prompts/`·`providers/` 는 패키지 단위로 서로를 모듈 수준에서 import 한다(모듈 단위로는 순환이 없다).
-그래서 한 층의 한 묶음으로 적는다. `main` 은 명령 함수 안에서 지연 import 하는 것이 많아(`runtime`·`loop/` 등) 층이 낮게 나온다.
+묶음은 둘이다. 줄마다 묶음 안의 모듈 수준 import 를 적는다(`→`).
+
+- `confirm`·`render/`·`tools/` — `confirm` → `render`, `render.web` → `tools.virtual`, `tools._confine`·`tools.shell` → `confirm`.
+- `context/`·`loop/`·`prompts/`·`providers/`·`recovery/`·`subagent/` — `loop.core`·`loop.llm` → `context`·`prompts`·`providers`·`recovery`,
+  `prompts.system_prompt` → `subagent.agents_state`, `subagent.agents_live`·`subagent.resident_loop` → `loop.kind`,
+  `context.manager` → `providers`·`prompts`, `providers.http` → `context.overflow`, `recovery.stats` → `context`·`providers`.
+
+`main` 은 `runtime`·`web/`(`web.server`) 등을 명령 함수 안에서 지연 import 하므로 그들과 같은 5층이다.
 
 ### 3.2 규칙
 
