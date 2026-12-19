@@ -576,12 +576,14 @@ def file_name_problem(name: str) -> str | None:
     return None
 
 
-def _clear_read_only_and_retry(func, path, exc_info) -> None:
-    os.chmod(path, stat.S_IWRITE)
-    func(path)
-
-
 def remove_tree(path: str | os.PathLike) -> None:
     """폴더를 통째로 지운다 — 읽기 전용 파일(Git for Windows 의 ``.git/objects``)은 Windows 에서 지울 수 없어(실측
-    ``PermissionError``) 그 표시를 지우고 다시 한다. ``onerror`` 는 3.10~3.13 모두 받는다(3.12 부터 권하지 않을 뿐)."""
-    shutil.rmtree(path, onerror=_clear_read_only_and_retry)
+    ``PermissionError``), 그때만 남은 트리의 읽기 전용 표시를 모두 지우고 한 번 더 지운다. ``rmtree`` 의 오류 처리
+    인자(``onerror`` 는 3.12 부터 권하지 않음, ``onexc`` 는 3.12 부터)에 기대지 않는 한 모양이다."""
+    try:
+        shutil.rmtree(path)
+    except PermissionError:
+        for root, dirs, files in os.walk(path):
+            for name in dirs + files:
+                os.chmod(os.path.join(root, name), stat.S_IREAD | stat.S_IWRITE)
+        shutil.rmtree(path)
