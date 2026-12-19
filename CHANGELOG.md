@@ -61,6 +61,14 @@
 > `shutil.which("bash")`·`executable=` 없는 `shell=`·`os.system`·`os.popen`·`asyncio.create_subprocess_shell` 을 막습니다.
 > 지금 값을 고정하는 테스트를 더했습니다. agent-board 는 바뀌지 않습니다.
 
+> **v10.190.3 — 동작 같음: 경로 정책의 OS 값을 `agent_cli/osdep` 으로 옮겼습니다 (Windows 지원 1단계, 이음매 6).**
+> 워크스페이스 봉쇄·민감 경로 사전이 쓰는 OS 값 넷 — 시스템 임시 폴더 후보(`osdep.system_temp_dirs`), 쓰기가 무의미한
+> 장치 의사파일(`osdep.DEVICE_PATHS`·`osdep.DEVICE_FD`), macOS firmlink 접두 떼기(`osdep.strip_path_alias`), darwin
+> 에서만 하는 대소문자 접기(`osdep.fold_case`) — 를 옛 자리의 문장 그대로 옮겼습니다. 판정 순서·`/` 경계 비교·경로
+> 뽑기·민감 사전의 항목은 그대로입니다. 가드 테스트가 `osdep` 밖에서 OS 를 묻는 식(`sys.platform`·`os.name`·
+> `platform.system`)을 막습니다 — Environment 절의 `- Platform:` 줄만 보여 주는 자리로 허용합니다. 지금 값을
+> 고정하는 테스트를 더했습니다. agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야
