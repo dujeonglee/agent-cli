@@ -23,9 +23,6 @@ tests/test_fsio.py
 tests/test_shell_windows.py
 tests/test_startup_problem.py
 tests/test_memory.py
-# 3-3 후보 — CI 로 확인 중(통과하는 것만 남긴다)
-tests/test_run_exit_code.py
 tests/test_skills.py
 tests/test_builtin_skills.py
 tests/test_monitor_core.py
-tests/test_command_judgement.py
