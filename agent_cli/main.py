@@ -80,6 +80,7 @@ def _version_callback(value: bool) -> None:
 
 @app.callback()
 def _main(
+    ctx: typer.Context,
     version: bool = typer.Option(
         None,
         "--version",
@@ -92,6 +93,12 @@ def _main(
     """AI agent CLI with ReAct pattern."""
     # 모든 명령이 지나는 자리 — Windows 는 표준 입출력을 UTF-8 로(POSIX 는 아무것도 하지 않는다)
     osdep.utf8_stdio()
+    # 시작할 수 없는 까닭(Windows 에서 Git Bash 를 못 찾음)은 한 문장으로 알리고 설정 문제의 종료 코드 2 로 끝낸다.
+    # 하위 명령의 ``--help`` 는 이 콜백 뒤에 읽히므로 명령줄을 보고 지나간다(``--help``·``--version`` 은 그대로 된다)
+    problem = osdep.startup_problem()
+    if problem and not any(a in ctx.help_option_names for a in sys.argv[1:]):
+        typer.echo(problem, err=True)
+        raise typer.Exit(2)
 
 
 # Bind addresses for which auto-opening a browser on THIS machine makes sense:
@@ -115,10 +122,10 @@ def _run_shell_inline(cmd: str) -> int:
     try:
         # Bytes + replace (not ``text=True``) so non-UTF-8 output (git show,
         # binary diffs) doesn't raise UnicodeDecodeError mid-run.
+        cmd_args, shell_kw = osdep.shell_args(cmd, None)
         result = subprocess.run(
-            cmd,
-            shell=True,
-            executable=osdep.shell_executable(bash=False),
+            cmd_args,
+            **shell_kw,
             capture_output=True,
             timeout=SHELL_COMMAND_TIMEOUT,
             check=False,

@@ -1,17 +1,19 @@
 """Windows 구현 — 3단계에서 이음매마다 채운다. 채운 것: 글자 입출력의 인코딩(`TEXT_ENCODING`)·표준 입출력(`utf8_stdio`),
-파일 잠금(`try_lock`)·위치 읽기(`read_at`)·바꿔 넣기(`replace`).
+파일 잠금(`try_lock`)·위치 읽기(`read_at`)·바꿔 넣기(`replace`), 명령을 돌리는 셸(`bash_path`·`shell_args`·
+`startup_problem`).
 
 이름은 `posix` 와 같고 함수의 인자 모양도 같다(`tests/test_osdep_parity.py` 가 지킨다). 아직 채우지 않은 함수는 부르면
 `NotImplementedError` 를 던진다. 상수는 import 는 되되 쓰면(비교·포함·속성·참거짓·되풀이·경로·글자) 같은 오류를
-던지는 자리표시다 — 값이 없다는 것이 조용히 지나가지 않게. 모듈 수준에서 불리는 함수(`shell_executable`)도 던지지 않고
-그 자리표시를 돌려준다(import 가 깨지지 않게). POSIX 전용 모듈(``fcntl``·``termios`` 등)은 import 하지 않는다.
+던지는 자리표시다 — 값이 없다는 것이 조용히 지나가지 않게. POSIX 전용 모듈(``fcntl``·``termios`` 등)은 import 하지 않는다.
 """
 
 from __future__ import annotations
 
 import ctypes
+import functools
 import msvcrt
 import os
+import shutil
 import sys
 import time
 from ctypes import wintypes
@@ -115,12 +117,6 @@ def read_at(fd: int, n: int, offset: int) -> bytes:
         os.lseek(fd, here, os.SEEK_SET)
 
 
-def shell_executable(*, bash: bool) -> str | None:
-    # 모듈 수준에서 불린다(`jobs.SHELL`) — 던지면 Windows 에서 `agent_cli.jobs` 의 import 가 깨진다. 그래서 자리표시를
-    # 돌려준다: 쓰는 순간(참거짓·경로·글자) 오류다. 값을 찾지 못했다는 None 은 돌려주지 않는다 — None 이면 `cmd.exe` 로 돈다.
-    return _NotYet("shell_executable")
-
-
 def system_temp_dirs() -> tuple[str, ...]:
     raise _missing("system_temp_dirs")
 
@@ -206,3 +202,54 @@ def replace(src: str | os.PathLike, dst: str | os.PathLike) -> None:
         except PermissionError:
             time.sleep(_REPLACE_WAIT)
     os.replace(src, dst)
+
+
+def _bash_candidates():
+    """bash 를 찾는 자리, 고르는 순서대로 — PATH 의 ``bash`` 는 믿지 않는다(``System32\\bash.exe`` 는 WSL 이다)."""
+    env = os.environ.get("AGENT_CLI_BASH")
+    if env:
+        yield env
+    for root, rest in (
+        ("ProgramFiles", ("Git", "bin", "bash.exe")),
+        ("ProgramFiles(x86)", ("Git", "bin", "bash.exe")),
+        ("LocalAppData", ("Programs", "Git", "bin", "bash.exe")),
+    ):
+        base = os.environ.get(root)
+        if base:
+            yield os.path.join(base, *rest)
+    git = shutil.which("git")  # <설치 자리>\cmd\git.exe → <설치 자리>\bin\bash.exe
+    if git:
+        yield os.path.join(os.path.dirname(os.path.dirname(git)), "bin", "bash.exe")
+
+
+@functools.cache
+def _found_bash() -> str | None:
+    return next((p for p in _bash_candidates() if os.path.isfile(p)), None)
+
+
+def bash_path() -> str | None:
+    """명령을 돌릴 Git Bash. 못 찾으면 기본 설치 자리를 돌려준다 — None 이면 ``cmd.exe`` 로 조용히 돌기 때문이고, 없는
+    자리라 띄우는 순간 ``FileNotFoundError`` 가 난다(시작할 때 :func:`startup_problem` 이 먼저 알린다)."""
+    found = _found_bash()
+    if found:
+        return found
+    return os.path.join(
+        os.environ.get("ProgramFiles", r"C:\Program Files"), "Git", "bin", "bash.exe"
+    )
+
+
+def shell_args(command: str, shell: str | None) -> tuple[str | list[str], dict]:
+    """명령 하나를 셸로 띄울 인자 한 벌 — Windows 의 ``shell=True`` 는 ``<셸> /c "명령"`` 을 만들어 bash 가 ``/c`` 를
+    스크립트 이름으로 받는다. 그래서 ``[bash, "-c", 명령]`` 을 ``shell=False`` 로 띄운다. ``shell`` 이 None(기본 셸)이어도
+    bash 다 — ``cmd.exe`` 로는 돌지 않는다."""
+    return [shell or bash_path(), "-c", command], {"shell": False, "executable": None}
+
+
+def startup_problem() -> str | None:
+    """시작할 수 없는 까닭 한 문장 — Git Bash 를 찾지 못했을 때."""
+    if _found_bash():
+        return None
+    return (
+        "agent-cli runs commands through Git Bash and could not find it: install Git for Windows, "
+        "or set AGENT_CLI_BASH to the full path of bash.exe."
+    )

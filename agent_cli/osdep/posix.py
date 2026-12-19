@@ -35,12 +35,6 @@ def read_at(fd: int, n: int, offset: int) -> bytes:
     return os.pread(fd, n, offset)
 
 
-def shell_executable(*, bash: bool) -> str | None:
-    """``shell=True`` 로 띄울 때 넘길 실행 파일 — ``bash`` 면 PATH 의 bash(없으면 None), 아니면 None(기본 셸
-    ``/bin/sh``). (옛 자리: ``jobs.py`` 의 ``SHELL`` 식, 그리고 ``executable`` 을 주지 않던 다섯 곳)"""
-    return shutil.which("bash") if bash else None
-
-
 def system_temp_dirs() -> tuple[str, ...]:
     """시스템 임시 디렉터리의 후보 — 있는지 거르고 ``resolve()`` 하는 것은 부르는 쪽이다. (옛 자리:
     ``tools/_confine.py`` 의 ``temp_roots`` 안의 집합)"""
@@ -197,3 +191,20 @@ def utf8_stdio() -> None:
 def replace(src: str | os.PathLike, dst: str | os.PathLike) -> None:
     """``src`` 를 ``dst`` 위에 바꿔 넣는다 — 한 번, 실패하면 그 예외를 그대로. (옛 자리: 부르던 곳마다의 ``os.replace``)"""
     os.replace(src, dst)
+
+
+def bash_path() -> str | None:
+    """명령을 돌릴 bash — PATH 의 bash, 없으면 None(기본 셸 ``/bin/sh`` 로 돈다). (옛 자리: ``shell_executable(bash=True)``,
+    그 전에는 ``jobs.py`` 의 ``SHELL`` 식)"""
+    return shutil.which("bash")
+
+
+def shell_args(command: str, shell: str | None) -> tuple[str | list[str], dict]:
+    """명령 하나를 셸로 띄울 인자 한 벌 — ``subprocess.Popen``/``run`` 의 첫 인자와 ``shell``·``executable`` 키워드.
+    ``shell`` 은 띄울 셸의 경로, None 이면 기본 셸 ``/bin/sh``. (옛 자리: 일곱 곳의 ``shell=True, executable=…``)"""
+    return command, {"shell": True, "executable": shell}
+
+
+def startup_problem() -> str | None:
+    """시작할 수 없는 까닭 한 문장 — POSIX 는 없다(None)."""
+    return None

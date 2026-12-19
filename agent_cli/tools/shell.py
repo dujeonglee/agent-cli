@@ -339,10 +339,10 @@ def tool_shell(
         # 자기 프로세스 그룹으로 띄운다 (v10.77.0): 시간 초과 때 `/bin/sh` 만
         # 죽이면 그 아래 `apt-get` 이 살아남아 dpkg 잠금을 쥐었다(GLM video —
         # 다음 apt 가 "Could not get lock … held by process (apt-get)").
+        cmd_args, shell_kw = osdep.shell_args(cmd, jobs.SHELL)
         proc = subprocess.Popen(
-            cmd,
-            shell=True,
-            executable=jobs.SHELL,
+            cmd_args,
+            **shell_kw,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             **osdep.group_popen_kwargs(),

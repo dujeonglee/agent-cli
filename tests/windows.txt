@@ -19,4 +19,7 @@ tests/test_session_lock.py
 tests/test_session_open.py
 tests/test_web_instance_file.py
 tests/test_fsio.py
-# 아직 아님 — test_memory.py: 시스템 프롬프트가 셸을 읽는다(3-3)
+# 3-3: 명령을 돌리는 셸
+tests/test_shell_windows.py
+tests/test_startup_problem.py
+tests/test_memory.py
