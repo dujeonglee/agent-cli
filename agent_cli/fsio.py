@@ -11,7 +11,7 @@ repo 전역에 제각각이던 저장 코드를 3패턴으로 수렴한다:
    크래시를 냈던 패턴이라 금지 (status.json, v4.27.1).
 
 2. **가드 append** (:func:`append_line`) — JSONL 로그용 (history.jsonl,
-   turns.jsonl). 부모 디렉토리가 외부 정리(`rm -rf` 등)로 사라져도
+   turns.jsonl, memory.jsonl 의 add). 부모 디렉토리가 외부 정리(`rm -rf` 등)로 사라져도
    FileNotFoundError 실패 경로에서만 mkdir+재시도 — 정상 경로는 open
    1회 (v4.39.0 B6 결정 보존). 핸들 유지는 의도적 비채택: unlink 된
    inode 에 계속 쓰는 소리 없는 유실이 가드 목적을 훼손한다.
