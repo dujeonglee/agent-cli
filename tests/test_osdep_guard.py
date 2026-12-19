@@ -12,15 +12,18 @@ from pathlib import Path
 PKG = Path(__file__).resolve().parent.parent / "agent_cli"
 OSDEP = PKG / "osdep"
 
-#: osdep 밖에서 import 하지 않는 모듈 — 이음매 3(파일 잠금)
-FORBIDDEN_MODULES = frozenset({"fcntl"})
-#: osdep 밖에서 쓰지 않는 ``모듈.이름`` — 이음매 3(파일 잠금), 이음매 2(``shell=True`` 없이 셸을 부르는 길)
+#: osdep 밖에서 import 하지 않는 모듈 — 이음매 3(파일 잠금), 이음매 5(터미널 입력)
+FORBIDDEN_MODULES = frozenset({"fcntl", "termios", "select"})
+#: osdep 밖에서 쓰지 않는 ``모듈.이름`` — 이음매 3(파일 잠금), 이음매 2(``shell=True`` 없이 셸을 부르는 길),
+#: 이음매 5(터미널의 전경 프로세스 그룹)
 FORBIDDEN_ATTRS = frozenset(
     {
         ("os", "pread"),
         ("asyncio", "create_subprocess_shell"),
         ("os", "system"),
         ("os", "popen"),
+        ("os", "tcgetpgrp"),
+        ("os", "getpgrp"),
     }
 )
 
@@ -50,6 +53,17 @@ def _violations(path: Path) -> list[str]:
             and (node.value.id, node.attr) in FORBIDDEN_ATTRS
         ):
             found.append(f"{node.lineno}: {node.value.id}.{node.attr}")
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in ("getattr", "hasattr")
+            and len(node.args) >= 2
+            and isinstance(node.args[0], ast.Name)
+            and isinstance(node.args[1], ast.Constant)
+            and (node.args[0].id, node.args[1].value) in FORBIDDEN_ATTRS
+        ):
+            # 이름을 글자로 꺼내는 모양 — `getattr(os, "tcgetpgrp", None)`
+            found.append(f"{node.lineno}: {node.args[0].id}.{node.args[1].value}")
     return found
 
 
@@ -200,6 +214,28 @@ def test_path_policy_values_come_from_osdep(monkeypatch, tmp_path):
     assert not _confine._device_pass(fake, Path(fake))
     monkeypatch.setattr(osdep, "DEVICE_PATHS", frozenset({fake}))
     assert _confine._device_pass(fake, Path(fake))
+
+
+def test_the_guard_sees_each_terminal_shape(tmp_path):
+    """이음매 5 의 모양마다 하나씩."""
+    sample = tmp_path / "sample.py"
+    sample.write_text(
+        "import os\n"
+        "import select\n"
+        "import termios\n"
+        "from select import select as s\n"
+        "os.tcgetpgrp(0) == os.getpgrp()\n"
+        'getattr(os, "tcgetpgrp", None)\n',
+        encoding="utf-8",
+    )
+    assert sorted(_violations(sample)) == [
+        "2: import select",
+        "3: import termios",
+        "4: from select import …",
+        "5: os.getpgrp",
+        "5: os.tcgetpgrp",
+        "6: os.tcgetpgrp",
+    ]
 
 
 def test_osdep_imports_nothing_else_from_agent_cli():
