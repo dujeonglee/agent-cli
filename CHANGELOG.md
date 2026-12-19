@@ -88,6 +88,13 @@
 > 상주 에이전트가 요청을 집기 전에 나가면 "has your request queued" 가 나와 느린 CI 에서 실패했습니다. 테스트가 상주가
 > 요청을 집은 뒤에 main 의 첫 `wait` 를 내게 했습니다. 단언과 코드는 바뀌지 않았습니다. agent-board 는 바뀌지 않습니다.
 
+> **v10.190.7 — 동작 같음: 끝내라는 신호를 `agent_cli/osdep` 으로 옮겼습니다 (Windows 지원 1단계, 이음매 4).**
+> SIGTERM 처리기 걸기·되돌리기(`osdep.on_terminate`·`osdep.terminate_default`), 신호 이름(`osdep.TERMINATE`), 메인
+> 스레드를 깨우는 함수 찾기(`osdep.thread_signaller`), 정리 뒤 신호 15 로 죽기(`osdep.die_by_terminate`)를 옛 자리의
+> 문장 그대로 옮겼습니다. 한 번·두 번의 판정, 정리 기한, 안전망 타이머는 `terminate.py` 에 그대로 있고 부모가 보는
+> 종료 상태(신호 15, 막혀 있으면 143)도 같습니다. 가드 테스트가 `osdep` 밖의 `signal.pthread_kill` 과 `terminate.py`
+> 안의 SIGTERM 다루기를 막습니다. 지금 값을 고정하는 테스트를 더했습니다. agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야
