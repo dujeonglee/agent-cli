@@ -166,6 +166,12 @@
 > 장치인지는 `osdep.is_device` 가 판정합니다 — Windows 는 적힌 글자로만 봅니다(`NUL`·`C:/x/NUL` 은 장치가 아닙니다).
 > Linux·macOS 동작은 같습니다. agent-board 는 바뀌지 않습니다.
 
+> **v10.190.18 — Windows 의 터미널 입력 (Windows 지원 3단계 3-5, Windows 에서는 아직 다 돌지 않습니다).** 콘솔
+> (cmd·PowerShell·Windows Terminal)에서 런 도중 친 줄을 읽고, 설정 마법사는 프롬프트 전에 친 입력을 버립니다. 콘솔에는
+> "한 줄이 다 찼는가" 를 묻는 길이 없어 키가 눌렸는가를 짧게 되풀이해 묻습니다 — 첫 키부터 Enter 까지 그 읽기가
+> 걸리는 것이 Linux·macOS 와 다른 점입니다. Git Bash 창(mintty)은 설치 설정에 따라 터미널로 보이지 않을 수 있습니다
+> (Windows Terminal 이나 `winpty` 로). Linux·macOS 동작은 같습니다. agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야
