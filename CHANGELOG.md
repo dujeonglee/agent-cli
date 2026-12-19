@@ -150,6 +150,14 @@
 > 명령이 시작할 때 한 문장으로 알리고 종료 코드 `2` 로 끝납니다(`--help`·`--version` 은 됩니다). Windows 에서 프로세스
 > 묶음을 쓰는 `shell`·백그라운드 작업·훅은 아직 돌지 않습니다(3-7). agent-board 는 바뀌지 않습니다.
 
+> **v10.190.16 — Windows 의 경로 정책 (Windows 지원 3단계 3-4, Windows 에서는 아직 다 돌지 않습니다).** `shell`·`monitor`
+> 명령의 경로는 Git Bash 의 뜻으로 풀어 판정합니다 — `/c/Users/…` 는 `C:\Users\…`, `/tmp` 는 `%TEMP%`, 그 밖의 `/…` 는 Git
+> 설치 자리 아래(마운트 뿌리는 처음 필요할 때 그 bash 의 `cygpath` 에게 한 번 묻고, 묻지 못하면 번역하지 않아 밖으로 묻습니다).
+> 명령 안의 `C:/x` 모양도 판정합니다. 민감 경로 비교는 대소문자와 구분자를 접고, 장치는 Git Bash 의 `/dev/null` 류만입니다.
+> 파일 도구의 경로는 Python 이 여는 그대로 풉니다. 민감 경로 사전에 Windows 항목 여섯(자격 증명 관리자·DPAPI 키·gcloud·
+> GitHub CLI·PowerShell 히스토리)을 더했습니다 — 목록은 하나라 Linux·macOS 에서는 그 자리에 파일이 있을 때만 맞습니다.
+> 그 밖의 Linux·macOS 동작은 같습니다. agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야
