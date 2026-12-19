@@ -44,6 +44,8 @@ from dataclasses import asdict, dataclass, field
 from enum import Enum
 from pathlib import Path
 
+from agent_cli import osdep
+
 #: git 이 늘 아는 빈 트리
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 MANIFEST_NAME = "manifest.json"
@@ -458,6 +460,7 @@ class NestedRepos:
             env=env,
             capture_output=True,
             text=True,
+            encoding=osdep.TEXT_ENCODING,
             timeout=300,
             check=False,
         )

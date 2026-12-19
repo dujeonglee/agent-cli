@@ -12,6 +12,10 @@ import subprocess
 import sys
 import tempfile
 
+#: 글자 입출력의 인코딩 — 사용자의 파일·다른 프로그램의 출력처럼 우리가 쓰지 않은 글자를 읽을 때 넘긴다. POSIX 는
+#: None(정하지 않는다 = 로캘의 인코딩 — 옮겨 오기 전과 같다). 우리가 쓴 파일은 이것이 아니라 언제나 UTF-8 이다.
+TEXT_ENCODING = None
+
 try:
     import termios
 except (
@@ -170,6 +174,7 @@ def group_size(pgid: int) -> int:
             ["ps", "-A", "-o", "pgid="],
             capture_output=True,
             text=True,
+            encoding=TEXT_ENCODING,
             timeout=5,
             check=False,
         ).stdout
