@@ -296,8 +296,14 @@ class TestMainWaitsFirstInACycle:
             )
 
         def asks(msgs):
+            holder["picked"] = True  # 상주가 요청을 집어 그 런의 첫 호출을 한다
             assert wait_until(lambda: main_timers() >= 1)  # main 의 첫 제자리 `wait`
             return call("message", to="main", text="which file?")
+
+        def waits_after_pickup(msgs):
+            # main 의 첫 `wait` 는 상주가 요청을 집은 뒤에 — 느린 기계에서 먼저 나가면 "has your request queued" 다
+            assert wait_until(lambda: holder.get("picked"))
+            return call("wait")
 
         def waits_after_main(msgs):
             assert wait_until(
@@ -309,7 +315,7 @@ class TestMainWaitsFirstInACycle:
             {
                 "MAIN": [
                     call("agent", mode="spawn", name="helper", task="TASK-W1 do it"),
-                    call("wait"),
+                    waits_after_pickup,
                     call("wait"),
                     lambda m: call("reply", id=owed_id(m), text="use a.py"),
                     call("complete", result="done", answers=[]),
