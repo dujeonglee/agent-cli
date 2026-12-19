@@ -81,6 +81,36 @@ def _shell_violations(path: Path) -> list[str]:
     return sorted(found, key=lambda s: int(s.split(":")[0]))
 
 
+#: OS 를 묻는 식 — 이음매 6. osdep 밖에서 0건이어야 한다(허용 목록의 자리만 빼고).
+OS_QUERIES = frozenset({("sys", "platform"), ("os", "name"), ("platform", "system")})
+#: OS 를 묻지만 분기하지 않고 **보여 주기만** 하는 자리 — ``파일(패키지 기준) → 식``. Environment 절의
+#: ``- Platform:`` 줄이 OS 이름을 모델에게 보여 준다.
+OS_QUERY_ALLOWED = frozenset({("prompts/system_prompt.py", "platform.system")})
+
+
+def _os_query_violations(path: Path) -> list[str]:
+    """이음매 6 — ``sys.platform``·``os.name``·``platform.system`` (속성으로든 ``from … import`` 로든)."""
+    rel = path.relative_to(PKG).as_posix() if PKG in path.parents else path.name
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    found: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and (node.value.id, node.attr) in OS_QUERIES
+        ):
+            found.append((node.lineno, f"{node.value.id}.{node.attr}"))
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            for alias in node.names:
+                if (node.module, alias.name) in OS_QUERIES:
+                    found.append((node.lineno, f"{node.module}.{alias.name}"))
+    return [
+        f"{line}: {expr}"
+        for line, expr in sorted(found)
+        if (rel, expr) not in OS_QUERY_ALLOWED
+    ]
+
+
 def test_os_specific_names_live_only_in_osdep():
     bad = []
     for path in sorted(PKG.rglob("*.py")):
@@ -88,7 +118,9 @@ def test_os_specific_names_live_only_in_osdep():
             continue
         bad += [
             f"{path.relative_to(PKG.parent)}:{v}"
-            for v in _violations(path) + _shell_violations(path)
+            for v in _violations(path)
+            + _shell_violations(path)
+            + _os_query_violations(path)
         ]
     assert not bad, (
         "OS 고유 이름은 agent_cli/osdep 안에서만 쓴다 — osdep 의 함수를 불러라:\n"
@@ -136,6 +168,38 @@ def test_the_guard_sees_each_shell_shape(tmp_path):
         "7: os.popen",
         "8: asyncio.create_subprocess_shell",
     ]
+
+
+def test_the_guard_sees_each_os_query(tmp_path):
+    """이음매 6 의 모양마다 하나씩 — 허용 목록 밖의 파일이면 ``platform.system`` 도 잡는다."""
+    sample = tmp_path / "sample.py"
+    sample.write_text(
+        "import os, platform, sys\n"
+        "from sys import platform as p\n"
+        'sys.platform == "darwin"\n'
+        'os.name == "nt"\n'
+        "platform.system()\n",
+        encoding="utf-8",
+    )
+    assert _os_query_violations(sample) == [
+        "2: sys.platform",
+        "3: sys.platform",
+        "4: os.name",
+        "5: platform.system",
+    ]
+
+
+def test_path_policy_values_come_from_osdep(monkeypatch, tmp_path):
+    """`_confine` 의 임시 폴더 후보와 장치 의사파일 값은 osdep 의 것을 부를 때 읽는다(글자 가드 대신)."""
+    from agent_cli import osdep
+    from agent_cli.tools import _confine
+
+    monkeypatch.setattr(osdep, "system_temp_dirs", lambda: (str(tmp_path),))
+    assert _confine.temp_roots() == frozenset({tmp_path.resolve()})
+    fake = "/nowhere/fake-device"
+    assert not _confine._device_pass(fake, Path(fake))
+    monkeypatch.setattr(osdep, "DEVICE_PATHS", frozenset({fake}))
+    assert _confine._device_pass(fake, Path(fake))
 
 
 def test_osdep_imports_nothing_else_from_agent_cli():
