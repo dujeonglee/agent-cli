@@ -36,3 +36,5 @@ tests/test_terminal_windows.py
 # 3-7: 프로세스 묶음(Job Object)
 tests/test_process_group_windows.py
 tests/test_track_group.py
+# 3-6: 끝내라는 신호(Ctrl+Break)
+tests/test_terminate_windows.py

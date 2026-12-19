@@ -179,6 +179,13 @@
 > 보이는 멈추는 법은 Job 에 지금 든 프로세스 전부의 ``taskkill //F //PID …`` 입니다. Linux·macOS 동작은 같습니다.
 > agent-board 는 바뀌지 않습니다.
 
+> **v10.190.20 — Windows 의 끝내라는 신호 (Windows 지원 3단계 3-6).** Linux·macOS 의 SIGTERM 자리에 Ctrl+Break 가
+> 섭니다 — 콘솔에서 누르거나 부모가 `CTRL_BREAK_EVENT` 를 보내면 `run`·`web` 이 같은 정리(작업·모니터·에이전트를
+> 거두고 세션 저장)를 돈 뒤 종료 코드 `0xC000013A` 로 끝납니다. 이로써 Windows 에서도 `agent-cli run` 이 뜹니다(종전엔
+> 끝내라는 신호의 처리기를 걸다 멈췄습니다). 알려진 차이: 모델 응답의 머리를 기다리는 동안 받으면 최대 약 30초 늦고,
+> 창 X·`taskkill /F` 는 정리 없이 끝납니다(띄운 명령은 Job 이 거둡니다). Linux·macOS 동작은 같습니다. agent-board 는
+> 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야

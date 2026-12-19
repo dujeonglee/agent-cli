@@ -1,23 +1,25 @@
-"""Windows 구현 — 3단계에서 이음매마다 채운다. 채운 것: 글자 입출력의 인코딩(`TEXT_ENCODING`)·표준 입출력(`utf8_stdio`),
+"""Windows 구현 — 글자 입출력의 인코딩(`TEXT_ENCODING`)·표준 입출력(`utf8_stdio`),
 파일 잠금(`try_lock`)·위치 읽기(`read_at`)·바꿔 넣기(`replace`), 명령을 돌리는 셸(`bash_path`·`shell_args`·
 `startup_problem`), 경로 정책의 OS 값(`system_temp_dirs`·`is_device`·`strip_path_alias`·`fold_case`)과
 Git Bash 모양 경로의 번역(`native_path`), 터미널 입력(`stdin_ready`·`in_terminal_foreground`·
 `drop_typeahead`), 프로세스 묶음(`group_popen_kwargs`·`track_group`·`signal_group`·`group_alive`·`group_size`·
-`group_stop_hint` — Job Object).
+`group_stop_hint` — Job Object), 끝내라는 신호(`TERMINATE`·`on_terminate`·`terminate_default`·`thread_signaller`·
+`die_by_terminate` — Ctrl+Break, ``SIGBREAK``).
 
-이름은 `posix` 와 같고 함수의 인자 모양도 같다(`tests/test_osdep_parity.py` 가 지킨다). 아직 채우지 않은 함수는 부르면
-`NotImplementedError` 를 던진다. 상수는 import 는 되되 쓰면(비교·포함·속성·참거짓·되풀이·경로·글자) 같은 오류를
-던지는 자리표시다 — 값이 없다는 것이 조용히 지나가지 않게. POSIX 전용 모듈(``fcntl``·``termios`` 등)은 import 하지 않는다.
+이름은 `posix` 와 같고 함수의 인자 모양도 같다(`tests/test_osdep_parity.py` 가 지킨다). POSIX 전용 모듈(``fcntl``·
+``termios`` 등)은 import 하지 않는다.
 """
 
 from __future__ import annotations
 
+import _thread
 import ctypes
 import functools
 import msvcrt
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -25,46 +27,6 @@ import threading
 import time
 from ctypes import wintypes
 from pathlib import Path
-
-
-def _missing(name: str) -> NotImplementedError:
-    return NotImplementedError(f"osdep.{name} is not implemented on Windows yet")
-
-
-class _NotYet:
-    """아직 값이 없는 상수 — 쓰는 순간 :func:`_missing` 의 오류."""
-
-    __slots__ = ("_name",)
-
-    def __init__(self, name: str) -> None:
-        self._name = name
-
-    def __repr__(self) -> str:
-        return f"<osdep.{self._name}: not implemented on Windows yet>"
-
-    def __getattr__(self, attr: str):
-        raise _missing(self._name)
-
-    def __eq__(self, other: object) -> bool:
-        raise _missing(self._name)
-
-    __hash__ = None
-
-    def __contains__(self, item: object) -> bool:
-        raise _missing(self._name)
-
-    def __iter__(self):
-        raise _missing(self._name)
-
-    def __bool__(self) -> bool:
-        raise _missing(self._name)
-
-    def __fspath__(self) -> str:
-        raise _missing(self._name)
-
-    def __str__(self) -> str:
-        raise _missing(self._name)
-
 
 #: 글자 입출력의 인코딩 — 우리가 쓰지 않은 글자(사용자의 파일·다른 프로그램의 출력)도 UTF-8 로 읽는다
 TEXT_ENCODING = "utf-8"
@@ -85,7 +47,9 @@ _DEVICE_PATHS = frozenset(
     }
 )
 _DEVICE_FD = re.compile(r"^/dev/fd/\d+$")
-TERMINATE = _NotYet("TERMINATE")
+#: 끝내라는 신호 — Ctrl+Break(``CTRL_BREAK_EVENT``). 콘솔의 Ctrl+Break 와, 이 프로세스를 새 프로세스 그룹으로 띄운
+#: 부모가 보내는 ``os.kill(pid, signal.CTRL_BREAK_EVENT)`` 가 닿는다. 밖의 ``taskkill /F`` 는 처리기 없이 즉사다.
+TERMINATE = signal.SIGBREAK
 
 
 class _OVERLAPPED(ctypes.Structure):
@@ -288,19 +252,33 @@ def drop_typeahead(fd: int) -> None:
 
 
 def on_terminate(handler):
-    raise _missing("on_terminate")
+    """끝내라는 신호(Ctrl+Break)의 처리기를 건다 — 이전 처리기를 돌려준다. 처리기는 메인 스레드가 바이트코드로 돌아올
+    때 돈다(Windows 는 막힌 시스템 호출을 깨우지 않는다 — 기다림을 짧게 쪼갠 자리에서 늦지 않는다)."""
+    return signal.signal(signal.SIGBREAK, handler)
 
 
 def terminate_default() -> None:
-    raise _missing("terminate_default")
+    """끝내라는 신호를 기본 동작(즉시 죽음)으로 되돌린다."""
+    signal.signal(signal.SIGBREAK, signal.SIG_DFL)
 
 
 def thread_signaller():
-    raise _missing("thread_signaller")
+    """메인 스레드에 신호를 보내는 함수(``(스레드 id, 신호)``) — Windows 는 ``pthread_kill`` 이 없어
+    ``_thread.interrupt_main`` 으로 메인 스레드에서 그 신호의 처리기를 돌린다(겨누는 스레드는 언제나 메인이다). 막힌
+    C 대기는 깨우지 못한다."""
+
+    def signal_main(thread_id: int, signum: int) -> None:
+        _thread.interrupt_main(signum)
+
+    return signal_main
 
 
 def die_by_terminate():
-    raise _missing("die_by_terminate")
+    """기본 동작으로 되돌린 뒤 끝낸다 — 부모는 Ctrl+Break 의 기본 동작으로 죽었을 때와 같은 종료 코드
+    ``0xC000013A`` 를 본다. 그 값을 부호 있는 모양으로 넘긴다(큰 양수는 ``0xffffffff`` 가 된다). 자기에게 신호를 다시
+    보내지 않는 것은 Ctrl+Break 가 프로세스 그룹 단위라 같은 그룹의 다른 프로세스까지 닿기 때문이다."""
+    signal.signal(signal.SIGBREAK, signal.SIG_DFL)
+    raise SystemExit(-1073741510)  # 0xC000013A - 2**32
 
 
 #: 묶음의 장부 — 리더의 pid → Job 핸들. 셸·작업·훅의 스레드가 함께 만진다 — 장부의 핸들은 잠금 안에서만 쓴다(꺼내
