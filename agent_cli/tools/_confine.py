@@ -688,9 +688,8 @@ def guard(
     ``command`` (shell only): the raw command line. When given, the offending
     path tokens are highlighted within it in the confirm dialog — the same
     treatment the dangerous-keyword guard gives ``rm``. Omit it (write
-    /edit_file) for a prompt-only dialog. 주어지면 ``paths`` 는 그 명령의 단어다 — 셸이 여는 자리로 풀어
-    판정한다(`osdep.native_path`: Windows 는 Git Bash 의 뜻, POSIX 는 그대로). 파일 도구의 경로는 Python 이 여는
-    그대로 푼다.
+    /edit_file) for a prompt-only dialog. 경로는 셸의 단어든 파일 도구의 인자든 `osdep.native_path` 로 푼다
+    (Windows 는 Git Bash 의 뜻, POSIX 는 그대로).
 
     ``owner``·``stopped`` — 묻는 루프의 소유자와 그 런의 정지(`RunContext`, 6d). 확인을 기다리는 동안 런이 멈추면
     그 호출은 돌지 않고 그 사실을 돌려준다."""
@@ -703,8 +702,9 @@ def guard(
     for path in paths:
         if not path:
             continue
-        # 셸 명령의 단어(``command`` 를 준 호출)는 그 셸이 여는 자리로 푼다 — 장치 판정은 적힌 글자로
-        word = osdep.native_path(path) if command is not None else path
+        # 경로는 언제나 Git Bash 의 뜻으로 푼다(Windows; POSIX 는 그대로) — 파일 도구는 이미 푼 값을 넘기고, 두 번
+        # 풀어도 같다. 장치 판정은 적힌 글자로
+        word = osdep.native_path(path)
         resolved, inside = resolve_within(word, root=root)
         if _allowlisted(resolved) or _device_pass(path, resolved):
             continue

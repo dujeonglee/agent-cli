@@ -39,6 +39,7 @@ MODES = ("restore", "list")
 
 class SnapshotTool(Tool):
     name = "snapshot"
+    path_args = ("path",)
     #: 지연 (v10.110.0, docs/tool-help/DESIGN.md D1) — 프롬프트엔 이 한 줄과 인자 뼈대,
     #: 전문은 `tool_help`.
     deferred = True

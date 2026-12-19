@@ -64,10 +64,12 @@ class _NotYet:
 
 #: 글자 입출력의 인코딩 — 우리가 쓰지 않은 글자(사용자의 파일·다른 프로그램의 출력)도 UTF-8 로 읽는다
 TEXT_ENCODING = "utf-8"
-#: 쓰기가 디스크 상태를 바꿀 수 없는 장치 — 셸 명령이 Git Bash 로 돌므로 Git Bash 의 ``/dev/*`` 이름이다(POSIX 와
-#: 같은 글자). ``NUL`` 은 넣지 않는다 — Git Bash 의 ``> NUL`` 은 ``NUL`` 이라는 파일을 만든다(실측).
+#: 쓰기가 디스크 상태를 바꿀 수 없는 장치 — Git Bash 의 ``/dev/*`` 이름(POSIX 와 같은 글자)과, 파일 도구가 받은
+#: ``/dev/null`` 을 `native_path` 가 푼 Windows 의 이름 ``\\.\NUL``. 맨 ``NUL`` 은 넣지 않는다 — Git Bash 의
+#: ``> NUL`` 은 ``NUL`` 이라는 파일을 만든다(실측).
 DEVICE_PATHS = frozenset(
     {
+        r"\\.\NUL",
         "/dev/null",
         "/dev/zero",
         "/dev/random",
@@ -285,9 +287,9 @@ _DRIVE = re.compile(r"^/([A-Za-z])(?=/|$)")
 
 @functools.cache
 def _mount_roots() -> tuple[tuple[str, str], ...] | None:
-    """Git Bash 의 마운트 뿌리 ``(접두, Windows 경로)`` — 긴 접두가 먼저. 그 bash 의 ``cygpath -w`` 에게 한 번 묻는다
+    """Git Bash 의 마운트 뿌리와 ``/dev/null`` 의 자리 ``(접두, Windows 경로)`` — 긴 접두가 먼저. 그 bash 의 ``cygpath -w`` 에게 한 번 묻는다
     (설치 자리·사용자 임시 폴더를 추측하지 않는다). 묻지 못하면 None — 번역하지 않는다."""
-    cmd_args, shell_kw = shell_args("cygpath -w / /tmp /bin", None)
+    cmd_args, shell_kw = shell_args("cygpath -w / /tmp /bin /dev/null", None)
     try:
         out = subprocess.run(
             cmd_args,
@@ -299,16 +301,17 @@ def _mount_roots() -> tuple[tuple[str, str], ...] | None:
         lines = out.stdout.decode("utf-8").splitlines()
     except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
         return None
-    if out.returncode != 0 or len(lines) != 3 or not all(lines):
+    if out.returncode != 0 or len(lines) != 4 or not all(lines):
         return None
-    root, tmp, bin_dir = lines
-    return (("/tmp", tmp), ("/bin", bin_dir), ("/", root))
+    root, tmp, bin_dir, null = lines
+    return (("/dev/null", null), ("/tmp", tmp), ("/bin", bin_dir), ("/", root))
 
 
 def native_path(path: str) -> str:
-    """Git Bash 모양의 경로를 이 OS 의 경로로 — Git Bash 의 뜻(``/c/x`` → ``C:\\x``, ``/tmp`` → ``%TEMP%``, 그 밖의
-    ``/…`` → Git 설치 자리 아래). ``/`` 로 시작하지 않는 것(``~``·상대 경로·``C:/x``)과 ``//server`` 는 그대로. 마운트
-    뿌리를 묻지 못했으면 그대로 돌려준다 — 판정은 Python 의 뜻으로 풀려 밖으로 묻는 쪽으로 틀린다."""
+    """Git Bash 모양의 경로를 이 OS 의 경로로 — Git Bash 의 뜻(``/c/x`` → ``C:\\x``, ``/tmp`` → ``%TEMP%``,
+    ``/dev/null`` → ``\\\\.\\NUL``, 그 밖의 ``/…`` → Git 설치 자리 아래). ``/`` 로 시작하지 않는 것
+    (``~``·상대 경로·``C:/x``)과 ``//server`` 는 그대로 — 두 번 불러도 같다. 마운트 뿌리를 묻지 못했으면 그대로
+    돌려준다 — 판정은 Python 의 뜻으로 풀려 밖으로 묻는 쪽으로 틀린다."""
     if not path.startswith("/") or path.startswith("//"):
         return path
     m = _DRIVE.match(path)

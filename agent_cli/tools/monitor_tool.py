@@ -73,6 +73,7 @@ def added_text(mon_id: str, desc: str, left: str, *, once: bool, note: str) -> s
 
 class MonitorTool(Tool):
     name = "monitor"
+    path_args = ("file",)
     #: 지연 (v10.110.0, docs/tool-help/DESIGN.md D1) — 프롬프트엔 이 한 줄과 인자 뼈대,
     #: 전문은 `tool_help`.
     deferred = True

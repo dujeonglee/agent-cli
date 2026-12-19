@@ -17,6 +17,7 @@ from agent_cli.tools.result import ToolResult
 class ViewMediaTool(Tool):
     """매체를 보는 도구의 바탕 — 하위 클래스가 종류(:attr:`kind`)와 문구를 준다."""
 
+    path_args = ("path",)
     #: ``media.KINDS`` 의 키.
     kind: ClassVar[str] = ""
     #: 그 종류가 아닌 파일의 오류 — ``{path}``.

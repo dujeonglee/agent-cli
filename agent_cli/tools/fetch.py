@@ -860,6 +860,7 @@ def tool_fetch(
 
 class FetchTool(Tool):
     name = "fetch"
+    path_args = ("download_to",)
     #: 지연 (v10.110.0, docs/tool-help/DESIGN.md D1) — 프롬프트엔 이 한 줄과 인자 뼈대,
     #: 전문은 `tool_help`.
     deferred = True

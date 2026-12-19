@@ -157,8 +157,8 @@ agent_cli/
 │   └── overflow.py          프로바이더별 컨텍스트 초과 감지·`ContextOverflowError`
 ├── osdep/                   OS 마다 다른 일의 한 자리 — 그 밖의 코드는 OS 를 묻지 않는다(OS 고유 모듈을 import 하지 않는다)
 │   ├── __init__.py          규칙(docstring), OS 에 따라 구현을 고르는 한 줄(OS 를 묻는 유일한 자리)과 이름 하나하나의 재수출
-│   ├── posix.py             POSIX 구현 — 잠금·위치 읽기·바꿔 넣기, 셸, 프로세스 묶음, 경로 정책의 OS 값(임시 폴더·장치·firmlink·대소문자, 셸 단어는 그대로), 터미널 입력, 끝내라는 신호, 글자 인코딩, 표준 입출력
-│   └── windows.py           Windows 구현 — 같은 이름·같은 인자 모양(`tests/test_osdep_parity.py`), 채운 것은 인코딩·표준 입출력·잠금·바꿔 넣기·셸(Git Bash)·경로 정책(셸 단어는 Git Bash 의 뜻), 나머지는 부르면 `NotImplementedError`
+│   ├── posix.py             POSIX 구현 — 잠금·위치 읽기·바꿔 넣기, 셸, 프로세스 묶음, 경로 정책의 OS 값(임시 폴더·장치·firmlink·대소문자, Git Bash 모양 경로는 그대로), 터미널 입력, 끝내라는 신호, 글자 인코딩, 표준 입출력
+│   └── windows.py           Windows 구현 — 같은 이름·같은 인자 모양(`tests/test_osdep_parity.py`), 채운 것은 인코딩·표준 입출력·잠금·바꿔 넣기·셸(Git Bash)·경로 정책(`/` 로 시작하는 경로는 어디서든 Git Bash 의 뜻), 나머지는 부르면 `NotImplementedError`
 ├── session/                 세션 디렉터리 저장소 — 맨 아래 층, 위로 아무것도 import 하지 않는다
 │   ├── __init__.py          패키지 표식(docstring) — 아무것도 내보내지 않는다
 │   ├── store.py             세션 디렉터리 배치·메타 `session.jsonl`·목록·resume
@@ -179,7 +179,7 @@ agent_cli/
 │   └── inventory.html       `inventory.py --html` 이 데이터를 끼워 넣는 HTML 틀
 ├── tools/                   도구 — `Tool` 하위 클래스 하나가 스키마·검증·실행을 소유
 │   ├── __init__.py          레지스트리 표면 재수출(`TOOLS`·`RunContext`·`ToolResult` …)
-│   ├── base.py              `Tool` 기반 클래스·`RunContext`·지연 로딩 뼈대·큰 출력 저장 (docs/tool-help/DESIGN.md)
+│   ├── base.py              `Tool` 기반 클래스·`RunContext`·지연 로딩 뼈대·큰 출력 저장·경로 인자 번역(`path_args` → `osdep.native_path`) (docs/tool-help/DESIGN.md)
 │   ├── registry.py          `TOOLS` 인스턴스화, 도구 설명 렌더, 입력 검증, 액션 추론, 기록에서 건드린 파일 뽑기
 │   ├── result.py            `ToolResult` 데이터클래스
 │   ├── virtual.py           루프가 가로채는 스키마 전용 도구 — `complete`·`say`·`wait`·`ask`·`message`·`reply`·`run_skill`
