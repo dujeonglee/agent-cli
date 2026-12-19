@@ -303,7 +303,8 @@ def die_by_terminate():
     raise _missing("die_by_terminate")
 
 
-#: 묶음의 장부 — 리더의 pid → Job 핸들. 셸·작업·훅의 스레드가 함께 만져 잠금 하나 아래서만 읽고 쓴다. 살아 있는
+#: 묶음의 장부 — 리더의 pid → Job 핸들. 셸·작업·훅의 스레드가 함께 만진다 — 장부의 핸들은 잠금 안에서만 쓴다(꺼내
+#: 잠금 밖에서 쓰면 그 사이 다른 스레드가 닫고 같은 핸들 값이 새 Job 에 쓰여 남의 묶음을 건드릴 수 있다). 살아 있는
 #: 프로세스가 없는 Job 은 `track_group`·`group_alive` 가 핸들을 닫고 지운다.
 _GROUPS: dict[int, int] = {}
 _GROUPS_LOCK = threading.Lock()
@@ -380,10 +381,10 @@ def signal_group(pgid: int, *, hard: bool) -> None:
     없는 그룹과 같은 뜻)."""
     with _GROUPS_LOCK:
         job = _GROUPS.get(pgid)
-    if job is None:
-        raise ProcessLookupError(pgid)
-    if not _TerminateJobObject(job, 1):
-        raise ctypes.WinError(ctypes.get_last_error())
+        if job is None:
+            raise ProcessLookupError(pgid)
+        if not _TerminateJobObject(job, 1):
+            raise ctypes.WinError(ctypes.get_last_error())
 
 
 def group_alive(pgid: int) -> bool:
