@@ -210,6 +210,6 @@ def startup_problem() -> str | None:
     return None
 
 
-def shell_path(word: str) -> str:
-    """셸 명령에 적힌 경로를 그 셸이 여는 자리로 — POSIX 는 적힌 그대로다(셸과 Python 이 같은 경로를 본다)."""
-    return word
+def native_path(path: str) -> str:
+    """Git Bash 모양의 경로를 이 OS 의 경로로 — POSIX 는 적힌 그대로다(셸과 Python 이 같은 경로를 본다)."""
+    return path

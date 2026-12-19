@@ -1,7 +1,7 @@
 """Windows 구현 — 3단계에서 이음매마다 채운다. 채운 것: 글자 입출력의 인코딩(`TEXT_ENCODING`)·표준 입출력(`utf8_stdio`),
 파일 잠금(`try_lock`)·위치 읽기(`read_at`)·바꿔 넣기(`replace`), 명령을 돌리는 셸(`bash_path`·`shell_args`·
-`startup_problem`), 경로 정책의 OS 값(`system_temp_dirs`·`DEVICE_PATHS`·`DEVICE_FD`·`strip_path_alias`·`fold_case`)과 셸
-단어의 번역(`shell_path`).
+`startup_problem`), 경로 정책의 OS 값(`system_temp_dirs`·`DEVICE_PATHS`·`DEVICE_FD`·`strip_path_alias`·`fold_case`)과
+Git Bash 모양 경로의 번역(`native_path`).
 
 이름은 `posix` 와 같고 함수의 인자 모양도 같다(`tests/test_osdep_parity.py` 가 지킨다). 아직 채우지 않은 함수는 부르면
 `NotImplementedError` 를 던진다. 상수는 import 는 되되 쓰면(비교·포함·속성·참거짓·되풀이·경로·글자) 같은 오류를
@@ -278,7 +278,7 @@ def startup_problem() -> str | None:
     )
 
 
-#: 셸 단어 번역에 쓸 마운트 뿌리를 그 bash 에게 묻는 시간 상한(초)
+#: Git Bash 모양 경로의 번역에 쓸 마운트 뿌리를 그 bash 에게 묻는 시간 상한(초)
 _CYGPATH_TIMEOUT_S = 10.0
 #: ``/<드라이브 한 글자>`` 또는 ``/<글자>/…`` — Git Bash 의 드라이브 마운트(``C: on /c``)
 _DRIVE = re.compile(r"^/([A-Za-z])(?=/|$)")
@@ -306,21 +306,21 @@ def _mount_roots() -> tuple[tuple[str, str], ...] | None:
     return (("/tmp", tmp), ("/bin", bin_dir), ("/", root))
 
 
-def shell_path(word: str) -> str:
-    """셸 명령에 적힌 경로를 그 셸이 여는 자리로 — Git Bash 의 뜻(``/c/x`` → ``C:\\x``, ``/tmp`` → ``%TEMP%``, 그 밖의
+def native_path(path: str) -> str:
+    """Git Bash 모양의 경로를 이 OS 의 경로로 — Git Bash 의 뜻(``/c/x`` → ``C:\\x``, ``/tmp`` → ``%TEMP%``, 그 밖의
     ``/…`` → Git 설치 자리 아래). ``/`` 로 시작하지 않는 것(``~``·상대 경로·``C:/x``)과 ``//server`` 는 그대로. 마운트
     뿌리를 묻지 못했으면 그대로 돌려준다 — 판정은 Python 의 뜻으로 풀려 밖으로 묻는 쪽으로 틀린다."""
-    if not word.startswith("/") or word.startswith("//"):
-        return word
-    m = _DRIVE.match(word)
+    if not path.startswith("/") or path.startswith("//"):
+        return path
+    m = _DRIVE.match(path)
     if m:
-        rest = [part for part in word[m.end() :].split("/") if part]
+        rest = [part for part in path[m.end() :].split("/") if part]
         return os.path.join(m.group(1).upper() + ":\\", *rest)
     roots = _mount_roots()
     if roots is None:
-        return word
+        return path
     for prefix, native in roots:
-        if prefix == "/" or word == prefix or word.startswith(prefix + "/"):
-            rest = [part for part in word[len(prefix) :].split("/") if part]
+        if prefix == "/" or path == prefix or path.startswith(prefix + "/"):
+            rest = [part for part in path[len(prefix) :].split("/") if part]
             return os.path.join(native, *rest)
-    return word
+    return path

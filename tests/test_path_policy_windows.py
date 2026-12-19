@@ -57,33 +57,33 @@ class TestValues:
         assert "NUL" not in osdep.DEVICE_PATHS
 
 
-class TestShellPath:
+class TestNativePath:
     def test_drive_mounts(self):
-        assert osdep.shell_path("/c/Users/x") == r"C:\Users\x"
-        assert osdep.shell_path("/d") == "D:\\"
+        assert osdep.native_path("/c/Users/x") == r"C:\Users\x"
+        assert osdep.native_path("/d") == "D:\\"
 
     def test_words_that_are_not_rooted_stay(self):
         for word in ("~", "~/x", "rel/x", "C:/x", "//server/share"):
-            assert osdep.shell_path(word) == word
+            assert osdep.native_path(word) == word
 
     def test_tmp_is_the_user_temp(self):
-        got = Path(osdep.shell_path("/tmp/x")).resolve()
+        got = Path(osdep.native_path("/tmp/x")).resolve()
         assert got == Path(tempfile.gettempdir()).resolve() / "x"
 
     def test_other_roots_are_under_the_git_install(self):
         bash = Path(osdep.bash_path())  # <Git>\bin\bash.exe
         git_root = bash.parent.parent
-        assert Path(osdep.shell_path("/etc/passwd")) == git_root / "etc" / "passwd"
-        assert Path(osdep.shell_path("/bin/ls")) == git_root / "usr" / "bin" / "ls"
-        assert Path(osdep.shell_path("/tmpx")) == git_root / "tmpx"
+        assert Path(osdep.native_path("/etc/passwd")) == git_root / "etc" / "passwd"
+        assert Path(osdep.native_path("/bin/ls")) == git_root / "usr" / "bin" / "ls"
+        assert Path(osdep.native_path("/tmpx")) == git_root / "tmpx"
 
     def test_no_translation_when_cygpath_cannot_be_asked(self, windows, monkeypatch):
         def refuse(*a, **kw):
             raise subprocess.TimeoutExpired("cygpath", 10)
 
         monkeypatch.setattr(subprocess, "run", refuse)
-        assert osdep.shell_path("/tmp/x") == "/tmp/x"
-        assert osdep.shell_path("/c/x") == r"C:\x"  # 드라이브는 고정 규칙
+        assert osdep.native_path("/tmp/x") == "/tmp/x"
+        assert osdep.native_path("/c/x") == r"C:\x"  # 드라이브는 고정 규칙
 
 
 class TestSensitive:
