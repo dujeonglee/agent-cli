@@ -7,6 +7,7 @@ import os
 import re
 import select
 import shutil
+import signal
 import sys
 import tempfile
 
@@ -108,3 +109,31 @@ def drop_typeahead(fd: int) -> None:
         if not os.read(fd, 65536):
             break
     termios.tcflush(fd, termios.TCIFLUSH)
+
+
+#: 끝내라는 신호 (옛 자리: ``terminate.py`` 의 ``signal.SIGTERM``)
+TERMINATE = signal.SIGTERM
+
+
+def on_terminate(handler):
+    """끝내라는 신호의 처리기를 건다 — 이전 처리기를 돌려준다. (옛 자리: ``terminate.py`` 의 ``signal.signal``)"""
+    return signal.signal(signal.SIGTERM, handler)
+
+
+def terminate_default() -> None:
+    """끝내라는 신호를 기본 동작(즉시 죽음)으로 되돌린다. (옛 자리: ``terminate.py`` 의 ``signal.SIG_DFL``)"""
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
+def thread_signaller():
+    """스레드 하나에 신호를 보내는 함수(``(스레드 id, 신호)``) — 없는 플랫폼이면 None. 부를 때 찾는다.
+    (옛 자리: ``terminate.py`` 의 ``hasattr(signal, "pthread_kill")``·``signal.pthread_kill``)"""
+    return getattr(signal, "pthread_kill", None)
+
+
+def die_by_terminate():
+    """기본 동작으로 되돌린 뒤 자기에게 끝내라는 신호 — 부모는 신호 15 로 본다. 신호가 막혀 있던 드문 경우는
+    ``SystemExit(143)``. (옛 자리: ``terminate.py`` 의 ``SigTerm.die``)"""
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    os.kill(os.getpid(), signal.SIGTERM)
+    raise SystemExit(128 + signal.SIGTERM)  # 신호가 막혀 있던 드문 경우의 대비
