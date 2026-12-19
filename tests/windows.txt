@@ -33,3 +33,6 @@ tests/test_path_policy_now.py
 tests/test_sensitive_paths.py
 # 3-5: 터미널 입력
 tests/test_terminal_windows.py
+# 3-7: 프로세스 묶음(Job Object)
+tests/test_process_group_windows.py
+tests/test_track_group.py
