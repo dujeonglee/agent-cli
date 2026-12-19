@@ -51,6 +51,12 @@ def test_a_torn_last_line_does_not_swallow_the_new_entry(tmp_path):
     assert ids(tmp_path) == [1, 2]
 
 
+def test_a_file_holding_only_a_torn_line_keeps_the_new_entry(tmp_path):
+    (tmp_path / "memory.jsonl").write_text('{"id": 1, "type": "no')
+    assert note(tmp_path, "a") == 1
+    assert ids(tmp_path) == [1]
+
+
 def test_a_long_corrupt_line_at_the_end_is_skipped(tmp_path):
     note(tmp_path, "a")
     note(tmp_path, "b")

@@ -126,8 +126,8 @@ def _tail(session_dir) -> tuple[int, bool]:
     이 저장소를 쓰는 것은 `add`(끝에 한 줄)와 `update`·`delete`(순서를 지킨 채 통째로 다시 쓴다)뿐이라 줄은 id 순서로
     놓이고, 마지막으로 읽히는 줄의 id 가 가장 크다. 그래서 파일 전체가 아니라 끝만 읽는다.
 
-    온전한 줄만 본다 — 읽은 창의 첫 토막은 창 앞에서 시작한 줄의 뒷부분일 수 있어 버리고, 읽히는 줄이 창 안에 없으면
-    창을 두 배로 키워 다시 읽는다(끝까지 없으면 파일 전체)."""
+    읽은 창의 첫 토막은 창 앞에서 시작한 줄의 뒷부분일 수 있다. JSON 객체의 뒷부분은 JSON 객체가 되지 못하므로 그
+    토막은 읽히지 않는 줄로 지나가고, 읽히는 줄이 창 안에 없으면 창을 두 배로 키워 다시 읽는다(끝까지 없으면 파일 전체)."""
     p = _path(session_dir)
     try:
         size = p.stat().st_size
@@ -139,10 +139,7 @@ def _tail(session_dir) -> tuple[int, bool]:
             start = max(0, size - window)
             f.seek(start)
             data = f.read(size - start)
-            lines = data.split(b"\n")
-            if start > 0:
-                del lines[0]
-            for raw in reversed(lines):
+            for raw in reversed(data.split(b"\n")):
                 found = _line_id(raw)
                 if found is not None:
                     return found, data.endswith(b"\n")
