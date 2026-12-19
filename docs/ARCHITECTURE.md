@@ -375,9 +375,9 @@ agent-cli.py                 하위 호환 래퍼 — `agent_cli.main.app` 실�
 | 6 | `loop/` · `__main__` |
 | 5 | `main` · `recovery/` |
 | 4 | `context/` · `prompts/` · `providers/` (한 묶음) |
-| 3 | `dialects/` · `mcp/` · `web/` |
+| 3 | `dialects/` · `mcp/` · `web/` · `hooks/` |
 | 2 | `tools/` · `render/` · `pump` · `actor` · `setup` · `wake` |
-| 1 | `session/` · `config` · `hooks/` · `media` · `memory` · `monitor/` · `schedule/` · `verbose` · `main_input` · `browser` · `web_sources` · `instance_file` · `jobs` |
+| 1 | `session/` · `config` · `media` · `memory` · `monitor/` · `schedule/` · `verbose` · `main_input` · `browser` · `web_sources` · `instance_file` · `jobs` |
 | 0 | `osdep/` · `post/` · `paths` · `images` · `video` · `fsio` · `constants` · `item_ids` · `thinking_tags` · `net_errors` · `snapshot` · `snapshot_nested` · `code_index/` · `knobs` · `command_table` · `extras` · `model_check` · `resource_loader` · `token_estimator` · `agent_icon` · `session_slots` · `terminate` · `agents/` |
 
 `context/`·`prompts/`·`providers/` 는 패키지 단위로 서로를 모듈 수준에서 import 한다(모듈 단위로는 순환이 없다).
