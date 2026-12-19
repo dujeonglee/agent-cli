@@ -74,7 +74,7 @@ def test_nothing_happens_when_the_input_is_not_a_terminal(monkeypatch):
 def test_nothing_happens_without_terminal_control(terminal, monkeypatch):
     """`termios` 가 없는 곳(Windows) — 거르지 않는다(종전 동작)."""
     master, renderer = terminal
-    monkeypatch.setattr(render_base, "termios", None)
+    monkeypatch.setattr(render_base.osdep.posix, "termios", None)
     os.write(master, b"y\n")
     renderer._drop_typeahead()
     assert sys.stdin.readline() == "y\n"

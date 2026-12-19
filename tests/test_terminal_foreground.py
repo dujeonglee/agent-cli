@@ -27,7 +27,7 @@ class _Tty(io.StringIO):
 def _terminal(monkeypatch, typed: str) -> tuple[MainInput, _Tty]:
     stdin = _Tty(typed)
     monkeypatch.setattr(M.sys, "stdin", stdin)
-    monkeypatch.setattr(M.select, "select", lambda r, w, x, t: (r, [], []))
+    monkeypatch.setattr(M.osdep.posix.select, "select", lambda r, w, x, t: (r, [], []))
     return MainInput(), stdin
 
 
@@ -71,7 +71,7 @@ def test_a_terminal_that_cannot_be_asked_is_read(monkeypatch):
         raise OSError(25, "Inappropriate ioctl for device")
 
     monkeypatch.setattr(M.os, "tcgetpgrp", not_our_terminal)
-    assert M.in_terminal_foreground() is True
+    assert M.osdep.in_terminal_foreground() is True
     assert M.read_terminal_line(q, 0) is True
 
 
@@ -79,5 +79,5 @@ def test_without_job_control_the_check_is_skipped(monkeypatch):
     """`os.tcgetpgrp` 가 없는 플랫폼(Windows) — 판정을 건너뛰고 종전대로."""
     q, _ = _terminal(monkeypatch, "hello\n")
     monkeypatch.delattr(M.os, "tcgetpgrp")
-    assert M.in_terminal_foreground() is True
+    assert M.osdep.in_terminal_foreground() is True
     assert M.read_terminal_line(q, 0) is True
