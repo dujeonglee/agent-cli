@@ -328,7 +328,8 @@ def _session_title(meta) -> str:
     if not hp.exists():
         return "(no history)"
     try:
-        for line in hp.read_text().splitlines():
+        # 우리가 UTF-8 로 쓴 파일이다(`context.store.append_record`) — 로캘과 무관하게 UTF-8 로 읽는다
+        for line in hp.read_text(encoding="utf-8").splitlines():
             line = line.strip()
             if not line:
                 continue
