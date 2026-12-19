@@ -78,6 +78,7 @@ from email.utils import parsedate_to_datetime
 import requests
 from urllib3.exceptions import NewConnectionError  # 1.26·2.x 모두에 있다
 
+from agent_cli import osdep
 from agent_cli.context.overflow import (
     ContextOverflowError,
     is_context_overflow,
@@ -456,12 +457,12 @@ class ProgressClock:
 
 
 def _abort(r: requests.Response) -> None:
-    """흐름을 끊고 응답을 닫는다 — 소켓을 먼저 끊어 읽는 스레드의 막힌 읽기를 풀고, 그다음 닫는다. 본문이 한 바이트도
+    """흐름을 끊고 응답을 닫는다 — 읽는 스레드의 막힌 소켓 읽기를 먼저 풀고(`osdep.unblock_socket_read`), 그다음 닫는다. 본문이 한 바이트도
     오지 않는 동안(프리필) 읽는 스레드는 소켓 읽기에 막힌 채 응답의 읽기 잠금을 쥐고 있어, 그대로 닫으면 첫 바이트가 올
     때까지 닫기가 그 잠금을 기다린다. 소켓은 urllib3 의 비공개 속성이라(`make_stream_patient` 와 같은 길) 닿지 않거나
     이미 닫혔으면 끊지 않고 닫기만 한다(종전 동작)."""
     try:
-        r.raw._connection.sock.shutdown(socket.SHUT_RDWR)  # type: ignore[attr-defined]
+        osdep.unblock_socket_read(r.raw._connection.sock)  # type: ignore[attr-defined]
     except Exception:
         pass
     r.close()

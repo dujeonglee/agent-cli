@@ -4,7 +4,7 @@
 Git Bash 모양 경로의 번역(`native_path`), 터미널 입력(`stdin_ready`·`in_terminal_foreground`·
 `drop_typeahead`), 프로세스 묶음(`group_popen_kwargs`·`track_group`·`signal_group`·`group_alive`·`group_size`·
 `group_stop_hint` — Job Object), 끝내라는 신호(`TERMINATE`·`on_terminate`·`terminate_default`·`thread_signaller`·
-`die_by_terminate` — Ctrl+Break, ``SIGBREAK``).
+`die_by_terminate` — Ctrl+Break, ``SIGBREAK``), 막힌 소켓 읽기 풀기(`unblock_socket_read`).
 
 이름은 `posix` 와 같고 함수의 인자 모양도 같다(`tests/test_osdep_parity.py` 가 지킨다). POSIX 전용 모듈(``fcntl``·
 ``termios`` 등)은 import 하지 않는다.
@@ -20,6 +20,7 @@ import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -530,3 +531,14 @@ def is_device(written: str, resolved: Path) -> bool:
     가 폴더가 붙은 ``NUL``(``C:\\other\\NUL``)을 장치로 풀더라도(Windows 11 에서는 재현되지 않았다) Git Bash 는 그
     자리에 파일을 만든다. OS 의 풀이에 기대지 않는다."""
     return written in _DEVICE_PATHS or bool(_DEVICE_FD.match(written))
+
+
+def unblock_socket_read(sock: socket.socket) -> None:
+    """다른 스레드가 이 소켓의 읽기에 막혀 있을 때 그것을 푼다 — Windows 는 끊기(``shutdown``)만으로는 막힌 ``recv`` 가
+    돌아오지 않고, 핸들을 닫아야 돌아온다(``OSError`` 10038). 소켓 객체를 닫는 것으로는 안 된다 — ``makefile`` 이 쥔
+    참조 때문에 진짜 닫기가 미뤄진다 — 그래서 객체에서 떼어 낸(``detach``) 핸들을 바로 닫는다. 객체는 빈 껍데기로
+    남아 부르는 쪽의 닫기가 아무 일도 하지 않는다. (POSIX 는 핸들을 직접 닫지 않는다 — 닫힌 fd 번호를 다른 스레드의 새
+    소켓이 곧 받아, 막혀 있던 읽기가 남의 데이터를 읽을 틈이 생긴다. Windows 의 소켓 핸들은 그렇게 곧바로 다시 쓰이지
+    않는다.)"""
+    sock.shutdown(socket.SHUT_RDWR)
+    socket.close(sock.detach())

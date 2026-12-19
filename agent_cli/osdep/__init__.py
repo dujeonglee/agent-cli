@@ -36,6 +36,7 @@ if sys.platform == "win32":
         thread_signaller,
         track_group,
         try_lock,
+        unblock_socket_read,
         utf8_stdio,
     )
 else:
@@ -66,6 +67,7 @@ else:
         thread_signaller,
         track_group,
         try_lock,
+        unblock_socket_read,
         utf8_stdio,
     )
 
@@ -96,5 +98,6 @@ __all__ = [
     "thread_signaller",
     "track_group",
     "try_lock",
+    "unblock_socket_read",
     "utf8_stdio",
 ]

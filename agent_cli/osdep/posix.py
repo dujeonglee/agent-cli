@@ -8,6 +8,7 @@ import re
 import select
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -229,3 +230,9 @@ def is_device(written: str, resolved: Path) -> bool:
 def track_group(proc: subprocess.Popen) -> None:
     """띄운 직후의 명령을 묶음 장부에 넣는다 — POSIX 는 할 일이 없다(묶음은 ``start_new_session`` 이 만든 프로세스
     그룹이고 pgid 는 리더의 pid 다)."""
+
+
+def unblock_socket_read(sock: socket.socket) -> None:
+    """다른 스레드가 이 소켓의 읽기에 막혀 있을 때 그것을 푼다 — 양방향을 끊으면 막힌 ``recv`` 가 빈 읽기로 돌아온다.
+    소켓 객체는 닫지 않는다(닫기는 부르는 쪽의 몫)."""
+    sock.shutdown(socket.SHUT_RDWR)

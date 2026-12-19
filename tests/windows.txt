@@ -40,3 +40,4 @@ tests/test_track_group.py
 tests/test_terminate_windows.py
 # 프리필 중 정지(소켓을 먼저 끊기, v10.190.21)
 tests/test_stream_stop_quiet.py
+tests/test_unblock_socket_read.py
