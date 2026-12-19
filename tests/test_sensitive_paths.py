@@ -299,6 +299,9 @@ class TestLineCommentsAreNotPaths:
         got = _confine.extract_shell_paths(cmd)
         assert got and got[0].startswith("//"), f"이중 슬래시 경로를 놓쳤다: {cmd}"
 
+    @pytest.mark.skipif(
+        sys.platform == "win32", reason="POSIX 의 사실 — Windows 의 // 는 UNC"
+    )
     def test_double_slash_path_resolves_to_the_real_target(self):
         """추출만 되고 해소가 틀리면 소용없다."""
         resolved, inside = _confine.resolve_within("//etc/passwd")

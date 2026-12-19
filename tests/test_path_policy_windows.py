@@ -158,6 +158,17 @@ class TestConfine:
         assert not _confine._writes_a_file("ls 2>/dev/null")
         assert _confine.guard(["/dev/null"], "shell", command="x > /dev/null") is None
 
+    def test_a_unc_path_in_a_command_is_outside(self, workspace):
+        """``//server/share/x`` 는 네트워크 경로로 읽혀(Git Bash 도 같다) 작업 폴더 밖이다."""
+        from agent_cli.tools import _confine
+
+        word = "//127.0.0.1/no-such-share/x"
+        cmd = f"cp a {word}"
+        assert _confine.extract_shell_paths(cmd) == [word]
+        assert osdep.native_path(word) == word
+        denial = _confine.guard([word], "shell", command=cmd)
+        assert denial is not None and "outside the workspace" in denial.error
+
     def test_a_drive_path_in_a_command_is_a_candidate(self):
         from agent_cli.tools import _confine
 
