@@ -53,6 +53,14 @@
 > 막습니다. 지금 값을 고정하는 테스트 둘을 더했습니다: 쥔 쪽 pid 를 읽지 못하는 잠금 파일, `edit_file` 이 CRLF
 > 파일을 LF 로 바꿔 쓰는 지금의 동작. agent-board 는 바뀌지 않습니다.
 
+> **v10.190.2 — 동작 같음: 명령을 돌리는 셸을 `agent_cli/osdep` 으로 옮겼습니다 (Windows 지원 1단계, 이음매 2).**
+> `osdep.shell_executable` 하나가 `shell=True` 로 띄울 실행 파일을 정합니다 — bash 를 쓰는 곳은 PATH 의 bash(없으면
+> 기본 셸), 그 밖은 기본 셸(`/bin/sh`). `jobs.SHELL` 은 같은 자리·같은 이름으로 그 값을 받고(`shell`·백그라운드 작업·
+> Environment 절의 셸 줄은 그대로), 기본 셸로 도는 다섯 곳(훅·`/sh` 둘·스킬의 `` !`cmd` `` 주입·monitor `command`)은
+> 같은 함수를 명시해 부릅니다 — 값이 지금과 같습니다(bash 로 바꾸지 않았습니다). 가드 테스트가 `osdep` 밖의
+> `shutil.which("bash")`·`executable=` 없는 `shell=`·`os.system`·`os.popen`·`asyncio.create_subprocess_shell` 을 막습니다.
+> 지금 값을 고정하는 테스트를 더했습니다. agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야

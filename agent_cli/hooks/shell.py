@@ -19,6 +19,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from agent_cli import osdep
 from agent_cli.tools.shell import STOPPED, TIMED_OUT, stop_group, wait_or_stop
 
 
@@ -255,6 +256,7 @@ def _execute_hook_command(
         proc = subprocess.Popen(
             hook.command,
             shell=True,
+            executable=osdep.shell_executable(bash=False),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

@@ -14,8 +14,15 @@ OSDEP = PKG / "osdep"
 
 #: osdep 밖에서 import 하지 않는 모듈 — 이음매 3(파일 잠금)
 FORBIDDEN_MODULES = frozenset({"fcntl"})
-#: osdep 밖에서 쓰지 않는 ``모듈.이름`` — 이음매 3(파일 잠금)
-FORBIDDEN_ATTRS = frozenset({("os", "pread")})
+#: osdep 밖에서 쓰지 않는 ``모듈.이름`` — 이음매 3(파일 잠금), 이음매 2(``shell=True`` 없이 셸을 부르는 길)
+FORBIDDEN_ATTRS = frozenset(
+    {
+        ("os", "pread"),
+        ("asyncio", "create_subprocess_shell"),
+        ("os", "system"),
+        ("os", "popen"),
+    }
+)
 
 
 def _violations(path: Path) -> list[str]:
@@ -46,12 +53,43 @@ def _violations(path: Path) -> list[str]:
     return found
 
 
+def _shell_violations(path: Path) -> list[str]:
+    """이음매 2 — 셸을 고르는 일은 osdep 의 것이다: ``shutil.which("bash")`` 를 부르지 않고, ``shell=`` 을
+    거짓 아닌 값으로 주는 호출은 ``executable=`` 을 함께 준다(값은 ``osdep.shell_executable`` 에서)."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        fn = node.func
+        name = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", None)
+        if (
+            name == "which"
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+            and node.args[0].value == "bash"
+        ):
+            found.append(f'{node.lineno}: which("bash")')
+        kws = {k.arg: k.value for k in node.keywords}
+        shell = kws.get("shell")
+        if (
+            shell is not None
+            and not (isinstance(shell, ast.Constant) and not shell.value)
+            and "executable" not in kws
+        ):
+            found.append(f"{node.lineno}: shell= without executable=")
+    return sorted(found, key=lambda s: int(s.split(":")[0]))
+
+
 def test_os_specific_names_live_only_in_osdep():
     bad = []
     for path in sorted(PKG.rglob("*.py")):
         if OSDEP in path.parents:
             continue
-        bad += [f"{path.relative_to(PKG.parent)}:{v}" for v in _violations(path)]
+        bad += [
+            f"{path.relative_to(PKG.parent)}:{v}"
+            for v in _violations(path) + _shell_violations(path)
+        ]
     assert not bad, (
         "OS 고유 이름은 agent_cli/osdep 안에서만 쓴다 — osdep 의 함수를 불러라:\n"
         + "\n".join(bad)
@@ -74,6 +112,29 @@ def test_the_guard_sees_each_forbidden_shape(tmp_path):
         "2: from fcntl import …",
         "4: from os import pread",
         "5: os.pread",
+    ]
+
+
+def test_the_guard_sees_each_shell_shape(tmp_path):
+    """이음매 2 의 모양마다 하나씩 — 그리고 ``executable=`` 을 준 것·``shell=False`` 는 지나간다."""
+    sample = tmp_path / "sample.py"
+    sample.write_text(
+        "import asyncio, os, shutil, subprocess\n"
+        'shutil.which("bash")\n'
+        'subprocess.run("x", shell=True)\n'
+        'subprocess.run("x", shell=True, executable=None)\n'
+        'subprocess.run(["x"], shell=False)\n'
+        'os.system("x")\n'
+        'os.popen("x")\n'
+        'asyncio.create_subprocess_shell("x")\n',
+        encoding="utf-8",
+    )
+    assert _shell_violations(sample) + _violations(sample) == [
+        '2: which("bash")',
+        "3: shell= without executable=",
+        "6: os.system",
+        "7: os.popen",
+        "8: asyncio.create_subprocess_shell",
     ]
 
 

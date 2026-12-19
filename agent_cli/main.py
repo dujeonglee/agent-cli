@@ -16,6 +16,7 @@ from typing import Annotated
 import typer
 from rich.markup import escape
 
+from agent_cli import osdep
 from agent_cli.command_dispatch import (
     _collect_agents,
     _command_dispatch,
@@ -116,6 +117,7 @@ def _run_shell_inline(cmd: str) -> int:
         result = subprocess.run(
             cmd,
             shell=True,
+            executable=osdep.shell_executable(bash=False),
             capture_output=True,
             timeout=SHELL_COMMAND_TIMEOUT,
             check=False,

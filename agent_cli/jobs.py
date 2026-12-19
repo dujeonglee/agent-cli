@@ -34,7 +34,6 @@ web 방의 🧵 칩 ■ 가 `kill(job, by=<닉네임>)` 을 부른다. 하니스
 from __future__ import annotations
 
 import os
-import shutil
 import signal
 import subprocess
 import threading
@@ -42,6 +41,8 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from agent_cli import osdep
 
 POLL_SECS = 1.0
 #: 종료 통지에 싣는 로그 꼬리 줄 수 — 모니터 보고(5줄)와 같은 크기 감각
@@ -54,7 +55,7 @@ LOG_DIR = Path(".agent-cli") / "tmp" / "jobs"
 #: 모델은 bash 문법을 쓰고 컨테이너의 sh 는 dash 였다: `diff <(…)` 두 턴 연속 실패,
 #: `[[ $f == *.pdf ]]` 가 분류 루프 전체를 비웠다. 실행기를 맞추면 그 실패 종류가
 #: 모델과 무관하게 사라진다. import 시점에 고정(테스트 monkeypatch seam).
-SHELL: str | None = shutil.which("bash")
+SHELL: str | None = osdep.shell_executable(bash=True)
 
 
 class ProcHandle:

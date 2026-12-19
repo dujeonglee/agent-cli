@@ -25,6 +25,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar
 
+from agent_cli import osdep
+
 # 주기 `command` 한 번의 실행 상한 — 폴링 스레드를 오래 잡으면 다른 모니터가 밀린다.
 COMMAND_TIMEOUT_S = 30
 
@@ -470,6 +472,7 @@ class CommandCondition(Condition):
             proc = subprocess.run(
                 self.command,
                 shell=True,
+                executable=osdep.shell_executable(bash=False),
                 capture_output=True,
                 timeout=COMMAND_TIMEOUT_S,
                 check=False,
