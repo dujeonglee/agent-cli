@@ -6,13 +6,12 @@ tests/test_osdep_parity.py
 tests/test_stdio_utf8.py
 tests/test_newline_now.py
 tests/test_history_title_encoding.py
-# 3-1 후보 — CI 로 확인 중(통과하는 것만 남긴다)
-tests/test_fsio.py
+# 3-1: Windows CI 에서 통째로 통과한 기존 파일
 tests/test_edit_crlf_now.py
 tests/test_edit_golden.py
-tests/test_web_instance_file.py
 tests/test_web_sources.py
 tests/test_edit_refs.py
 tests/test_read_file.py
 tests/test_scratch_dir.py
-tests/test_memory.py
+# 아직 아님 — test_fsio.py·test_web_instance_file.py: 동시에 바꿔 넣기(os.replace)가 Windows 에서 Access is denied,
+#   test_fsio.py 의 테스트 둘은 인코딩 없이 읽는다 / test_memory.py: 시스템 프롬프트가 셸을 읽는다(3-3)
