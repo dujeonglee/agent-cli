@@ -44,8 +44,9 @@
 from __future__ import annotations
 
 import fnmatch
-import sys
 from pathlib import Path
+
+from agent_cli import osdep
 
 # ── 디렉터리 접두 (이 아래 전부) ──────────────────────────
 _DIRS: tuple[str, ...] = (
@@ -122,34 +123,22 @@ _NAMES: tuple[str, ...] = (
 # 워크스페이스 안에서도 막는 파일명 — 이 도구 자신의 키라 위치와 무관하다.
 _WORKSPACE_FILES: tuple[str, ...] = (".agent-cli/config.json",)
 
-# APFS firmlink: ``/System/Volumes/Data/Users/x`` 와 ``/Users/x`` 는 같은 파일인데
-# ``resolve()`` 가 접지 않는다. 떼지 않으면 사전을 그냥 지나간다(실측 확인).
-_FIRMLINK_PREFIX = "/System/Volumes/Data"
-
 
 def canonical(path: str | Path) -> Path:
     """비교 가능한 한 가지 모양으로 — ``~`` 확장 → firmlink 접두 제거 → resolve.
 
     대소문자는 여기서 접지 않는다(경로를 사람에게 보여줘야 하므로) — 비교 시점에
-    :func:`_fold` 로 접는다.
+    `osdep.fold_case` 로 접는다.
     """
-    p = Path(path).expanduser()
-    s = str(p)
-    if s.startswith(_FIRMLINK_PREFIX + "/"):
-        p = Path(s[len(_FIRMLINK_PREFIX) :])
+    p = Path(osdep.strip_path_alias(str(Path(path).expanduser())))
     try:
         return p.resolve()
     except (OSError, RuntimeError):  # 심볼릭 루프·권한 — 원형으로 비교
         return p
 
 
-def _fold(s: str) -> str:
-    """darwin 은 기본 APFS 가 대소문자 무시라 ``~/.SSH/id_rsa`` 가 열린다."""
-    return s.casefold() if sys.platform == "darwin" else s
-
-
 def _under(child: Path, parent: Path) -> bool:
-    c, p = _fold(str(child)), _fold(str(parent))
+    c, p = osdep.fold_case(str(child)), osdep.fold_case(str(parent))
     return c == p or c.startswith(p.rstrip("/") + "/")
 
 
@@ -168,18 +157,18 @@ def sensitive_reason(path: str | Path) -> str | None:
         if _under(resolved, canonical(d)):
             return f"credential directory {d}"
     for f in _FILES:
-        if _fold(str(resolved)) == _fold(str(canonical(f))):
+        if osdep.fold_case(str(resolved)) == osdep.fold_case(str(canonical(f))):
             if f == _AGENT_CLI_CONFIG:
                 return f"agent-cli's own config `{f}` {_AGENT_CLI_CONFIG_HOLDS}"
             return f"credential file {f}"
 
-    name = _fold(resolved.name)
+    name = osdep.fold_case(resolved.name)
     for pat in _NAMES:
-        if fnmatch.fnmatch(name, _fold(pat)):
+        if fnmatch.fnmatch(name, osdep.fold_case(pat)):
             return f"secret-key filename pattern `{pat}`"
 
-    tail = _fold(str(resolved))
+    tail = osdep.fold_case(str(resolved))
     for rel in _WORKSPACE_FILES:
-        if tail.endswith("/" + _fold(rel)):
+        if tail.endswith("/" + osdep.fold_case(rel)):
             return f"agent-cli's own config `{rel}` {_AGENT_CLI_CONFIG_HOLDS}"
     return None

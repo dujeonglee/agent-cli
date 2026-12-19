@@ -44,10 +44,9 @@ from __future__ import annotations
 import os
 import re
 import shlex
-import tempfile
 from pathlib import Path
 
-from agent_cli import confirm
+from agent_cli import confirm, osdep
 from agent_cli.tools._sensitive import sensitive_reason
 from agent_cli.tools.result import ToolResult
 
@@ -98,27 +97,14 @@ def resolve_within(path: str, *, root: Path | None = None) -> tuple[Path, bool]:
 # 쓰기가 무의미한 장치 의사파일 — 밖이지만 묻지 않는다(v9.26.2). `>/dev/null`
 # 하나가 "워크스페이스 밖" 확인을 띄워 상주 에이전트를 몇 분씩 세웠다(c28435
 # 라이브; 사람이 눌러 줘야 풀렸다). 디스크 상태를 바꿀 수 없는 것만 — 블록
-# 장치(`/dev/disk0`)·`/dev/mem` 류는 여전히 묻는다.
-_DEVICE_PASS = frozenset(
-    {
-        "/dev/null",
-        "/dev/zero",
-        "/dev/random",
-        "/dev/urandom",
-        "/dev/stdin",
-        "/dev/stdout",
-        "/dev/stderr",
-        "/dev/tty",
-    }
-)
-_DEV_FD = re.compile(r"^/dev/fd/\d+$")
+# 장치(`/dev/disk0`)·`/dev/mem` 류는 여전히 묻는다. 값은 `osdep.DEVICE_PATHS`·`osdep.DEVICE_FD`.
 
 
 def _device_pass(literal: str, resolved: Path) -> bool:
     """`/dev/stdin` 류는 심링크라 ``resolve()`` 가 `/dev/fd/0` 로 푼다 — 적힌
     그대로와 풀린 것 둘 다 본다."""
     for cand in (str(Path(literal).expanduser()), str(resolved)):
-        if cand in _DEVICE_PASS or _DEV_FD.match(cand):
+        if cand in osdep.DEVICE_PATHS or osdep.DEVICE_FD.match(cand):
             return True
     return False
 
@@ -127,7 +113,7 @@ def _device_pass(literal: str, resolved: Path) -> bool:
 # 워크스페이스 밖으로 새는 것의 속도 제한인데, 임시 디렉터리에는 사용자의 파일이
 # 없고 유출 경로도 아니다. 모델이 고르지 않아도 컴파일러·pip·pytest·`mktemp` 가
 # 명령줄에 `/tmp` 를 올리고, 클라이언트가 안 붙은 방·배치 런에서는 확인이 아니라
-# **거절**이 되어 호출이 통째로 실패했다(A/B 런 기록). `_DEVICE_PASS` 와 같은 논리.
+# **거절**이 되어 호출이 통째로 실패했다(A/B 런 기록). 장치 의사파일 통과와 같은 논리.
 # 단 두 축은 그대로다: 비교는 resolve 결과라 `/tmp` 안에 심어 둔 바깥행 심링크는
 # 여전히 밖이고, 민감 경로 사전(`/tmp/id_rsa`)은 `guard` 가 이 통과보다 먼저 본다.
 # 범위는 이름이 "임시" 인 디렉터리 셋뿐 — `~/Downloads` 나 캐시 디렉터리까지
@@ -136,7 +122,7 @@ def temp_roots() -> frozenset[Path]:
     """시스템 임시 루트(resolve 됨): ``tempfile.gettempdir()``(``$TMPDIR``·``%TEMP%``)
     ·``/tmp``·``/var/tmp`` 중 실제로 있는 것. 캐시하지 않는다 — ``guard`` 가 밖
     경로를 만났을 때만 부르므로 비용이 없고, 테스트가 바꿔 끼울 수 있다."""
-    roots = {tempfile.gettempdir(), "/tmp", "/var/tmp"}
+    roots = set(osdep.system_temp_dirs())
     return frozenset(Path(r).resolve() for r in roots if os.path.isdir(r))
 
 

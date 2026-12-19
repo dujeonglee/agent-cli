@@ -5,6 +5,24 @@
 쪽에 남는다 — 여기는 OS 가 하는 한 동작만 맡는다. ``agent_cli`` 의 다른 모듈을 import 하지 않는다.
 """
 
-from agent_cli.osdep.posix import read_at, shell_executable, try_lock
+from agent_cli.osdep.posix import (
+    DEVICE_FD,
+    DEVICE_PATHS,
+    fold_case,
+    read_at,
+    shell_executable,
+    strip_path_alias,
+    system_temp_dirs,
+    try_lock,
+)
 
-__all__ = ["read_at", "shell_executable", "try_lock"]
+__all__ = [
+    "DEVICE_FD",
+    "DEVICE_PATHS",
+    "fold_case",
+    "read_at",
+    "shell_executable",
+    "strip_path_alias",
+    "system_temp_dirs",
+    "try_lock",
+]
