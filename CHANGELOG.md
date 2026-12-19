@@ -69,6 +69,13 @@
 > `platform.system`)을 막습니다 — Environment 절의 `- Platform:` 줄만 보여 주는 자리로 허용합니다. 지금 값을
 > 고정하는 테스트를 더했습니다. agent-board 는 바뀌지 않습니다.
 
+> **v10.190.4 — 동작 같음(문서와 테스트): `docs/ARCHITECTURE.md` 의 층 표를 import 그래프의 계산 결과로 다시
+> 썼습니다.** 표 위에 항목·간선·묶음·층의 정의를 적었고, 패키지 단위로 서로 물리는 항목은 한 묶음으로 둡니다
+> (`confirm`·`render/`·`tools/`, `context/`·`loop/`·`prompts/`·`providers/`·`recovery/`·`subagent/`). 표에 없던
+> `command_dispatch`·`confirm`·`ctrl_c` 가 들어갔습니다. `tests/test_import_graph.py` 가 표와 그래프를 대조해
+> 빠진 항목·표에만 있는 항목·묶음 다름·층 다름을 실패로 알립니다. 코드는 바뀌지 않았습니다. agent-board 는
+> 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야
