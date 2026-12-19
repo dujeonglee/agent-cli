@@ -1,0 +1,11 @@
+# macOS CI(ci.yml 의 macos 작업)가 돌리는 테스트 파일 — 한 줄에 하나, # 뒤는 주석.
+# macOS 에서만 다른 동작(대소문자 접기·firmlink·/private 별칭·BSD 의 잠금)의 근거다. 그 밖의 테스트는 Linux 작업이 돈다 —
+# 스위트 전체를 돌리면 느린 러너에서 시간에 기대는 테스트가 흔들린다(v10.190.13 의 main 에서 두 번).
+tests/test_osdep_parity.py
+tests/test_osdep_selects.py
+tests/test_osdep_guard.py
+tests/test_path_policy_now.py
+tests/test_sensitive_paths.py
+tests/test_confine.py
+tests/test_session_lock.py
+tests/test_stdio_utf8.py
