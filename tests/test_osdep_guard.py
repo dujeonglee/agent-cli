@@ -17,7 +17,7 @@ OSDEP = PKG / "osdep"
 FORBIDDEN_MODULES = frozenset({"fcntl", "termios", "select"})
 #: osdep 밖에서 쓰지 않는 ``모듈.이름`` — 이음매 3(파일 잠금), 이음매 2(``shell=True`` 없이 셸을 부르는 길),
 #: 이음매 5(터미널의 전경 프로세스 그룹), 이음매 4(스레드에 신호 보내기·기본 동작), 이음매 1(프로세스 묶음·끝내라는
-#: 신호). ``signal.signal`` 은 SIGINT 다루기(``main.py``·``loop/core.py``)에 남아 있어 금지하지 않는다.
+#: 신호), 바꿔 넣기(``osdep.replace`` — Windows 는 동시에 덮으면 Access is denied). ``signal.signal`` 은 SIGINT 다루기(``main.py``·``loop/core.py``)에 남아 있어 금지하지 않는다.
 FORBIDDEN_ATTRS = frozenset(
     {
         ("os", "pread"),
@@ -31,6 +31,7 @@ FORBIDDEN_ATTRS = frozenset(
         ("os", "killpg"),
         ("signal", "SIGTERM"),
         ("signal", "SIGKILL"),
+        ("os", "replace"),
     }
 )
 #: osdep 밖의 호출에 주지 않는 키워드 — 이음매 1(묶음으로 띄우기는 ``osdep.group_popen_kwargs``)
@@ -288,7 +289,8 @@ def test_the_guard_sees_each_forbidden_shape(tmp_path):
         "from fcntl import flock\n"
         "import os\n"
         "from os import pread\n"
-        "os.pread(0, 1, 0)\n",
+        "os.pread(0, 1, 0)\n"
+        "os.replace('a', 'b')\n",
         encoding="utf-8",
     )
     assert _violations(sample) == [
@@ -296,6 +298,7 @@ def test_the_guard_sees_each_forbidden_shape(tmp_path):
         "2: from fcntl import …",
         "4: from os import pread",
         "5: os.pread",
+        "6: os.replace",
     ]
 
 
