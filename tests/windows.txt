@@ -18,4 +18,5 @@ tests/test_osdep_windows_files.py
 tests/test_session_lock.py
 tests/test_session_open.py
 tests/test_web_instance_file.py
-# 아직 아님 — test_fsio.py: 테스트 둘이 인코딩 없이 읽는다(고치는 것은 승인 대기) / test_memory.py: 시스템 프롬프트가 셸을 읽는다(3-3)
+tests/test_fsio.py
+# 아직 아님 — test_memory.py: 시스템 프롬프트가 셸을 읽는다(3-3)

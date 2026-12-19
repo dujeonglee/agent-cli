@@ -16,7 +16,7 @@ class TestAtomicWrite:
     def test_roundtrip(self, tmp_path):
         p = tmp_path / "state.json"
         atomic_write_json(p, {"a": 1, "한글": "값"})
-        assert json.loads(p.read_text()) == {"a": 1, "한글": "값"}
+        assert json.loads(p.read_text(encoding="utf-8")) == {"a": 1, "한글": "값"}
 
     def test_no_tmp_leftover(self, tmp_path):
         p = tmp_path / "s.txt"
@@ -79,7 +79,7 @@ class TestC5Separation:
         from agent_cli.session import records
 
         for mod in (records, render, store):
-            with open(mod.__file__) as fh:
+            with open(mod.__file__, encoding="utf-8") as fh:
                 src = fh.read()
             imports = [
                 ln
