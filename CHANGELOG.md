@@ -143,6 +143,13 @@
 > 한 번, Windows 는 같은 파일을 동시에 덮어 `PermissionError`(Access is denied)가 나면 짧게 다시 해 봅니다. 가드 테스트가
 > `osdep` 밖의 `os.replace` 를 막습니다. agent-board 는 바뀌지 않습니다.
 
+> **v10.190.15 — Linux·macOS 동작 같음: Windows 에서 명령을 돌리는 셸 (Windows 지원 3단계 3-3, Windows 에서는 아직 다
+> 돌지 않습니다).** 명령을 띄우는 일곱 곳(`shell`·백그라운드 작업·`/sh`·훅·모니터·스킬의 명령 주입)이 `osdep.shell_args`
+> 한 모양으로 띄웁니다 — Linux·macOS 는 지금 넘기던 값 그대로입니다. Windows 는 Git Bash 를 `AGENT_CLI_BASH` → 표준 설치
+> 자리 → PATH 의 `git` 옆 순서로 찾아 `[bash, "-c", 명령]` 으로 띄우고(WSL 의 `bash` 는 쓰지 않습니다), 못 찾으면 모든
+> 명령이 시작할 때 한 문장으로 알리고 종료 코드 `2` 로 끝납니다(`--help`·`--version` 은 됩니다). Windows 에서 프로세스
+> 묶음을 쓰는 `shell`·백그라운드 작업·훅은 아직 돌지 않습니다(3-7). agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야

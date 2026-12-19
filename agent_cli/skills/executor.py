@@ -59,10 +59,10 @@ def _execute_shell_inject(m: re.Match) -> str:
     """Execute a shell command and return its output for template injection."""
     cmd = m.group(1)
     try:
+        cmd_args, shell_kw = osdep.shell_args(cmd, None)
         result = subprocess.run(
-            cmd,
-            shell=True,
-            executable=osdep.shell_executable(bash=False),
+            cmd_args,
+            **shell_kw,
             capture_output=True,
             text=True,
             encoding=osdep.TEXT_ENCODING,

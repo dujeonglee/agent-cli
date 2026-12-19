@@ -195,10 +195,10 @@ def _handle_sh(message: str, renderer: WebRenderer) -> bool:
         # Bytes + replace, not ``text=True``: strict UTF-8 decode raises
         # UnicodeDecodeError mid-run on non-UTF-8 output (e.g. ``git show``,
         # binary diffs), which TimeoutExpired wouldn't catch.
+        cmd_args, shell_kw = osdep.shell_args(cmd, None)
         result = subprocess.run(
-            cmd,
-            shell=True,
-            executable=osdep.shell_executable(bash=False),
+            cmd_args,
+            **shell_kw,
             capture_output=True,
             timeout=SHELL_COMMAND_TIMEOUT,
             check=False,

@@ -253,10 +253,10 @@ def _execute_hook_command(
     보낸 자식도 함께 끝나 남지 않고, 그 자식이 출력 파이프를 쥐어도 시한·정지를 넘겨 기다리지 않는다. 시한의 결과는
     종전 그대로("Hook timed out", 막지 않음). 정지로 끊기면 판정 없이(막지 않음) 돌아온다."""
     try:
+        cmd_args, shell_kw = osdep.shell_args(hook.command, None)
         proc = subprocess.Popen(
-            hook.command,
-            shell=True,
-            executable=osdep.shell_executable(bash=False),
+            cmd_args,
+            **shell_kw,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

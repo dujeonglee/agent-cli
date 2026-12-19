@@ -331,6 +331,7 @@ agent-cli run "task" -m gpt-4o-mini
 | `AGENT_CLI_WORKSPACE_ROOT` | — | 봉쇄 기준 루트 경로 override (기본: 프로세스 실행 디렉토리) |
 | `AGENT_CLI_BROWSER_TOOL` | — | `0` 이면 `browser` 도구를 끈다 (기본: playwright 가 깔려 있으면 켜짐) |
 | `AGENT_CLI_BROWSER_HOSTS` | — | `browser` 가 열 수 있는 호스트 (쉼표 목록, 하위 도메인 포함; 비면 전부) |
+| `AGENT_CLI_BASH` | — | **Windows 만** — 명령을 돌릴 Git Bash(`bash.exe`)의 경로. 그 파일이 있으면 가장 먼저 쓴다. 없으면 `%ProgramFiles%\Git\bin`·`%ProgramFiles(x86)%\Git\bin`·`%LocalAppData%\Programs\Git\bin` → PATH 의 `git` 옆 `bin\bash.exe` 순서로 찾는다(PATH 의 `bash` — WSL — 는 쓰지 않는다). 어디에도 없으면 모든 명령이 시작할 때 한 문장으로 알리고 종료 코드 `2` 로 끝난다(`--help`·`--version` 은 된다). Linux·macOS 는 읽지 않는다 |
 | `AGENT_CLI_BROWSER_EXECUTABLE` | — | `browser` 가 띄울 브라우저 실행 파일 (기본: 설치된 Chrome → Playwright Chromium) |
 | `AGENT_CLI_BROWSER_HEADLESS` | — | `auto`(기본): 헤드리스로 시작, 사이트가 사람 확인을 요구하면 보이는 창으로 전환 · `1`: 항상 헤드리스 · `0`: 처음부터 보이는 창 |
 | `AGENT_CLI_AUDITOR` | — | `1` 이면 세션 감사 켬 (v10.42.0, 기본 꺼짐; web 은 🔎 칩으로 세션 도중 켜고 끔): main 의 사용자 런이 `complete` 할 때마다 하니스가 그 런의 기록만 읽는 감사 런을 돌리고 요청별 충족 판정을 main 에게 전한다 — main 이 한 번 더 깨어나 미충족을 손본다 (아래 "세션 감사자") |

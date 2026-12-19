@@ -49,11 +49,12 @@ TAIL_LINE_CHARS = 300
 KILL_GRACE_S = 3.0
 LOG_DIR = Path(".agent-cli") / "tmp" / "jobs"
 #: `shell` 과 백그라운드 작업이 명령을 돌리는 셸 (v10.91.0) — bash 가 있으면 bash,
-#: 없으면 ``None`` 으로 두어 ``Popen(shell=True)`` 의 기본 ``/bin/sh``. GLM 벤치에서
+#: 없으면 ``None`` 으로 두어 기본 셸(POSIX 는 ``/bin/sh``; Windows 는 언제나 Git Bash 의 경로 — `osdep.bash_path`).
+#: 띄우는 모양은 `osdep.shell_args` 가 정한다. GLM 벤치에서
 #: 모델은 bash 문법을 쓰고 컨테이너의 sh 는 dash 였다: `diff <(…)` 두 턴 연속 실패,
 #: `[[ $f == *.pdf ]]` 가 분류 루프 전체를 비웠다. 실행기를 맞추면 그 실패 종류가
 #: 모델과 무관하게 사라진다. import 시점에 고정(테스트 monkeypatch seam).
-SHELL: str | None = osdep.shell_executable(bash=True)
+SHELL: str | None = osdep.bash_path()
 
 
 class ProcHandle:
@@ -270,10 +271,10 @@ class JobRegistry:
         with path.open("wb") as logf:
             logf.write(f"$ {command}\n".encode())
             logf.flush()
+            cmd_args, shell_kw = osdep.shell_args(command, SHELL)
             proc = subprocess.Popen(
-                command,
-                shell=True,
-                executable=SHELL,
+                cmd_args,
+                **shell_kw,
                 cwd=str(self._cwd),
                 **osdep.group_popen_kwargs(),
                 stdin=subprocess.DEVNULL,

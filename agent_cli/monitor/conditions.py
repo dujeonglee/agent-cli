@@ -469,10 +469,10 @@ class CommandCondition(Condition):
             return None
         st["last_run"] = now
         try:
+            cmd_args, shell_kw = osdep.shell_args(self.command, None)
             proc = subprocess.run(
-                self.command,
-                shell=True,
-                executable=osdep.shell_executable(bash=False),
+                cmd_args,
+                **shell_kw,
                 capture_output=True,
                 timeout=COMMAND_TIMEOUT_S,
                 check=False,
