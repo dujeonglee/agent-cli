@@ -61,6 +61,11 @@ _DIRS: tuple[str, ...] = (
     "~/.local/share/keyrings",  # GNOME keyring
     "~/Library/Keychains",  # macOS
     "/Library/Keychains",
+    # Windows — 목록은 하나다(다른 OS 에는 없는 자리라 맞을 일이 없다)
+    "~/AppData/Roaming/gcloud",
+    "~/AppData/Roaming/Microsoft/Credentials",  # 자격 증명 관리자
+    "~/AppData/Local/Microsoft/Credentials",
+    "~/AppData/Roaming/Microsoft/Protect",  # DPAPI 마스터 키
 )
 
 # ── 정확한 파일 ────────────────────────────────────────────
@@ -79,6 +84,7 @@ _FILES: tuple[str, ...] = (
     "~/.npmrc",  # 홈만 — 프로젝트 `.npmrc` 는 레지스트리 설정이라 흔하다
     "~/.pypirc",
     "~/.config/gh/hosts.yml",  # `~/.config/gh/` 아님 — config.yml 은 환경설정
+    "~/AppData/Roaming/GitHub CLI/hosts.yml",  # Windows 의 같은 파일
     "~/.cargo/credentials.toml",
     "~/.cargo/credentials",
     "~/.pgpass",
@@ -92,6 +98,7 @@ _FILES: tuple[str, ...] = (
     "~/.zsh_history",
     "~/.psql_history",
     "~/.mysql_history",
+    "~/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/ConsoleHost_history.txt",  # Windows
     # 같은 기계의 다른 AI 도구 토큰 — 같은 위협 종류. 여기서 멈춘다(롱테일 시작)
     "~/.claude/.credentials.json",
     "~/.codex/auth.json",

@@ -208,3 +208,8 @@ def shell_args(command: str, shell: str | None) -> tuple[str | list[str], dict]:
 def startup_problem() -> str | None:
     """시작할 수 없는 까닭 한 문장 — POSIX 는 없다(None)."""
     return None
+
+
+def shell_path(word: str) -> str:
+    """셸 명령에 적힌 경로를 그 셸이 여는 자리로 — POSIX 는 적힌 그대로다(셸과 Python 이 같은 경로를 본다)."""
+    return word

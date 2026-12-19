@@ -186,7 +186,7 @@ def _temp_target(tok: str, roots: set[Path]) -> bool:
         tok = prefix if prefix.endswith("/") else os.path.dirname(prefix)
         if not tok:
             return False
-    resolved, _ = resolve_within(tok)
+    resolved, _ = resolve_within(osdep.shell_path(tok))
     if sensitive_reason(resolved):
         return False
     return any(root in resolved.parents for root in roots)
@@ -247,7 +247,9 @@ def _path_candidate(tok: str) -> str | None:
         return None
     if _is_line_comment(t):
         return None
-    if t.startswith(("/", "~/")) or t == "~":
+    # 절대 경로 — `/…`·`~/…`, 그리고 그 OS 가 절대로 읽는 모양(Windows 의 `C:/x`·`//server/share`; POSIX 에서는
+    # `/` 로 시작하는 것과 같아 더해지는 것이 없다)
+    if t.startswith(("/", "~/")) or t == "~" or Path(t).is_absolute():
         return t
     if t == ".." or t.startswith("../") or "/../" in t:
         return t
@@ -611,7 +613,7 @@ def _collect(cand: str | None, mutating: bool, found: list[str]) -> None:
     # 읽기 자리라도 **민감 경로는 통과시킨다** — 안 그러면 `cat ~/.ssh/id_rsa` 가
     # 조용해진다. 오탐을 없애려다 자격증명 유출을 열어 주는 것이라 정반대의
     # 실수다. 봉쇄(워크스페이스)만 건너뛰고 사전은 모든 자리에 건다.
-    if not mutating and not sensitive_reason(cand):
+    if not mutating and not sensitive_reason(osdep.shell_path(cand)):
         return
     found.append(cand)
 
@@ -685,7 +687,9 @@ def guard(
     ``command`` (shell only): the raw command line. When given, the offending
     path tokens are highlighted within it in the confirm dialog — the same
     treatment the dangerous-keyword guard gives ``rm``. Omit it (write
-    /edit_file) for a prompt-only dialog.
+    /edit_file) for a prompt-only dialog. 주어지면 ``paths`` 는 그 명령의 단어다 — 셸이 여는 자리로 풀어
+    판정한다(`osdep.shell_path`: Windows 는 Git Bash 의 뜻, POSIX 는 그대로). 파일 도구의 경로는 Python 이 여는
+    그대로 푼다.
 
     ``owner``·``stopped`` — 묻는 루프의 소유자와 그 런의 정지(`RunContext`, 6d). 확인을 기다리는 동안 런이 멈추면
     그 호출은 돌지 않고 그 사실을 돌려준다."""
@@ -698,7 +702,9 @@ def guard(
     for path in paths:
         if not path:
             continue
-        resolved, inside = resolve_within(path, root=root)
+        # 셸 명령의 단어(``command`` 를 준 호출)는 그 셸이 여는 자리로 푼다 — 장치 판정은 적힌 글자로
+        word = osdep.shell_path(path) if command is not None else path
+        resolved, inside = resolve_within(word, root=root)
         if _allowlisted(resolved) or _device_pass(path, resolved):
             continue
         secret = sensitive_reason(resolved)
