@@ -1,7 +1,8 @@
 """Windows 구현 — 3단계에서 이음매마다 채운다. 채운 것: 글자 입출력의 인코딩(`TEXT_ENCODING`)·표준 입출력(`utf8_stdio`),
 파일 잠금(`try_lock`)·위치 읽기(`read_at`)·바꿔 넣기(`replace`), 명령을 돌리는 셸(`bash_path`·`shell_args`·
-`startup_problem`), 경로 정책의 OS 값(`system_temp_dirs`·`DEVICE_PATHS`·`DEVICE_FD`·`strip_path_alias`·`fold_case`)과
-Git Bash 모양 경로의 번역(`native_path`).
+`startup_problem`), 경로 정책의 OS 값(`system_temp_dirs`·`is_device`·`strip_path_alias`·`fold_case`)과
+Git Bash 모양 경로의 번역(`native_path`), 터미널 입력(`stdin_ready`·`in_terminal_foreground`·
+`drop_typeahead`).
 
 이름은 `posix` 와 같고 함수의 인자 모양도 같다(`tests/test_osdep_parity.py` 가 지킨다). 아직 채우지 않은 함수는 부르면
 `NotImplementedError` 를 던진다. 상수는 import 는 되되 쓰면(비교·포함·속성·참거짓·되풀이·경로·글자) 같은 오류를
@@ -107,6 +108,9 @@ _LockFileEx.argtypes = (
     ctypes.POINTER(_OVERLAPPED),
 )
 _LockFileEx.restype = wintypes.BOOL
+_FlushConsoleInputBuffer = _kernel32.FlushConsoleInputBuffer
+_FlushConsoleInputBuffer.argtypes = (wintypes.HANDLE,)
+_FlushConsoleInputBuffer.restype = wintypes.BOOL
 
 _LOCKFILE_FAIL_IMMEDIATELY = 0x1
 _LOCKFILE_EXCLUSIVE_LOCK = 0x2
@@ -153,16 +157,34 @@ def fold_case(s: str) -> str:
     return s.casefold().replace("\\", "/")
 
 
+#: 키가 눌렸는가를 다시 묻는 간격(초)
+_KEY_POLL_S = 0.05
+
+
 def stdin_ready(timeout: float) -> bool:
-    raise _missing("stdin_ready")
+    """콘솔에 키가 ``timeout`` 초 안에 눌리는가. 콘솔에는 "한 줄이 다 찼는가" 를 묻는 길이 없다 — 키가 하나라도
+    눌리면 참이고, 줄은 이어지는 ``readline`` 이 콘솔의 줄 입력(에코·편집·IME·이력)으로 모은다. 그래서 첫 키부터
+    Enter 까지 읽기가 걸린다(POSIX 는 줄이 다 찼을 때 참이라 걸리지 않는다). 부르는 쪽이 표준입력이 터미널일 때만
+    부른다 — 파이프·ConPTY 없는 mintty 는 묻지 않는다."""
+    deadline = time.monotonic() + timeout
+    while not msvcrt.kbhit():
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return False
+        time.sleep(min(_KEY_POLL_S, left))
+    return True
 
 
 def in_terminal_foreground() -> bool:
-    raise _missing("in_terminal_foreground")
+    """이 프로세스가 터미널의 전경인가 — Windows 에는 작업 제어가 없어 언제나 그렇다고 본다(POSIX 의 SIGTTIN 판정이
+    없다)."""
+    return True
 
 
 def drop_typeahead(fd: int) -> None:
-    raise _missing("drop_typeahead")
+    """콘솔 ``fd`` 에 먼저 친 입력을 버린다 — 콘솔 입력 버퍼를 비운다. 콘솔이 아니면 ``OSError``."""
+    if not _FlushConsoleInputBuffer(msvcrt.get_osfhandle(fd)):
+        raise ctypes.WinError(ctypes.get_last_error())
 
 
 def on_terminate(handler):
