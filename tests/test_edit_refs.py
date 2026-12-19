@@ -25,14 +25,14 @@ class TestRefVerification:
         r = tool_edit_file(
             {"path": str(f), "op": "replace", "pos": f"1#{h}", "lines": ["def hi():"]}
         )
-        assert r.success and f.read_text() == "def hi():\n    pass"
+        assert r.success and f.read_text(encoding="utf-8") == "def hi():\n    pass"
 
     def test_stale_hash_is_rejected_with_the_current_lines(self, tmp_path):
         f = _file(tmp_path, "def hello():")
         r = tool_edit_file(
             {"path": str(f), "op": "replace", "pos": "1#ZZ", "lines": ["x"]}
         )
-        assert not r.success and f.read_text() == "def hello():"
+        assert not r.success and f.read_text(encoding="utf-8") == "def hello():"
         assert r.error == (
             'edit_file apply failed: Hash mismatch at line 1: ref "1#ZZ" does '
             "not match current content. This is a guardrail, not a failure: the "
@@ -78,7 +78,7 @@ class TestMismatchWindow:
         ok = tool_edit_file(
             {"path": str(f), "op": "replace", "pos": ref5.split(":")[0], "lines": ["x"]}
         )
-        assert ok.success and f.read_text().split("\n")[4] == "x"
+        assert ok.success and f.read_text(encoding="utf-8").split("\n")[4] == "x"
 
     def test_no_did_you_mean_for_a_matching_tag_nearby(self, tmp_path):
         """The tag's line is the wrong guess as often as not (the model gets the
@@ -110,7 +110,7 @@ class TestMismatchWindow:
         r = tool_edit_file(
             {"path": str(f), "op": "replace", "pos": old_ref, "lines": ["c"]}
         )
-        assert not r.success and f.read_text() == "a  b"
+        assert not r.success and f.read_text(encoding="utf-8") == "a  b"
 
     def test_single_edit_message_has_no_batch_count(self, tmp_path):
         f = _file(tmp_path, "a\nb")
@@ -213,7 +213,7 @@ class TestParseRefPastedLine:
             }
         )
         assert result.success is True, result.error
-        assert f.read_text() == "def a():\n    return 2\n"
+        assert f.read_text(encoding="utf-8") == "def a():\n    return 2\n"
 
 
 class TestEditFileFieldTypeValidation:
@@ -296,7 +296,7 @@ class TestEditFileFieldTypeValidation:
         f.write_text("line1\n")
         result = tool_edit_file({"path": str(f), "op": "append", "lines": ["appended"]})
         assert result.success is True
-        assert "appended" in f.read_text()
+        assert "appended" in f.read_text(encoding="utf-8")
 
     def test_error_message_is_observation_friendly(self, tmp_path):
         # The full LLM-facing chain: tool returns ToolResult(False,
@@ -331,7 +331,7 @@ class TestEditOps:
             {"path": str(path), "op": "replace", "pos": f"2#{h}", "lines": ["X"]}
         )
         assert result.success, result.error
-        assert path.read_text().splitlines() == ["l1", "X", "l3"]
+        assert path.read_text(encoding="utf-8").splitlines() == ["l1", "X", "l3"]
 
     def test_replace_range(self, tmp_path):
         lines = ["a", "b", "c", "d"]
@@ -348,7 +348,7 @@ class TestEditOps:
             }
         )
         assert result.success, result.error
-        assert path.read_text().splitlines() == ["a", "X", "d"]
+        assert path.read_text(encoding="utf-8").splitlines() == ["a", "X", "d"]
 
     def test_single_edit_pos_equals_end_allowed(self, tmp_path):
         """pos==end is a degenerate single-line range — must work."""
@@ -365,7 +365,7 @@ class TestEditOps:
             }
         )
         assert result.success, result.error
-        assert path.read_text().splitlines() == ["l1", "X", "l3"]
+        assert path.read_text(encoding="utf-8").splitlines() == ["l1", "X", "l3"]
 
 
 class TestDeleteOp:
@@ -384,7 +384,7 @@ class TestDeleteOp:
         h = compute_line_hash(2, lines[1])
         result = tool_edit_file({"path": str(path), "op": "delete", "pos": f"2#{h}"})
         assert result.success
-        assert path.read_text() == "a\nc"
+        assert path.read_text(encoding="utf-8") == "a\nc"
 
     def test_delete_range(self, tmp_path):
         lines = ["a", "b", "c", "d"]
@@ -400,7 +400,7 @@ class TestDeleteOp:
             }
         )
         assert result.success
-        assert path.read_text() == "a\nd"
+        assert path.read_text(encoding="utf-8") == "a\nd"
 
     def test_delete_without_pos_errors(self, tmp_path):
         path = self._write(tmp_path, ["a", "b"])
@@ -421,7 +421,11 @@ class TestDeleteOp:
             {"path": str(p_rep), "op": "replace", "pos": f"2#{h}", "lines": []}
         )
         assert r_del.success and r_rep.success
-        assert p_del.read_text() == p_rep.read_text() == "a\nc"
+        assert (
+            p_del.read_text(encoding="utf-8")
+            == p_rep.read_text(encoding="utf-8")
+            == "a\nc"
+        )
 
     def test_delete_ignores_lines(self, tmp_path):
         # lines is not in delete's schema — supplying it must not insert text.
@@ -432,7 +436,7 @@ class TestDeleteOp:
             {"path": str(path), "op": "delete", "pos": f"2#{h}", "lines": ["IGNORED"]}
         )
         assert result.success
-        assert path.read_text() == "a\nc"
+        assert path.read_text(encoding="utf-8") == "a\nc"
 
     def test_op_key_order_independent(self, tmp_path):
         # op may appear after other params — looked up by key, not position.
@@ -441,7 +445,7 @@ class TestDeleteOp:
         h = compute_line_hash(2, lines[1])
         result = tool_edit_file({"path": str(path), "pos": f"2#{h}", "op": "delete"})
         assert result.success
-        assert path.read_text() == "a\nc"
+        assert path.read_text(encoding="utf-8") == "a\nc"
 
     def test_unknown_op_error_lists_delete(self, tmp_path):
         path = self._write(tmp_path, ["a", "b"])
@@ -465,7 +469,7 @@ class TestBareLineNumberRefs:
         from agent_cli.tools.read_file import format_hashlines
 
         f = self._file(tmp_path)
-        tags = format_hashlines(f.read_text()).split("\n")
+        tags = format_hashlines(f.read_text(encoding="utf-8")).split("\n")
         r = tool_edit_file(
             {
                 "path": str(f),
@@ -479,7 +483,7 @@ class TestBareLineNumberRefs:
             'edit_file apply failed: `end` "3" is a bare line number — a ref is '
             f'LINE#HASH. That line is now:\n{tags[2]}\nUse "{tags[2].split(":")[0]}".'
         )
-        assert f.read_text() == "a\nb\nc\nd\n"  # 아무것도 쓰지 않았다
+        assert f.read_text(encoding="utf-8") == "a\nb\nc\nd\n"  # 아무것도 쓰지 않았다
 
     def test_both_bare_and_past_the_end(self, tmp_path):
         f = self._file(tmp_path)

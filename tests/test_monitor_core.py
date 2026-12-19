@@ -317,7 +317,9 @@ class TestRetirementAlwaysReports:
         mon = _add(reg, {"type": "match", "file": str(log), "pattern": "X"}, once=False)
         reg.tick(time.time())
         for i in range(5):
-            with log.open("a") as f:  # **append** — 덮어쓰면 크기가 같아 커서가
+            with log.open(
+                "a", encoding="utf-8"
+            ) as f:  # **append** — 덮어쓰면 크기가 같아 커서가
                 f.write(f"X {i}\n")  # 안 움직인다(append-only 로그가 전제다)
             reg.tick(time.time() + i)
             if not reg.get(mon.id).alive:

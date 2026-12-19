@@ -581,6 +581,13 @@ v10.66.0 부터 있던 `python` 도구(호출 사이에 변수·데이터가 남
   전체를 무의미하게 만들기 때문**입니다 — 정밀도가 재현율보다 중요합니다.
 - **macOS**: `/etc`→`/private/etc` 심볼릭, `/System/Volumes/Data/...` firmlink,
   APFS 대소문자 무시를 모두 정규화해 비교합니다(셋 다 실제 우회 경로였습니다).
+- **Windows**: 자격 증명 관리자(`~/AppData/Roaming/Microsoft/Credentials`·`~/AppData/Local/Microsoft/Credentials`),
+  DPAPI 마스터 키(`~/AppData/Roaming/Microsoft/Protect`), `~/AppData/Roaming/gcloud`, GitHub CLI 의
+  `~/AppData/Roaming/GitHub CLI/hosts.yml`, PowerShell 히스토리(`…/PSReadLine/ConsoleHost_history.txt`)도 사전에 있습니다
+  (목록은 하나라 다른 OS 에서는 맞을 일이 없습니다). 대소문자와 구분자(`\`·`/`)를 접어 비교합니다. `shell` 명령의 경로는
+  Git Bash 의 뜻으로 풉니다 — `/c/Users/…` 는 `C:\Users\…`, `/tmp` 는 `%TEMP%`, 그 밖의 `/…` 는 Git 설치 자리 아래
+  (마운트 뿌리는 처음 필요할 때 그 bash 의 `cygpath` 에게 한 번 묻고, 묻지 못하면 번역하지 않아 밖으로 묻습니다).
+  장치는 Git Bash 의 `/dev/null` 류만입니다(`> NUL` 은 파일을 만듭니다). 파일 도구의 경로는 Python 이 여는 그대로 풉니다.
 
 ## 모델 권장 사양
 

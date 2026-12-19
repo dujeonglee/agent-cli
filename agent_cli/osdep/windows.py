@@ -1,6 +1,7 @@
 """Windows 구현 — 3단계에서 이음매마다 채운다. 채운 것: 글자 입출력의 인코딩(`TEXT_ENCODING`)·표준 입출력(`utf8_stdio`),
 파일 잠금(`try_lock`)·위치 읽기(`read_at`)·바꿔 넣기(`replace`), 명령을 돌리는 셸(`bash_path`·`shell_args`·
-`startup_problem`).
+`startup_problem`), 경로 정책의 OS 값(`system_temp_dirs`·`DEVICE_PATHS`·`DEVICE_FD`·`strip_path_alias`·`fold_case`)과
+Git Bash 모양 경로의 번역(`native_path`).
 
 이름은 `posix` 와 같고 함수의 인자 모양도 같다(`tests/test_osdep_parity.py` 가 지킨다). 아직 채우지 않은 함수는 부르면
 `NotImplementedError` 를 던진다. 상수는 import 는 되되 쓰면(비교·포함·속성·참거짓·되풀이·경로·글자) 같은 오류를
@@ -13,8 +14,11 @@ import ctypes
 import functools
 import msvcrt
 import os
+import re
 import shutil
+import subprocess
 import sys
+import tempfile
 import time
 from ctypes import wintypes
 
@@ -60,8 +64,22 @@ class _NotYet:
 
 #: 글자 입출력의 인코딩 — 우리가 쓰지 않은 글자(사용자의 파일·다른 프로그램의 출력)도 UTF-8 로 읽는다
 TEXT_ENCODING = "utf-8"
-DEVICE_PATHS = _NotYet("DEVICE_PATHS")
-DEVICE_FD = _NotYet("DEVICE_FD")
+#: 쓰기가 디스크 상태를 바꿀 수 없는 장치 — 셸 명령이 Git Bash 로 돌므로 Git Bash 의 ``/dev/*`` 이름이다(POSIX 와
+#: 같은 글자). ``NUL`` 은 넣지 않는다 — Git Bash 의 ``> NUL`` 은 ``NUL`` 이라는 파일을 만든다(실측).
+DEVICE_PATHS = frozenset(
+    {
+        "/dev/null",
+        "/dev/zero",
+        "/dev/random",
+        "/dev/urandom",
+        "/dev/stdin",
+        "/dev/stdout",
+        "/dev/stderr",
+        "/dev/tty",
+    }
+)
+#: 열린 fd 의 의사파일 — Git Bash 의 ``/dev/fd/N``
+DEVICE_FD = re.compile(r"^/dev/fd/\d+$")
 TERMINATE = _NotYet("TERMINATE")
 
 
@@ -118,15 +136,19 @@ def read_at(fd: int, n: int, offset: int) -> bytes:
 
 
 def system_temp_dirs() -> tuple[str, ...]:
-    raise _missing("system_temp_dirs")
+    """시스템 임시 디렉터리의 후보 — ``%TEMP%``(Git Bash 의 ``/tmp`` 도 이 자리다)."""
+    return (tempfile.gettempdir(),)
 
 
 def strip_path_alias(s: str) -> str:
-    raise _missing("strip_path_alias")
+    """같은 파일의 다른 이름을 뗀다 — Windows 에는 뗄 접두가 없다(짧은 이름은 ``resolve()`` 가 긴 이름으로 푼다)."""
+    return s
 
 
 def fold_case(s: str) -> str:
-    raise _missing("fold_case")
+    """경로 비교용으로 접는다 — NTFS 는 대소문자를 가리지 않으므로 접고, 구분자 ``\\`` 도 ``/`` 로 접는다(민감 경로
+    비교가 디렉터리 경계를 ``/`` 로 본다)."""
+    return s.casefold().replace("\\", "/")
 
 
 def stdin_ready(timeout: float) -> bool:
@@ -253,3 +275,51 @@ def startup_problem() -> str | None:
         "agent-cli runs commands through Git Bash and could not find it: install Git for Windows, "
         "or set AGENT_CLI_BASH to the full path of bash.exe."
     )
+
+
+#: Git Bash 모양 경로의 번역에 쓸 마운트 뿌리를 그 bash 에게 묻는 시간 상한(초)
+_CYGPATH_TIMEOUT_S = 10.0
+#: ``/<드라이브 한 글자>`` 또는 ``/<글자>/…`` — Git Bash 의 드라이브 마운트(``C: on /c``)
+_DRIVE = re.compile(r"^/([A-Za-z])(?=/|$)")
+
+
+@functools.cache
+def _mount_roots() -> tuple[tuple[str, str], ...] | None:
+    """Git Bash 의 마운트 뿌리 ``(접두, Windows 경로)`` — 긴 접두가 먼저. 그 bash 의 ``cygpath -w`` 에게 한 번 묻는다
+    (설치 자리·사용자 임시 폴더를 추측하지 않는다). 묻지 못하면 None — 번역하지 않는다."""
+    cmd_args, shell_kw = shell_args("cygpath -w / /tmp /bin", None)
+    try:
+        out = subprocess.run(
+            cmd_args,
+            **shell_kw,
+            capture_output=True,
+            timeout=_CYGPATH_TIMEOUT_S,
+            check=False,
+        )
+        lines = out.stdout.decode("utf-8").splitlines()
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        return None
+    if out.returncode != 0 or len(lines) != 3 or not all(lines):
+        return None
+    root, tmp, bin_dir = lines
+    return (("/tmp", tmp), ("/bin", bin_dir), ("/", root))
+
+
+def native_path(path: str) -> str:
+    """Git Bash 모양의 경로를 이 OS 의 경로로 — Git Bash 의 뜻(``/c/x`` → ``C:\\x``, ``/tmp`` → ``%TEMP%``, 그 밖의
+    ``/…`` → Git 설치 자리 아래). ``/`` 로 시작하지 않는 것(``~``·상대 경로·``C:/x``)과 ``//server`` 는 그대로. 마운트
+    뿌리를 묻지 못했으면 그대로 돌려준다 — 판정은 Python 의 뜻으로 풀려 밖으로 묻는 쪽으로 틀린다."""
+    if not path.startswith("/") or path.startswith("//"):
+        return path
+    m = _DRIVE.match(path)
+    if m:
+        rest = [part for part in path[m.end() :].split("/") if part]
+        return os.path.join(m.group(1).upper() + ":\\", *rest)
+    roots = _mount_roots()
+    if roots is None:
+        return path
+    for prefix, native in roots:
+        if prefix == "/" or path == prefix or path.startswith(prefix + "/"):
+            rest = [part for part in path[len(prefix) :].split("/") if part]
+            return os.path.join(native, *rest)
+    return path

@@ -22,7 +22,7 @@ class TestAtomicWrite:
         p = tmp_path / "s.txt"
         atomic_write_text(p, "v1")
         atomic_write_text(p, "v2")
-        assert p.read_text() == "v2"
+        assert p.read_text(encoding="utf-8") == "v2"
         # tmp 잔재 0 (성공 경로에서 replace 로 소비)
         assert [f.name for f in tmp_path.iterdir()] == ["s.txt"]
 
@@ -43,7 +43,7 @@ class TestAtomicWrite:
         [t.start() for t in ts]
         [t.join() for t in ts]
         assert not errors
-        assert json.loads(p.read_text())["writer"] in range(4)
+        assert json.loads(p.read_text(encoding="utf-8"))["writer"] in range(4)
 
     def test_parent_dir_wiped_recovers(self, tmp_path):
         d = tmp_path / "sub"
@@ -52,7 +52,7 @@ class TestAtomicWrite:
         atomic_write_text(p, "v1")
         shutil.rmtree(d)  # 외부 정리 시뮬레이션
         atomic_write_text(p, "v2")  # 실패 경로 mkdir+재시도
-        assert p.read_text() == "v2"
+        assert p.read_text(encoding="utf-8") == "v2"
 
 
 class TestAppendLine:
@@ -60,7 +60,7 @@ class TestAppendLine:
         p = tmp_path / "log.jsonl"
         append_line(p, '{"a":1}')
         append_line(p, '{"a":2}')
-        assert p.read_text().splitlines() == ['{"a":1}', '{"a":2}']
+        assert p.read_text(encoding="utf-8").splitlines() == ['{"a":1}', '{"a":2}']
 
     def test_parent_dir_wiped_recovers(self, tmp_path):
         d = tmp_path / "sess"
@@ -69,7 +69,7 @@ class TestAppendLine:
         append_line(p, "one")
         shutil.rmtree(d)
         append_line(p, "two")  # 가드 append — mkdir 는 실패 시에만
-        assert p.read_text().strip() == "two"
+        assert p.read_text(encoding="utf-8").strip() == "two"
 
 
 class TestC5Separation:
@@ -109,7 +109,7 @@ class TestC5Separation:
 
         p = tmp_path / "history.jsonl"
         append_record(p, {"role": "user", "content": "hi"})
-        p.open("a").write("NOT JSON\n")  # 깨진 줄 관용
+        p.open("a", encoding="utf-8").write("NOT JSON\n")  # 깨진 줄 관용
         append_record(p, {"role": "assistant", "thought": "t"})
         recs = load_records(p)
         assert len(recs) == 2 and recs[1]["thought"] == "t"

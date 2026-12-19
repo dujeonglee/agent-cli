@@ -1,6 +1,5 @@
 # Windows CI(ci.yml 의 windows 작업)가 돌리는 테스트 파일 — 한 줄에 하나, # 뒤는 주석.
 # 3단계의 차례마다 그 이음매의 테스트를 더한다. 목록 밖의 파일은 아직 Windows 에서 돌리지 않는다.
-# test_osdep_guard.py 는 3-4(경로 정책)에서 — 장치 의사파일 값이 생긴 뒤에 돈다.
 tests/test_osdep_parity.py
 # 3-1: 인코딩·표준 입출력·줄바꿈
 tests/test_stdio_utf8.py
@@ -26,3 +25,7 @@ tests/test_memory.py
 tests/test_skills.py
 tests/test_builtin_skills.py
 tests/test_monitor_core.py
+# 3-4: 경로 정책
+tests/test_path_policy_windows.py
+tests/test_osdep_guard.py
+tests/test_path_policy_now.py

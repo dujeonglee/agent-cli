@@ -279,7 +279,7 @@ class TestSystemTempDirs:
     def test_write_file_tool_into_temp_succeeds(self, confined, tmp_path):
         target = tmp_path / "systmp" / "a.txt"
         r = tool_write_file({"path": str(target), "content": "hi"})
-        assert r.success and target.read_text() == "hi"
+        assert r.success and target.read_text(encoding="utf-8") == "hi"
 
     def test_real_roots_cover_tmp_and_tempfile(self):
         """픽스처 없이 — 실제 계산이 `/tmp` 와 `tempfile.gettempdir()` 을 품는지."""
@@ -392,7 +392,7 @@ class TestToolIntegration:
         ws, _ = confined
         r = tool_write_file({"path": str(ws / "a.txt"), "content": "hi"})
         assert r.success
-        assert (ws / "a.txt").read_text() == "hi"
+        assert (ws / "a.txt").read_text(encoding="utf-8") == "hi"
 
     def test_write_outside_refused_no_tty(self, confined):
         _, outside = confined

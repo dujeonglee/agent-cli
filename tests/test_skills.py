@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import shlex
+import sys
 import unittest.mock
 from unittest.mock import MagicMock
 
@@ -233,7 +235,10 @@ class TestShellInjectionCap:
         assert out == "ctx: hello"
 
     def test_large_output_is_clamped_with_a_marker(self):
-        out = substitute_arguments("ctx: !`python3 -c 'print(\"z\"*50000)'`", "")
+        py = shlex.quote(
+            sys.executable
+        )  # 명령은 Git Bash 로도 돈다 — Windows 경로의 \ 를 그대로
+        out = substitute_arguments(f"ctx: !`{py} -c 'print(\"z\"*50000)'`", "")
         assert len(out) < _INJECT_MAX_CHARS + 500
         assert "chars omitted" in out
 

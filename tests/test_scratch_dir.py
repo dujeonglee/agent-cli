@@ -33,4 +33,6 @@ def test_build_context_tolerates_an_existing_scratch_dir(tmp_path, monkeypatch):
     (tmp_path / ".agent-cli" / "tmp" / "keep.txt").write_text("x")
     with patch("agent_cli.main.ContextManager"):
         _build_context(create_session(), binding=object())
-    assert (tmp_path / ".agent-cli" / "tmp" / "keep.txt").read_text() == "x"
+    assert (tmp_path / ".agent-cli" / "tmp" / "keep.txt").read_text(
+        encoding="utf-8"
+    ) == "x"
