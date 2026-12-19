@@ -6,3 +6,13 @@ tests/test_osdep_parity.py
 tests/test_stdio_utf8.py
 tests/test_newline_now.py
 tests/test_history_title_encoding.py
+# 3-1 후보 — CI 로 확인 중(통과하는 것만 남긴다)
+tests/test_fsio.py
+tests/test_edit_crlf_now.py
+tests/test_edit_golden.py
+tests/test_web_instance_file.py
+tests/test_web_sources.py
+tests/test_edit_refs.py
+tests/test_read_file.py
+tests/test_scratch_dir.py
+tests/test_memory.py
