@@ -78,6 +78,7 @@ from email.utils import parsedate_to_datetime
 import requests
 from urllib3.exceptions import NewConnectionError  # 1.26·2.x 모두에 있다
 
+from agent_cli import osdep
 from agent_cli.context.overflow import (
     ContextOverflowError,
     is_context_overflow,
@@ -455,6 +456,18 @@ class ProgressClock:
         return time.monotonic() - self._last
 
 
+def _abort(r: requests.Response) -> None:
+    """흐름을 끊고 응답을 닫는다 — 읽는 스레드의 막힌 소켓 읽기를 먼저 풀고(`osdep.unblock_socket_read`), 그다음 닫는다. 본문이 한 바이트도
+    오지 않는 동안(프리필) 읽는 스레드는 소켓 읽기에 막힌 채 응답의 읽기 잠금을 쥐고 있어, 그대로 닫으면 첫 바이트가 올
+    때까지 닫기가 그 잠금을 기다린다. 소켓은 urllib3 의 비공개 속성이라(`make_stream_patient` 와 같은 길) 닿지 않거나
+    이미 닫혔으면 끊지 않고 닫기만 한다(종전 동작)."""
+    try:
+        osdep.unblock_socket_read(r.raw._connection.sock)  # type: ignore[attr-defined]
+    except Exception:
+        pass
+    r.close()
+
+
 def interruptible_lines(
     r: requests.Response,
     interrupt_check: Callable[[], bool] | None = None,
@@ -475,8 +488,9 @@ def interruptible_lines(
 
     So the blocking read runs in a daemon reader thread that pushes lines to a
     queue; this generator polls the queue with ``poll_interval`` and, on each
-    empty poll, (1) checks ``interrupt_check`` — on interrupt it closes ``r``
-    (unblocking the reader's ``recv``) and stops yielding; the caller detects it
+    empty poll, (1) checks ``interrupt_check`` — on interrupt it shuts the socket
+    down and closes ``r`` (`_abort` — unblocking the reader's ``recv`` even when no
+    byte has arrived) and stops yielding; the caller detects it
     by re-checking ``interrupt_check()`` after the loop — and (2) measures idle
     time. Because the reader stays blocked (no socket read timeout) the
     connection survives across idle gaps, so we can keep waiting.
@@ -533,12 +547,12 @@ def interruptible_lines(
             if on_idle is not None:
                 on_idle(idle_ticks, idle)
             if max_idle_ticks is not None and idle_ticks >= max_idle_ticks:
-                r.close()
+                _abort(r)
                 raise StreamIdleTimeout(idle)
 
     while True:
         if interrupt_check is not None and interrupt_check():
-            r.close()  # abort the reader's blocked recv
+            _abort(r)  # 읽는 스레드의 막힌 recv 를 풀고 닫는다
             return
         try:
             item = q.get(timeout=poll_interval)

@@ -9,3 +9,6 @@ tests/test_sensitive_paths.py
 tests/test_confine.py
 tests/test_session_lock.py
 tests/test_stdio_utf8.py
+# 막힌 소켓 읽기 풀기 — OS 마다 다른 길(osdep.unblock_socket_read)
+tests/test_unblock_socket_read.py
+tests/test_stream_stop_quiet.py
