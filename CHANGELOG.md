@@ -123,6 +123,13 @@
 > 가드 테스트가 `osdep` 밖의 인코딩 없는 글자 읽기·쓰기와 `subprocess` 의 `text=` 를 막습니다. 지금 값을 고정하는 테스트를
 > 더했습니다. agent-board 는 바뀌지 않습니다.
 
+> **v10.190.12 — 동작 같음: Windows 지원 3단계의 첫 차례 — `osdep` 이 OS 에 따라 구현을 고르고, Windows·macOS CI 를
+> 붙였습니다. Windows 에서는 아직 돌지 않습니다.** `agent_cli/osdep/__init__.py` 한 줄이 Windows 면 `windows.py`, 아니면
+> 지금의 `posix.py` 를 고릅니다(OS 를 묻는 유일한 자리). Linux·macOS 는 `posix.py` 가 그대로라 바뀌는 것이 없습니다.
+> `windows.py` 는 같은 이름 22개를 갖지만 아직 구현이 없어, 부르면 `NotImplementedError` 를 던집니다 — 다음 차례들에서
+> 이음매마다 채웁니다. 두 구현의 이름·인자 모양이 같은지 테스트가 지킵니다. CI 에 `windows-latest`(목록 파일
+> `tests/windows.txt` 의 테스트만)와 `macos-latest`(유닛 스위트 전체) 작업을 더했습니다. agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야
