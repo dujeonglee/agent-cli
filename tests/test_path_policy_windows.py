@@ -63,13 +63,18 @@ class TestValues:
         assert not osdep.is_device("C:/other/NUL", Path(r"\\.\NUL"))
         assert not osdep.is_device("NUL", Path(r"\\.\NUL"))
 
-    def test_a_bare_nul_for_a_file_tool_is_asked(self, workspace):
-        """폴더 없는 ``NUL`` 은 장치로 보지 않는다 — Python 은 이것을 NUL 장치(``\\\\.\\NUL``, 작업 폴더 밖)로 열므로
-        밖으로 묻는 쪽으로 틀린다."""
+    def test_a_bare_nul_for_a_file_tool_leaves_nothing(self, workspace, monkeypatch):
+        """폴더 없는 ``NUL`` 은 장치로 보지 않는다. 판정은 작업 폴더에 붙여 풀고(``<ws>\\NUL`` — Windows 11 은 폴더가
+        붙은 ``NUL`` 을 보통 경로로 푼다) 안이라 묻지 않는다. ``write_file`` 은 상대 경로 ``NUL`` 을 그대로 열어 Windows
+        가 NUL 장치로 연다 — 작업 폴더에도 밖에도 아무것도 남지 않는다."""
         from agent_cli.tools import _confine
+        from agent_cli.tools.registry import TOOLS
 
-        denial = _confine.guard(["NUL"], "write_file")
-        assert denial is not None and "outside the workspace" in denial.error
+        monkeypatch.chdir(workspace)
+        assert _confine.guard(["NUL"], "write_file") is None
+        r = TOOLS["write_file"].run({"path": "NUL", "content": "x"})
+        assert r.success, r.error
+        assert [p.name for p in workspace.iterdir() if p.name.lower() == "nul"] == []
 
 
 class TestNativePath:
