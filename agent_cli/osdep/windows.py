@@ -4,7 +4,8 @@
 Git Bash 모양 경로의 번역(`native_path`), 터미널 입력(`stdin_ready`·`in_terminal_foreground`·
 `drop_typeahead`), 프로세스 묶음(`group_popen_kwargs`·`track_group`·`signal_group`·`group_alive`·`group_size`·
 `group_stop_hint` — Job Object), 끝내라는 신호(`TERMINATE`·`on_terminate`·`terminate_default`·`thread_signaller`·
-`die_by_terminate` — Ctrl+Break, ``SIGBREAK``), 막힌 소켓 읽기 풀기(`unblock_socket_read`).
+`die_by_terminate` — Ctrl+Break, ``SIGBREAK``), 막힌 소켓 읽기 풀기(`unblock_socket_read`), 듣는 소켓·파일 이름·폴더
+지우기(`prepare_listener`·`file_name_problem`·`remove_tree`).
 
 이름은 `posix` 와 같고 함수의 인자 모양도 같다(`tests/test_osdep_parity.py` 가 지킨다). POSIX 전용 모듈(``fcntl``·
 ``termios`` 등)은 import 하지 않는다.
@@ -21,6 +22,7 @@ import re
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -542,3 +544,44 @@ def unblock_socket_read(sock: socket.socket) -> None:
     않는다.)"""
     sock.shutdown(socket.SHUT_RDWR)
     socket.close(sock.detach())
+
+
+def prepare_listener(sock: socket.socket) -> None:
+    """듣는 소켓의 바인드 옵션 — ``SO_EXCLUSIVEADDRUSE``. Windows 의 ``SO_REUSEADDR`` 는 다른 프로세스가 같은 옵션으로
+    듣는 포트에도 바인드를 허락해 두 서버가 한 포트를 나눠 갖는다(실측). TIME_WAIT 에 남은 포트는 이 옵션으로도
+    다시 잡힌다(실측) — 재시작이 제 포트를 되찾는 길은 그대로다."""
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+
+
+#: 파일 이름에 못 쓰는 글자 — ``:`` 는 대체 데이터 스트림, 나머지는 ``OSError``(실측)
+_BAD_NAME_CHARS = frozenset('<>:"|?*') | frozenset(chr(c) for c in range(32))
+#: 장치 이름 — 확장자가 붙어도 예약이다. 판마다 보통 파일로 써지기도 하지만(Windows 11) 함께 거절한다
+_RESERVED_NAMES = frozenset(
+    {"CON", "PRN", "AUX", "NUL"}
+    | {f"COM{i}" for i in range(1, 10)}
+    | {f"LPT{i}" for i in range(1, 10)}
+)
+
+
+def file_name_problem(name: str) -> str | None:
+    """이 OS 에서 파일 이름 한 조각으로 쓸 수 없는 까닭, 쓸 수 있으면 None — 못 쓰는 글자, 끝의 점·공백(Win32 가 떼어
+    다른 이름이 된다), 장치 이름(``CON``·``NUL``·``COM1`` … 확장자가 붙어도)."""
+    bad = sorted({c for c in name if c in _BAD_NAME_CHARS})
+    if bad:
+        return "contains " + " ".join(repr(c) for c in bad)
+    if name.endswith((".", " ")):
+        return "ends with a dot or a space"
+    if name.split(".", 1)[0].rstrip(" ").upper() in _RESERVED_NAMES:
+        return "is a reserved device name"
+    return None
+
+
+def _clear_read_only_and_retry(func, path, exc_info) -> None:
+    os.chmod(path, stat.S_IWRITE)
+    func(path)
+
+
+def remove_tree(path: str | os.PathLike) -> None:
+    """폴더를 통째로 지운다 — 읽기 전용 파일(Git for Windows 의 ``.git/objects``)은 Windows 에서 지울 수 없어(실측
+    ``PermissionError``) 그 표시를 지우고 다시 한다. ``onerror`` 는 3.10~3.13 모두 받는다(3.12 부터 권하지 않을 뿐)."""
+    shutil.rmtree(path, onerror=_clear_read_only_and_retry)

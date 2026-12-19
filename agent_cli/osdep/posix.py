@@ -236,3 +236,20 @@ def unblock_socket_read(sock: socket.socket) -> None:
     """다른 스레드가 이 소켓의 읽기에 막혀 있을 때 그것을 푼다 — 양방향을 끊으면 막힌 ``recv`` 가 빈 읽기로 돌아온다.
     소켓 객체는 닫지 않는다(닫기는 부르는 쪽의 몫)."""
     sock.shutdown(socket.SHUT_RDWR)
+
+
+def prepare_listener(sock: socket.socket) -> None:
+    """듣는 소켓의 바인드 옵션 — ``SO_REUSEADDR``: 재시작이 TIME_WAIT 에 남은 제 포트를 다시 잡는다(누가 듣고 있는
+    포트는 OS 가 거절한다). (옛 자리: ``web/server.py`` 의 ``pick_port``·``bind_listener`` 의 ``setsockopt``)"""
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+
+
+def file_name_problem(name: str) -> str | None:
+    """이 OS 에서 파일 이름 한 조각으로 쓸 수 없는 까닭, 쓸 수 있으면 None — POSIX 는 없다(``/``·``.``·``..`` 는
+    부르는 쪽이 거른다)."""
+    return None
+
+
+def remove_tree(path: str | os.PathLike) -> None:
+    """폴더를 통째로 지운다. (옛 자리: ``web/server.py`` 의 작업 폴더 지우기의 ``shutil.rmtree``)"""
+    shutil.rmtree(path)
