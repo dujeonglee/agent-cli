@@ -262,6 +262,7 @@ def _execute_hook_command(
             stderr=subprocess.PIPE,
             **osdep.group_popen_kwargs(),
         )
+        osdep.track_group(proc)
     except Exception as e:
         return HookResult(allowed=True, stderr=str(e))
     try:

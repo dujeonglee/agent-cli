@@ -172,6 +172,13 @@
 > 걸리는 것이 Linux·macOS 와 다른 점입니다. Git Bash 창(mintty)은 설치 설정에 따라 터미널로 보이지 않을 수 있습니다
 > (Windows Terminal 이나 `winpty` 로). Linux·macOS 동작은 같습니다. agent-board 는 바뀌지 않습니다.
 
+> **v10.190.19 — Windows 의 프로세스 묶음 (Windows 지원 3단계 3-7, Windows 에서는 아직 다 돌지 않습니다).** 전경
+> `shell`·백그라운드 작업·훅의 명령을 Job Object 로 묶어 Windows 에서도 돌립니다 — 명령이 띄운 자식·손자(`&`·`nohup`
+> 으로 남긴 것 포함)까지 함께 끝냅니다. Windows 에는 부드러운 단계가 없어 시간 초과·정지·세션 종료가 곧바로 Job 전체를
+> 끝내고(셸 스크립트의 `trap … TERM` 은 돌지 않습니다), `agent-cli` 가 어떻게 끝나든 띄운 명령도 함께 끝납니다. 모델에게
+> 보이는 멈추는 법은 Job 에 지금 든 프로세스 전부의 ``taskkill //F //PID …`` 입니다. Linux·macOS 동작은 같습니다.
+> agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야

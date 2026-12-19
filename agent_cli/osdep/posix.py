@@ -224,3 +224,8 @@ def is_device(written: str, resolved: Path) -> bool:
         if cand in _DEVICE_PATHS or _DEVICE_FD.match(cand):
             return True
     return False
+
+
+def track_group(proc: subprocess.Popen) -> None:
+    """띄운 직후의 명령을 묶음 장부에 넣는다 — POSIX 는 할 일이 없다(묶음은 ``start_new_session`` 이 만든 프로세스
+    그룹이고 pgid 는 리더의 pid 다)."""
