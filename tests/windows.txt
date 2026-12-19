@@ -13,5 +13,9 @@ tests/test_web_sources.py
 tests/test_edit_refs.py
 tests/test_read_file.py
 tests/test_scratch_dir.py
-# 아직 아님 — test_fsio.py·test_web_instance_file.py: 동시에 바꿔 넣기(os.replace)가 Windows 에서 Access is denied,
-#   test_fsio.py 의 테스트 둘은 인코딩 없이 읽는다 / test_memory.py: 시스템 프롬프트가 셸을 읽는다(3-3)
+# 3-2: 파일 잠금·위치 읽기·바꿔 넣기
+tests/test_osdep_windows_files.py
+tests/test_session_lock.py
+tests/test_session_open.py
+tests/test_web_instance_file.py
+# 아직 아님 — test_fsio.py: 테스트 둘이 인코딩 없이 읽는다(고치는 것은 승인 대기) / test_memory.py: 시스템 프롬프트가 셸을 읽는다(3-3)

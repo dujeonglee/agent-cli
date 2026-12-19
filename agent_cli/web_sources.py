@@ -24,6 +24,7 @@ import tempfile
 from functools import lru_cache
 from pathlib import Path
 
+from agent_cli import osdep
 from agent_cli.token_estimator import estimate_tokens
 
 FILE_NAME = "web-sources.json"
@@ -154,7 +155,7 @@ def save(disabled: list[str], added: list[dict], path: Path | None = None) -> di
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(json.dumps(data, ensure_ascii=False, indent=1) + "\n")
-        os.replace(tmp, f)
+        osdep.replace(tmp, f)
     except BaseException:
         try:
             os.unlink(tmp)

@@ -1,4 +1,5 @@
-"""Windows 구현 — 3단계에서 이음매마다 채운다. 채운 것: 글자 입출력의 인코딩(`TEXT_ENCODING`)·표준 입출력(`utf8_stdio`).
+"""Windows 구현 — 3단계에서 이음매마다 채운다. 채운 것: 글자 입출력의 인코딩(`TEXT_ENCODING`)·표준 입출력(`utf8_stdio`),
+파일 잠금(`try_lock`)·위치 읽기(`read_at`)·바꿔 넣기(`replace`).
 
 이름은 `posix` 와 같고 함수의 인자 모양도 같다(`tests/test_osdep_parity.py` 가 지킨다). 아직 채우지 않은 함수는 부르면
 `NotImplementedError` 를 던진다. 상수는 import 는 되되 쓰면(비교·포함·속성·참거짓·되풀이·경로·글자) 같은 오류를
@@ -8,7 +9,12 @@
 
 from __future__ import annotations
 
+import ctypes
+import msvcrt
+import os
 import sys
+import time
+from ctypes import wintypes
 
 
 def _missing(name: str) -> NotImplementedError:
@@ -57,12 +63,56 @@ DEVICE_FD = _NotYet("DEVICE_FD")
 TERMINATE = _NotYet("TERMINATE")
 
 
+class _OVERLAPPED(ctypes.Structure):
+    # Internal·InternalHigh 는 ULONG_PTR(포인터 폭), Offset·OffsetHigh 는 Pointer 와 겹치는 공용체의 앞 8바이트
+    _fields_ = (
+        ("Internal", ctypes.c_size_t),
+        ("InternalHigh", ctypes.c_size_t),
+        ("Offset", wintypes.DWORD),
+        ("OffsetHigh", wintypes.DWORD),
+        ("hEvent", wintypes.HANDLE),
+    )
+
+
+_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+_LockFileEx = _kernel32.LockFileEx
+_LockFileEx.argtypes = (
+    wintypes.HANDLE,
+    wintypes.DWORD,
+    wintypes.DWORD,
+    wintypes.DWORD,
+    wintypes.DWORD,
+    ctypes.POINTER(_OVERLAPPED),
+)
+_LockFileEx.restype = wintypes.BOOL
+
+_LOCKFILE_FAIL_IMMEDIATELY = 0x1
+_LOCKFILE_EXCLUSIVE_LOCK = 0x2
+#: 잠그는 1바이트의 자리 — 파일 내용 밖. Windows 의 잠금은 잠근 구간을 다른 핸들이 읽지 못하게 한다(POSIX 의 flock
+#: 은 읽기를 막지 않는다). 잠금 파일의 앞부분에는 쥔 프로세스의 pid 가 있고 거절당한 쪽이 그것을 읽는다
+#: (``session/lock.py`` 의 ``_read_pid``) — 그래서 내용이 닿지 않는 1 GiB 자리를 잠근다(파일 끝 너머를 잠그는 것은
+#: 오류가 아니다. SQLite 가 같은 까닭으로 같은 자리를 잠근다).
+_LOCK_OFFSET = 0x40000000
+
+
 def try_lock(fd: int, *, shared: bool) -> None:
-    raise _missing("try_lock")
+    """비차단 잠금 — 공유(``shared``) 또는 배타. 다른 핸들이 쥐고 있으면 ``OSError`` 를 올린다(POSIX 와 같은 종류 —
+    부르는 쪽은 ``OSError`` 를 잡는다). 핸들을 닫으면 풀린다."""
+    flags = _LOCKFILE_FAIL_IMMEDIATELY | (0 if shared else _LOCKFILE_EXCLUSIVE_LOCK)
+    ov = _OVERLAPPED(Offset=_LOCK_OFFSET & 0xFFFFFFFF, OffsetHigh=_LOCK_OFFSET >> 32)
+    if not _LockFileEx(msvcrt.get_osfhandle(fd), flags, 0, 1, 0, ctypes.byref(ov)):
+        raise ctypes.WinError(ctypes.get_last_error())
 
 
 def read_at(fd: int, n: int, offset: int) -> bytes:
-    raise _missing("read_at")
+    """``offset`` 부터 ``n`` 바이트까지 읽는다 — Windows 에는 ``os.pread`` 가 없어 위치를 옮겨 읽고 되돌린다(그 fd 를
+    다른 스레드가 함께 쓰지 않는 자리에서만 부른다)."""
+    here = os.lseek(fd, 0, os.SEEK_CUR)
+    os.lseek(fd, offset, os.SEEK_SET)
+    try:
+        return os.read(fd, n)
+    finally:
+        os.lseek(fd, here, os.SEEK_SET)
 
 
 def shell_executable(*, bash: bool) -> str | None:
@@ -138,3 +188,21 @@ def utf8_stdio() -> None:
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:
             reconfigure(encoding="utf-8")
+
+
+#: 바꿔 넣기를 다시 해 보는 횟수와 간격(초) — 같은 파일을 동시에 덮는 다른 스레드·프로세스가 있으면 Windows 는
+#: ``PermissionError``(Access is denied)를 낸다(POSIX 는 그냥 덮는다). 그 찰나가 지나가기를 짧게 기다린다.
+_REPLACE_TRIES = 20
+_REPLACE_WAIT = 0.02
+
+
+def replace(src: str | os.PathLike, dst: str | os.PathLike) -> None:
+    """``src`` 를 ``dst`` 위에 바꿔 넣는다 — ``PermissionError`` 면 짧게 기다렸다 다시, 끝까지 안 되면 그 예외를
+    그대로. 다른 예외는 다시 하지 않는다."""
+    for _ in range(_REPLACE_TRIES - 1):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            time.sleep(_REPLACE_WAIT)
+    os.replace(src, dst)

@@ -424,7 +424,7 @@ class NestedRepos:
         try:
             if sig is not None:
                 shutil.copy2(src, tmp)
-                os.replace(tmp, dst)
+                osdep.replace(tmp, dst)
             else:
                 dst.unlink(missing_ok=True)
         except OSError:

@@ -192,3 +192,8 @@ def group_stop_hint(pgid: int) -> str:
 
 def utf8_stdio() -> None:
     """표준 입출력을 UTF-8 로 — POSIX 는 아무것도 하지 않는다(로캘을 그대로 쓴다)."""
+
+
+def replace(src: str | os.PathLike, dst: str | os.PathLike) -> None:
+    """``src`` 를 ``dst`` 위에 바꿔 넣는다 — 한 번, 실패하면 그 예외를 그대로. (옛 자리: 부르던 곳마다의 ``os.replace``)"""
+    os.replace(src, dst)

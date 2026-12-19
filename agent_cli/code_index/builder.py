@@ -37,6 +37,7 @@ from collections import defaultdict
 from dataclasses import asdict
 from pathlib import Path
 
+from agent_cli import osdep
 from agent_cli.code_index._sqlite import sqlite3
 from agent_cli.code_index.languages import (
     LANGUAGES,
@@ -1029,4 +1030,4 @@ def write_sqlite_index(
         # on the same filesystem (we placed tmp in path.parent for
         # exactly this reason). Any observer either sees the prior
         # complete DB or the new complete DB at any instant.
-        os.replace(tmp, path)
+        osdep.replace(tmp, path)
