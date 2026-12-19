@@ -158,6 +158,13 @@
 > GitHub CLI·PowerShell 히스토리)을 더했습니다 — 목록은 하나라 Linux·macOS 에서는 그 자리에 파일이 있을 때만 맞습니다.
 > 그 밖의 Linux·macOS 동작은 같습니다. agent-board 는 바뀌지 않습니다.
 
+> **v10.190.17 — Windows 의 `/…` 경로는 어디서든 Git Bash 의 뜻 (Windows 지원 3단계 3-4b, Windows 에서는 아직 다 돌지
+> 않습니다).** 파일 도구의 경로 인자(`read_file`·`edit_file`·`write_file`·`view_image`·`view_video`·`fetch` 의
+> `download_to`·`browser` 의 맨 경로·`monitor` 의 `file`·`snapshot`·`code_index`)도 셸과 같이 풉니다 — `write_file("/tmp/x")`
+> 뒤 `cat /tmp/x` 가 같은 파일을 봅니다(종전에는 Python 이 작업 폴더 드라이브의 `\tmp\x` 로 읽었습니다). 판정과 여는 자리가
+> 같은 경로를 쓰고, 결과에 찍히는 경로는 실제로 연 Windows 경로입니다. 파일 도구의 `/dev/null` 은 NUL 장치입니다.
+> Linux·macOS 동작은 같습니다. agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야
