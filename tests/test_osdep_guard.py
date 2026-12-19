@@ -15,7 +15,7 @@ OSDEP = PKG / "osdep"
 #: osdep 밖에서 import 하지 않는 모듈 — 이음매 3(파일 잠금), 이음매 5(터미널 입력)
 FORBIDDEN_MODULES = frozenset({"fcntl", "termios", "select"})
 #: osdep 밖에서 쓰지 않는 ``모듈.이름`` — 이음매 3(파일 잠금), 이음매 2(``shell=True`` 없이 셸을 부르는 길),
-#: 이음매 5(터미널의 전경 프로세스 그룹)
+#: 이음매 5(터미널의 전경 프로세스 그룹), 이음매 4(스레드에 신호 보내기)
 FORBIDDEN_ATTRS = frozenset(
     {
         ("os", "pread"),
@@ -24,8 +24,16 @@ FORBIDDEN_ATTRS = frozenset(
         ("os", "popen"),
         ("os", "tcgetpgrp"),
         ("os", "getpgrp"),
+        ("signal", "pthread_kill"),
     }
 )
+#: 파일 하나 안에서만 쓰지 않는 ``모듈.이름`` — 이음매 4(끝내라는 신호). ``signal.SIGTERM`` 은 이음매 1(프로세스
+#: 묶음)의 지점이 ``jobs.py``·``tools/shell.py`` 에 남아 있어 전체 금지는 이음매 1 에서 건다 — 그때까지 이 파일만.
+FILE_FORBIDDEN_ATTRS: dict[str, frozenset[tuple[str, str]]] = {
+    "terminate.py": frozenset(
+        {("signal", "SIGTERM"), ("signal", "SIG_DFL"), ("signal", "signal")}
+    ),
+}
 
 
 def _violations(path: Path) -> list[str]:
@@ -125,6 +133,28 @@ def _os_query_violations(path: Path) -> list[str]:
     ]
 
 
+def _file_violations(path: Path) -> list[str]:
+    """`FILE_FORBIDDEN_ATTRS` — 그 파일 안의 ``모듈.이름`` (속성으로든 ``from … import`` 로든)."""
+    rel = path.relative_to(PKG).as_posix() if PKG in path.parents else path.name
+    banned = FILE_FORBIDDEN_ATTRS.get(rel)
+    if not banned:
+        return []
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    found: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and (node.value.id, node.attr) in banned
+        ):
+            found.append((node.lineno, f"{node.value.id}.{node.attr}"))
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            for alias in node.names:
+                if (node.module, alias.name) in banned:
+                    found.append((node.lineno, f"{node.module}.{alias.name}"))
+    return [f"{line}: {expr}" for line, expr in sorted(found)]
+
+
 def test_os_specific_names_live_only_in_osdep():
     bad = []
     for path in sorted(PKG.rglob("*.py")):
@@ -135,6 +165,7 @@ def test_os_specific_names_live_only_in_osdep():
             for v in _violations(path)
             + _shell_violations(path)
             + _os_query_violations(path)
+            + _file_violations(path)
         ]
     assert not bad, (
         "OS 고유 이름은 agent_cli/osdep 안에서만 쓴다 — osdep 의 함수를 불러라:\n"
@@ -235,6 +266,30 @@ def test_the_guard_sees_each_terminal_shape(tmp_path):
         "5: os.getpgrp",
         "5: os.tcgetpgrp",
         "6: os.tcgetpgrp",
+    ]
+
+
+def test_the_guard_sees_each_terminate_shape(tmp_path):
+    """이음매 4 — ``signal.pthread_kill`` 은 어느 파일에서나, SIGTERM 다루기는 ``terminate.py`` 안에서."""
+    sample = tmp_path / "sample.py"
+    sample.write_text(
+        "import signal\n"
+        "signal.pthread_kill(1, 15)\n"
+        'getattr(signal, "pthread_kill", None)\n'
+        "signal.signal(signal.SIGTERM, signal.SIG_DFL)\n",
+        encoding="utf-8",
+    )
+    assert sorted(_violations(sample)) == [
+        "2: signal.pthread_kill",
+        "3: signal.pthread_kill",
+    ]
+    assert _file_violations(sample) == []  # 파일 단위 금지는 terminate.py 에만
+    term = tmp_path / "terminate.py"
+    term.write_text(sample.read_text(encoding="utf-8"), encoding="utf-8")
+    assert _file_violations(term) == [
+        "4: signal.SIGTERM",
+        "4: signal.SIG_DFL",
+        "4: signal.signal",
     ]
 
 

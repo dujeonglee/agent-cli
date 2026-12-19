@@ -19,10 +19,10 @@
 
 from __future__ import annotations
 
-import os
-import signal
 import threading
 import time
+
+from agent_cli import osdep
 
 #: SIGTERM 을 받은 때부터의 기다림 기한(초) — main 이 멈추기를 기다리는 것(`CLOSE_WAIT_S`)과 정리 단계의 기다림(에이전트
 #: 워커·하니스 작업의 join)이 모두 이 기한 안의 남은 시간만 쓴다(`wait_left`). 보드는 SIGTERM 8초 뒤 SIGKILL 하므로
@@ -72,16 +72,17 @@ class SigTerm:
                 raise Terminated()
             self._mark()
             close()
-            if hasattr(signal, "pthread_kill"):
+            signaller = osdep.thread_signaller()
+            if signaller is not None:
                 self._net = timer(
                     wait_left(self.deadline(), CLOSE_WAIT_S),
-                    signal.pthread_kill,
-                    (main_ident, signal.SIGTERM),
+                    signaller,
+                    (main_ident, osdep.TERMINATE),
                 )
                 self._net.daemon = True
                 self._net.start()
 
-        return signal.signal(signal.SIGTERM, _handler)
+        return osdep.on_terminate(_handler)
 
     def cancel_safety_net(self) -> None:
         """펌프가 돌아왔다 — 걸어 둔 안전망을 거둔다(정리 도중 울리지 않게). 걸지 않았으면 아무것도 안 한다."""
@@ -97,11 +98,11 @@ class SigTerm:
             self._mark()
             server.should_exit = True
 
-        prev = signal.signal(signal.SIGTERM, _handler)
+        prev = osdep.on_terminate(_handler)
         orig = server.handle_exit
 
         def _handle_exit(sig, frame):
-            if sig == signal.SIGTERM:
+            if sig == osdep.TERMINATE:
                 self._mark()
             orig(sig, frame)
 
@@ -110,19 +111,20 @@ class SigTerm:
 
     @staticmethod
     def restore(prev) -> None:
-        signal.signal(signal.SIGTERM, prev if prev is not None else signal.SIG_DFL)
+        if prev is None:
+            osdep.terminate_default()
+        else:
+            osdep.on_terminate(prev)
 
     @staticmethod
     def default() -> None:
         """정리에 들어가며 — 두 번째 SIGTERM 은 기본 동작."""
-        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        osdep.terminate_default()
 
     @staticmethod
     def die() -> None:
         """정리가 끝난 뒤 — 기본 동작으로 자기에게 SIGTERM. 부모는 신호 15 로 본다."""
-        signal.signal(signal.SIGTERM, signal.SIG_DFL)
-        os.kill(os.getpid(), signal.SIGTERM)
-        raise SystemExit(128 + signal.SIGTERM)  # 신호가 막혀 있던 드문 경우의 대비
+        osdep.die_by_terminate()
 
 
 def wait_left(deadline: float | None, cap: float) -> float:
