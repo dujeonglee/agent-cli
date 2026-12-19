@@ -91,7 +91,7 @@ agent_cli/
 ├── agent_icon.py            상주 에이전트 key → 아이콘·별명(표시 전용) — 프런트와 같은 풀·해시
 ├── session_slots.py         세션 슬롯 다섯 — 잡·모니터·예약 레지스트리, 훅 러너, 에이전트 레지스트리의 프로세스 전역 자리(세션 끝에 비운다)
 ├── ctrl_c.py                `run` 의 Ctrl+C — 한 번은 main 의 런만, 2초 안에 두 번은 전부(main + 모든 에이전트), 주입 시계
-├── terminate.py             SIGTERM 을 받으면 정상 정리 경로로 — 표시·정리 기한(`TEARDOWN_BUDGET_S`)·정리 뒤 신호 15 로 죽기
+├── terminate.py             끝내라는 신호(`osdep.TERMINATE` — POSIX SIGTERM, Windows Ctrl+Break)를 받으면 정상 정리 경로로 — 표시·정리 기한(`TEARDOWN_BUDGET_S`)·정리 뒤 기본 동작의 종료 상태로
 ├── verbose.py               `--verbose` 기록기 — 모든 루프의 LLM 호출을 `<session>/verbose.jsonl` 에
 ├── default_models.json      패키지 기본 모델 정의 (서버와 무관한 바닥 — 서버의 models.json 칸이 그 위에 덮인다)
 ├── default_web_sources.json 기본 정보원 목록 (`web_sources.py` 가 읽는다)
@@ -158,7 +158,7 @@ agent_cli/
 ├── osdep/                   OS 마다 다른 일의 한 자리 — 그 밖의 코드는 OS 를 묻지 않는다(OS 고유 모듈을 import 하지 않는다)
 │   ├── __init__.py          규칙(docstring), OS 에 따라 구현을 고르는 한 줄(OS 를 묻는 유일한 자리)과 이름 하나하나의 재수출
 │   ├── posix.py             POSIX 구현 — 잠금·위치 읽기·바꿔 넣기, 셸, 프로세스 묶음, 경로 정책의 OS 값(임시 폴더·장치·firmlink·대소문자, Git Bash 모양 경로는 그대로), 터미널 입력, 끝내라는 신호, 글자 인코딩, 표준 입출력
-│   └── windows.py           Windows 구현 — 같은 이름·인자 모양(`tests/test_osdep_parity.py`), 채운 것은 인코딩·잠금·바꿔 넣기·셸(Git Bash)·경로(`/…` 는 Git Bash 의 뜻)·터미널 입력·프로세스 묶음(Job Object), 나머지는 `NotImplementedError`
+│   └── windows.py           Windows 구현 — 같은 이름·인자 모양(`tests/test_osdep_parity.py`), 인코딩·잠금·바꿔 넣기·셸(Git Bash)·경로(`/…` 는 Git Bash 의 뜻)·터미널 입력·프로세스 묶음(Job Object)·끝내라는 신호(Ctrl+Break)
 ├── session/                 세션 디렉터리 저장소 — 맨 아래 층, 위로 아무것도 import 하지 않는다
 │   ├── __init__.py          패키지 표식(docstring) — 아무것도 내보내지 않는다
 │   ├── store.py             세션 디렉터리 배치·메타 `session.jsonl`·목록·resume
@@ -1059,7 +1059,7 @@ hypothesis 는 예제 DB 를 끄고 홈을 수트 임시 디렉터리로 옮긴�
 
 Ctrl+C 는 `ctrl_c.py` 의 처리기다 — 한 번은 main 의 런만(웹 Stop 과 같은 stop Event), 2초 안에 두 번은 전부, 멈출 것이 없으면 종전처럼 중단(130).
 종료 코드: 0 성공 · 1 실패(LLM 오류·턴 상한·실패한 스킬·모르는 명령) · 2 설정·사용 오류 · 130 사람이 멈춤·중단(결과의 `stopped`). `/sh <cmd>` 는 그 명령의 종료 코드(시간 초과 124).
-SIGTERM(보드가 방을 끌 때)은 `run`·`web` 모두 같은 정리(`close_session`)를 돈 뒤 신호 15 로 죽는다 — 대기는 `terminate.TEARDOWN_BUDGET_S` 안으로(`terminate.py`).
+SIGTERM(보드가 방을 끌 때)은 `run`·`web` 모두 같은 정리(`close_session`)를 돈 뒤 신호 15 로 죽는다 — 대기는 `terminate.TEARDOWN_BUDGET_S` 안으로(`terminate.py`). Windows 는 같은 길을 Ctrl+Break 로 타고 종료 코드 `0xC000013A` 로 끝난다(`osdep`).
 
 ### 11.2 `web` — 대화형 브라우저 UI
 
