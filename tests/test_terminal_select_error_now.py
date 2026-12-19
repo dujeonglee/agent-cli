@@ -40,3 +40,15 @@ def test_a_stdin_that_cannot_be_selected_is_not_read(monkeypatch, error):
     q = MainInput()
     assert M.read_terminal_line(q, 0) is None
     assert q.snapshot() == [] and stdin.read() == "hello\n"
+
+
+def test_nothing_typed_within_the_timeout_is_false_and_reads_nothing(monkeypatch):
+    """시한 안에 읽을 것이 없으면(select 가 빈 결과) False — 표준입력을 읽지 않고 main 앞에도 넣지 않는다."""
+    stdin = _Tty("hello\n")
+    monkeypatch.setattr(M.sys, "stdin", stdin)
+    monkeypatch.setattr(os, "tcgetpgrp", lambda fd: 7, raising=False)
+    monkeypatch.setattr(os, "getpgrp", lambda: 7)
+    monkeypatch.setattr(select, "select", lambda r, w, x, t: ([], [], []))
+    q = MainInput()
+    assert M.read_terminal_line(q, 0) is False
+    assert q.snapshot() == [] and stdin.read() == "hello\n"
