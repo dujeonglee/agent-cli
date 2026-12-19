@@ -159,6 +159,63 @@ def _mode_str(node) -> str | None:
     return None
 
 
+def _file_open(node: ast.Call) -> str | None:
+    """파일 열기면 그 모드(없으면 ``"r"``), 아니면 None. 파일 열기로 보는 것: 내장 ``open(…)``, ``os.fdopen(fd, mode)``,
+    그리고 ``X.open(…)`` 가운데 첫 위치 인자가 파일 모드 문자열이거나 위치 인자 없이 ``Path.open`` 의 키워드만 주는 것.
+    그 밖의 ``.open(x)`` 는 다른 메서드다. ``open(os.devnull, …)`` 는 글자를 담지 않아 None."""
+    kws = {k.arg: k.value for k in node.keywords}
+    fn = node.func
+    name = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", None)
+    mode: str | None = None
+    if isinstance(fn, ast.Name) and name == "open":
+        first = node.args[0] if node.args else None
+        if (
+            isinstance(first, ast.Attribute)
+            and isinstance(first.value, ast.Name)
+            and (first.value.id, first.attr) == ("os", "devnull")
+        ):
+            return None
+        mode = _mode_str(node.args[1]) if len(node.args) > 1 else None
+    elif isinstance(fn, ast.Attribute) and name == "fdopen":
+        mode = _mode_str(node.args[1]) if len(node.args) > 1 else None
+    elif (
+        isinstance(fn, ast.Attribute)
+        and name == "open"
+        and not (isinstance(fn.value, ast.Name) and fn.value.id == "os")
+    ):
+        if node.args and _mode_str(node.args[0]) is not None:
+            mode = _mode_str(node.args[0])
+        elif not (not node.args and set(kws) <= _OPEN_KWS):
+            return None
+    else:
+        return None
+    if "mode" in kws:
+        mode = _mode_str(kws["mode"])
+    return mode or "r"
+
+
+def _newline_violations(path: Path) -> list[str]:
+    """3단계 — 글자 모드로 쓰는 곳은 모두 ``newline="\\n"``(OS 와 무관 — `osdep` 을 거치지 않는다). ``X.write_text(…)``, 그리고
+    쓰기·덧붙이기·만들기 모드(``w``·``a``·``x``·``+``)의 글자 모드 파일 열기(:func:`_file_open`)에 ``newline`` 이 없으면."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    found: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if any(k.arg == "newline" for k in node.keywords):
+            continue
+        fn = node.func
+        if isinstance(fn, ast.Attribute) and fn.attr == "write_text":
+            found.append((node.lineno, "write_text() without newline"))
+            continue
+        mode = _file_open(node)
+        if mode is not None and "b" not in mode and set(mode) & set("wax+"):
+            found.append(
+                (node.lineno, f"{ast.unparse(fn)}() writes text without newline")
+            )
+    return [f"{line}: {what}" for line, what in sorted(found)]
+
+
 def _encoding_violations(path: Path) -> list[str]:
     """2단계 — 글자 입출력은 인코딩을 적는다(우리가 쓴 파일은 ``"utf-8"``, 그 밖은 ``osdep.TEXT_ENCODING``).
 
@@ -183,34 +240,9 @@ def _encoding_violations(path: Path) -> list[str]:
             if not has_enc and len(node.args) <= slot:
                 found.append((node.lineno, f"{name}() without encoding"))
             continue
-        mode: str | None = None
-        is_open = False
-        if isinstance(fn, ast.Name) and name == "open":
-            is_open = True
-            first = node.args[0] if node.args else None
-            if (
-                isinstance(first, ast.Attribute)
-                and isinstance(first.value, ast.Name)
-                and (first.value.id, first.attr) == ("os", "devnull")
-            ):
-                continue
-            mode = _mode_str(node.args[1]) if len(node.args) > 1 else None
-        elif isinstance(fn, ast.Attribute) and name == "fdopen":
-            is_open = True
-            mode = _mode_str(node.args[1]) if len(node.args) > 1 else None
-        elif (
-            isinstance(fn, ast.Attribute)
-            and name == "open"
-            and not (isinstance(fn.value, ast.Name) and fn.value.id == "os")
-        ):
-            if node.args and _mode_str(node.args[0]) is not None:
-                is_open, mode = True, _mode_str(node.args[0])
-            elif not node.args and set(kws) <= _OPEN_KWS:
-                is_open = True
-        if is_open:
-            if "mode" in kws:
-                mode = _mode_str(kws["mode"])
-            if "b" not in (mode or "r") and not has_enc:
+        mode = _file_open(node)
+        if mode is not None:
+            if "b" not in mode and not has_enc:
                 found.append(
                     (node.lineno, f"{ast.unparse(fn)}() in text mode without encoding")
                 )
@@ -240,6 +272,7 @@ def test_os_specific_names_live_only_in_osdep():
             + _os_query_violations(path)
             + _keyword_violations(path)
             + _encoding_violations(path)
+            + _newline_violations(path)
         ]
     assert not bad, (
         "OS 고유 이름은 agent_cli/osdep 안에서만 쓴다 — osdep 의 함수를 불러라:\n"
@@ -433,6 +466,41 @@ def test_the_guard_sees_each_text_io_shape(tmp_path):
             "31: p.open() in text mode without encoding",  # 위치 인자 없는 Path.open 의 errors= 만
         ]
     )
+
+
+def test_the_guard_sees_each_text_write_shape(tmp_path):
+    """3단계 — 글자 모드로 쓰는 모양마다 하나씩, 그리고 지나가는 것(newline 을 적은 것·읽기·이진·os.devnull·다른 open)."""
+    sample = tmp_path / "sample.py"
+    sample.write_text(
+        "import os\n"
+        "from pathlib import Path\n"
+        "p = Path('x')\n"
+        "p.write_text('a', encoding='utf-8')\n"  # 4
+        "open('f', 'w', encoding='utf-8')\n"  # 5
+        "open('f', 'a', encoding='utf-8')\n"  # 6
+        "p.open('x', encoding='utf-8')\n"  # 7
+        "os.fdopen(3, 'w', encoding='utf-8')\n"  # 8
+        "open('f', 'r+', encoding='utf-8')\n"  # 9
+        "p.open(mode='w', encoding='utf-8')\n"  # 10
+        "p.write_text('a', encoding='utf-8', newline='\\n')\n"
+        "open('f', 'w', encoding='utf-8', newline='\\n')\n"
+        "open('f', encoding='utf-8')\n"
+        "p.open(encoding='utf-8')\n"
+        "open('f', 'wb')\n"
+        "os.fdopen(3, 'ab')\n"
+        "open(os.devnull, 'w')\n"
+        "actor.open(got)\n",
+        encoding="utf-8",
+    )
+    assert _newline_violations(sample) == [
+        "4: write_text() without newline",
+        "5: open() writes text without newline",
+        "6: open() writes text without newline",
+        "7: p.open() writes text without newline",
+        "8: os.fdopen() writes text without newline",
+        "9: open() writes text without newline",
+        "10: p.open() writes text without newline",
+    ]
 
 
 def test_osdep_imports_nothing_else_from_agent_cli():
