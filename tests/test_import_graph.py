@@ -151,7 +151,7 @@ def layer_table_problems(
     }
     problems += [
         f"묶음이 다르다: 표 {_fmt(d)} / 계산 {_fmt(c)}"
-        for d, c in sorted(bundles, key=lambda dc: sorted(dc[1]))
+        for d, c in sorted(bundles, key=lambda dc: (sorted(dc[1]), sorted(dc[0])))
     ]
     problems += [
         f"층이 다르다: `{n}` 표 {documented[doc_group[n]]}층 / 계산 {computed[calc_group[n]]}층"
