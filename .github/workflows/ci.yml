@@ -131,7 +131,7 @@ jobs:
         run: pytest $(sed -e 's/#.*//' -e 's/\r//' tests/windows.txt) -m "not ollama_integration" -v
 
   macos:
-    # macOS 전용 동작(대소문자 접기·firmlink 등)의 근거 — 유닛 스위트 전체.
+    # macOS 전용 동작(대소문자 접기·firmlink 등)의 근거 — tests/macos.txt 에 적힌 파일만(스위트 전체는 Linux 작업이 돈다).
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -144,5 +144,5 @@ jobs:
       - name: Install dependencies
         run: pip install -e ".[dev,web]"
 
-      - name: Run unit tests
-        run: pytest tests/ -m "not ollama_integration" -v
+      - name: Run the listed tests
+        run: pytest $(sed -e 's/#.*//' tests/macos.txt) -m "not ollama_integration" -v
