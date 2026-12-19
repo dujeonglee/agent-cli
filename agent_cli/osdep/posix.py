@@ -5,9 +5,17 @@ from __future__ import annotations
 import fcntl
 import os
 import re
+import select
 import shutil
 import sys
 import tempfile
+
+try:
+    import termios
+except (
+    ImportError
+):  # 터미널 제어가 없는 곳(Windows) — 먼저 친 입력을 거르지 않는다(종전 동작)
+    termios = None
 
 
 def try_lock(fd: int, *, shared: bool) -> None:
@@ -66,3 +74,37 @@ def fold_case(s: str) -> str:
     """경로 비교용 대소문자 접기 — darwin 은 기본 APFS 가 대소문자 무시라 ``~/.SSH/id_rsa`` 가 열린다.
     ``sys.platform`` 은 부를 때 읽는다. (옛 자리: ``tools/_sensitive.py`` 의 ``_fold``)"""
     return s.casefold() if sys.platform == "darwin" else s
+
+
+def stdin_ready(timeout: float) -> bool:
+    """표준입력에 읽을 것이 ``timeout`` 초 안에 오는가. 고를 수 없으면 ``OSError``·``ValueError`` 를 그대로 올린다.
+    (옛 자리: ``main.read_terminal_line`` 의 ``select.select``)"""
+    ready, _, _ = select.select([sys.stdin], [], [], timeout)
+    return bool(ready)
+
+
+def in_terminal_foreground() -> bool:
+    """이 프로세스가 표준입력 터미널의 전경 프로세스 그룹인가 — 친 줄을 읽어도 커널이 세우지 않는가(v10.177.23).
+
+    작업 제어 셸에서 뒤로 보낸 프로세스(`run … &`, ^Z 뒤 `bg`)가 제어 터미널을 읽으면 SIGTTIN 으로 선다 — 그때 친 줄은 셸의
+    것이다. 판정은 읽기 직전마다 다시 묻는다: `fg` 로 올라오면 다음 읽기부터 읽는다. 작업 제어가 없는 플랫폼(Windows —
+    `os.tcgetpgrp` 없음)과 묻지 못하는 표준입력(제어 터미널이 아닌 tty 등 — SIGTTIN 이 나지 않는다)은 전경으로 본다.
+    (옛 자리: ``main.in_terminal_foreground``)"""
+    tcgetpgrp = getattr(os, "tcgetpgrp", None)
+    if tcgetpgrp is None:
+        return True
+    try:
+        return tcgetpgrp(sys.stdin.fileno()) == os.getpgrp()
+    except (OSError, ValueError):
+        return True
+
+
+def drop_typeahead(fd: int) -> None:
+    """터미널 ``fd`` 에 먼저 친 입력을 버린다 — 터미널 제어(``termios``)가 없으면 아무것도 하지 않는다. 읽기·비우기의
+    ``OSError``·``ValueError`` 는 그대로 올린다. (옛 자리: ``render/base.py`` ``Renderer._drop_typeahead``)"""
+    if termios is None:
+        return
+    while select.select([fd], [], [], 0)[0]:
+        if not os.read(fd, 65536):
+            break
+    termios.tcflush(fd, termios.TCIFLUSH)

@@ -7,24 +7,17 @@
 
 from __future__ import annotations
 
-import os
-import select
 import sys
 import threading
 from abc import ABC, abstractmethod
 from contextlib import contextmanager
 
+from agent_cli import osdep
+
 # 터미널을 읽는 이는 한 번에 하나 (6d): 세션의 터미널 읽기(`main.read_terminal_line` — main 의 대기들과 확인을
 # 기다리는 호출, 여러 스레드가 부른다)는 막지 않고 잡아 보고 못 잡으면 이번엔 읽지 않는다 — 친 줄은 한 스레드가 한
 # 번만 읽는다. 부팅 마법사의 ``prompt_user`` 는 ``input()`` 동안 쥔다. 재진입 가능.
 interactive_lock = threading.RLock()
-
-try:
-    import termios
-except (
-    ImportError
-):  # 터미널 제어가 없는 곳(Windows) — 먼저 친 입력을 거르지 않는다(종전 동작)
-    termios = None
 
 
 class Renderer(ABC):
@@ -746,13 +739,9 @@ class Renderer(ABC):
         """프롬프트는 뜬 뒤에 그 프롬프트에 친 것만 받는다(사람의 답은 명시적 UI 로만 — 사용자 결정). 프롬프트가 터미널을
         쥔 순간(`_guarded_read` 의 잠금 안, 프롬프트 글을 찍기 전) 그 전에 친 입력을 버린다 — 부팅 마법사뿐이라 넘길 main
         이 아직 없다. 표준입력이 터미널이 아니거나 터미널 제어가 없으면 할 일이 없다."""
-        if termios is None or not sys.stdin.isatty():
+        if not sys.stdin.isatty():
             return
         try:
-            fd = sys.stdin.fileno()
-            while select.select([fd], [], [], 0)[0]:
-                if not os.read(fd, 65536):
-                    break
-            termios.tcflush(fd, termios.TCIFLUSH)
+            osdep.drop_typeahead(sys.stdin.fileno())
         except (OSError, ValueError):
             return
