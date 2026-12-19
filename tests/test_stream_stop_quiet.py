@@ -2,7 +2,8 @@
 
 모델 흐름은 읽는 스레드가 `iter_lines` 로 읽고, 메인은 `interruptible_lines` 에서 쪼개 기다리다 정지(■·Ctrl+C·끝내라)나
 유휴 시한을 보면 응답을 닫는다. 본문이 한 바이트도 오지 않는 동안 읽는 스레드는 소켓 읽기에 막혀 응답의 읽기 잠금을
-쥐고 있다. 실제 서버에 붙여 정지·유휴 뒤 호출이 언제 돌아오는지 본다.
+쥐고 있다 — 닫기 전에 소켓을 먼저 끊어(`_abort`) 그 읽기를 풀므로, 정지·유휴는 첫 본문 바이트를 기다리지 않는다.
+실제 서버에 붙여 정지·유휴 뒤 호출이 곧 돌아오는지 본다. 소켓에 닿지 못하는 응답은 닫기만 한다(종전대로).
 """
 
 from __future__ import annotations
@@ -14,10 +15,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 import requests
 
-from agent_cli.providers.http import interruptible_lines
+from agent_cli.providers.http import StreamIdleTimeout, interruptible_lines
 
-#: 정지·유휴가 선 뒤 돌아오기를 기다리는 시간
-WAIT_S = 1.0
+#: 정지·유휴가 선 뒤 돌아와야 하는 상한
+WAIT_S = 2.0
 
 
 class _QuietBody(BaseHTTPRequestHandler):
@@ -72,8 +73,7 @@ def _consume(fn) -> tuple[threading.Thread, dict]:
     return th, out
 
 
-def test_a_stop_during_a_quiet_body_waits_for_the_first_byte(quiet_stream):
-    """지금 값: 정지가 서도 첫 본문 바이트(여기서는 시험이 풀어 줄 때)까지 돌아오지 않는다."""
+def test_a_stop_during_a_quiet_body_returns_at_once(quiet_stream):
     stop = threading.Event()
     th, out = _consume(
         lambda: list(interruptible_lines(quiet_stream, stop.is_set, poll_interval=0.05))
@@ -81,11 +81,11 @@ def test_a_stop_during_a_quiet_body_waits_for_the_first_byte(quiet_stream):
     time.sleep(0.2)
     stop.set()
     th.join(WAIT_S)
-    assert th.is_alive(), out
+    assert not th.is_alive()
+    assert out == {"result": "returned"}
 
 
-def test_an_idle_timeout_during_a_quiet_body_waits_for_the_first_byte(quiet_stream):
-    """지금 값: 유휴 시한이 차도 응답을 닫지 못해 돌아오지 않는다."""
+def test_an_idle_timeout_during_a_quiet_body_raises_at_once(quiet_stream):
     th, out = _consume(
         lambda: list(
             interruptible_lines(
@@ -98,4 +98,27 @@ def test_an_idle_timeout_during_a_quiet_body_waits_for_the_first_byte(quiet_stre
         )
     )
     th.join(0.2 + WAIT_S)
-    assert th.is_alive(), out
+    assert not th.is_alive()
+    assert out == {"result": StreamIdleTimeout.__name__}
+
+
+class _NoSocket:
+    """urllib3 의 연결 속성이 없는 응답 — 소켓을 끊지 못하면 닫기만 한다."""
+
+    class raw:
+        _connection = None
+
+    def __init__(self):
+        self.closed = False
+
+    def iter_lines(self):
+        yield from ()
+
+    def close(self):
+        self.closed = True
+
+
+def test_without_a_reachable_socket_the_response_is_only_closed():
+    r = _NoSocket()
+    assert list(interruptible_lines(r, lambda: True, poll_interval=0.01)) == []
+    assert r.closed
