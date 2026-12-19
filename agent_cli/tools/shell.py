@@ -5,13 +5,12 @@ from __future__ import annotations
 import os
 import re
 import shlex
-import signal
 import subprocess
 import time
 from collections.abc import Callable
 from typing import ClassVar
 
-from agent_cli import confirm, jobs
+from agent_cli import confirm, jobs, osdep
 from agent_cli.session_slots import get_job_registry
 from agent_cli.tools._confine import _unquoted_mask
 from agent_cli.tools.base import Tool
@@ -297,15 +296,15 @@ def _adopt_leftovers(cmd: str, pgid: int, owner: str) -> str:
     잡히는 것: 출력을 파이프 밖으로 돌린 `&` 자식(`nohup … > /dev/null 2>&1 &` 등) — `sh` 가
     끝난 뒤에도 같은 그룹에 남는다. 못 잡는 것: `setsid` 처럼 스스로 새 세션을 만든 프로세스
     (그룹 밖). 출력을 돌리지 않은 `&` 자식은 파이프를 쥐어 시간 초과가 그룹째 끝낸다."""
-    if not jobs.group_alive(pgid):
+    if not osdep.group_alive(pgid):
         return ""
     time.sleep(ADOPT_SETTLE_S)
-    if not jobs.group_alive(pgid):
+    if not osdep.group_alive(pgid):
         return ""
     reg = get_job_registry()
     if reg is None or not reg.available:
         return ""  # 넘겨받을 곳이 없다(레지스트리 없는 런) — 종전과 같다
-    n = jobs.group_size(pgid)
+    n = osdep.group_size(pgid)
     job = reg.adopt(cmd, pgid, owner=owner)
     return (
         f"[{n} process{'es' if n != 1 else ''} kept running after this command; now "
@@ -346,7 +345,7 @@ def tool_shell(
             executable=jobs.SHELL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            start_new_session=True,
+            **osdep.group_popen_kwargs(),
         )
         try:
             why, ran, raw_out, raw_err = wait_or_stop(
@@ -419,17 +418,12 @@ def wait_or_stop(
 
 def stop_group(proc: subprocess.Popen) -> tuple[bytes, bytes]:
     """명령의 프로세스 그룹을 끝내고 그때까지의 출력을 돌려준다 — TERM, 잠시
-    뒤 남았으면 KILL (``jobs.JobRegistry.kill`` 과 같은 순서). 프로세스 그룹이 없는 플랫폼(Windows — ``os.killpg``
-    없음)은 그 프로세스 하나만 끝낸다(`Popen.kill`)."""
+    뒤 남았으면 KILL (``jobs.JobRegistry.kill`` 과 같은 순서)."""
     from agent_cli.jobs import KILL_GRACE_S
 
-    killpg = getattr(os, "killpg", None)
-    for sig in (signal.SIGTERM, signal.SIGKILL) if killpg else (None,):
+    for hard in (False, True):
         try:
-            if killpg:
-                killpg(proc.pid, sig)
-            else:
-                proc.kill()
+            osdep.signal_group(proc.pid, hard=hard)
         except (ProcessLookupError, PermissionError):
             pass
         try:

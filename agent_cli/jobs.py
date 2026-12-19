@@ -33,8 +33,6 @@ web 방의 🧵 칩 ■ 가 `kill(job, by=<닉네임>)` 을 부른다. 하니스
 
 from __future__ import annotations
 
-import os
-import signal
 import subprocess
 import threading
 import time
@@ -73,14 +71,14 @@ class ProcHandle:
         return self.proc.poll()
 
     def stop(self) -> None:
-        self._signal(signal.SIGTERM)
+        self._signal(hard=False)
 
     def force(self) -> None:
-        self._signal(signal.SIGKILL)
+        self._signal(hard=True)
 
-    def _signal(self, sig) -> None:
+    def _signal(self, *, hard: bool) -> None:
         try:
-            os.killpg(self.proc.pid, sig)
+            osdep.signal_group(self.proc.pid, hard=hard)
         except (ProcessLookupError, PermissionError):
             pass
 
@@ -91,34 +89,7 @@ class ProcHandle:
         살아남는다 — :meth:`JobRegistry.kill` 이 `killpg` 인 것과 같은 이유로 네 자리
         (꼬리·`shell` 결과·시스템 프롬프트·중간 깨우기 알림)가 이 한 모양을 쓴다.
         ``--`` 는 음수를 신호 번호로 읽지 않게 하는 표기다."""
-        return f"`kill -- -{self.proc.pid}`"
-
-
-def group_alive(pgid: int) -> bool:
-    """프로세스 그룹에 살아 있는 프로세스가 있는가 — 신호 0 (보내지 않고 확인만)."""
-    try:
-        os.killpg(pgid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True  # 있다 — 다른 사용자 것이라 신호는 못 보낸다
-    return True
-
-
-def group_size(pgid: int) -> int:
-    """그룹의 프로세스 수 — 넘겨받을 때 결과 한 줄에 적는다(`ps`, 실패하면 1)."""
-    try:
-        out = subprocess.run(
-            ["ps", "-A", "-o", "pgid="],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        return 1
-    n = sum(1 for ln in out.split() if ln.strip() == str(pgid))
-    return max(n, 1)
+        return osdep.group_stop_hint(self.proc.pid)
 
 
 class GroupHandle:
@@ -137,21 +108,21 @@ class GroupHandle:
 
     def poll(self) -> int | None:
         """사라졌으면 0(종료 코드 자리 — `Job.adopted` 가 "모름" 으로 적는다), 아직이면 None."""
-        if not self._gone and not group_alive(self.pgid):
+        if not self._gone and not osdep.group_alive(self.pgid):
             self._gone = True
         return 0 if self._gone else None
 
     def stop(self) -> None:
-        self._signal(signal.SIGTERM)
+        self._signal(hard=False)
 
     def force(self) -> None:
-        self._signal(signal.SIGKILL)
+        self._signal(hard=True)
 
-    def _signal(self, sig) -> None:
+    def _signal(self, *, hard: bool) -> None:
         if self._gone:
             return
         try:
-            os.killpg(self.pgid, sig)
+            osdep.signal_group(self.pgid, hard=hard)
         except ProcessLookupError:
             self._gone = True
         except PermissionError:
@@ -159,7 +130,7 @@ class GroupHandle:
 
     @property
     def stop_hint(self) -> str:
-        return f"`kill -- -{self.pgid}`"
+        return osdep.group_stop_hint(self.pgid)
 
 
 @dataclass
@@ -304,7 +275,7 @@ class JobRegistry:
                 shell=True,
                 executable=SHELL,
                 cwd=str(self._cwd),
-                start_new_session=True,
+                **osdep.group_popen_kwargs(),
                 stdin=subprocess.DEVNULL,
                 stdout=logf,
                 stderr=subprocess.STDOUT,

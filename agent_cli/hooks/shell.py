@@ -260,7 +260,7 @@ def _execute_hook_command(
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            start_new_session=True,
+            **osdep.group_popen_kwargs(),
         )
     except Exception as e:
         return HookResult(allowed=True, stderr=str(e))

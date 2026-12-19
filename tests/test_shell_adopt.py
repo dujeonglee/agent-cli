@@ -15,8 +15,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from agent_cli import jobs
-from agent_cli.jobs import GroupHandle, JobRegistry, group_alive
+from agent_cli.jobs import GroupHandle, JobRegistry
+from agent_cli.osdep import group_alive
 from agent_cli.session_slots import set_job_registry
 from agent_cli.tools.shell import ShellTool, tool_shell
 
@@ -112,7 +112,7 @@ class TestNothingLeft:
 class TestGroupHandle:
     def test_never_signals_a_group_it_saw_gone(self):
         h = GroupHandle(424242)
-        with patch.object(jobs.os, "killpg", side_effect=ProcessLookupError) as k:
+        with patch.object(os, "killpg", side_effect=ProcessLookupError) as k:
             assert h.poll() == 0
             h.stop()
             h.force()
