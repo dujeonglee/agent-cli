@@ -76,6 +76,17 @@ def test_the_id_follows_what_is_left_after_delete_and_update(tmp_path):
     assert ids(tmp_path) == [2, 3, 4]
 
 
+def test_add_appends_to_the_file_and_does_not_replace_it(tmp_path):
+    """`add` 는 끝에 한 줄을 붙인다 — 파일을 통째로 다시 쓰지 않는다(다시 쓰면 원자 교체라 파일이 새것으로 바뀐다)."""
+    path = tmp_path / "memory.jsonl"
+    note(tmp_path, "a")
+    before, same_file = path.read_bytes(), path.stat().st_ino
+    note(tmp_path, "b")
+    assert path.stat().st_ino == same_file
+    assert path.read_bytes().startswith(before)
+    assert path.read_bytes().count(b"\n") == 2
+
+
 SIZES = [0, 1, 10, 4000, 8180, 8191, 8192, 8193, 16300, 16384, 24576, 33000, 70000]
 TEXT = ["x", "한", "🙂", "\\", '"']
 JUNK = [

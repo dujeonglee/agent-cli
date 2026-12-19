@@ -22,9 +22,9 @@ message would be summarized/dropped exactly when the note matters most. Re-feedi
 messages also risks mimicry (see docs/session-memory/DESIGN.md §5, and the
 ``feedback_refeed_own_output_mimicry`` lesson).
 
-The store is stateless — every op reads the JSONL fresh — so it is correct
-across ``--resume`` (the file is the single source of truth) with no in-memory
-cache to keep in sync. Mutating ops flip a module-level dirty flag the loop
+The store is stateless — every op reads the JSONL (``add`` only its tail) — so
+it is correct across ``--resume`` (the file is the single source of truth) with
+no in-memory cache to keep in sync. Mutating ops flip a module-level dirty flag the loop
 consumes to rebuild the system-prompt index (mirrors DIRECTIVE.md reload).
 """
 
@@ -35,7 +35,7 @@ import threading
 import time
 from pathlib import Path
 
-from agent_cli.fsio import atomic_write_text
+from agent_cli.fsio import append_line, atomic_write_text
 
 _MEMORY_FILE = "memory.jsonl"
 
@@ -55,7 +55,7 @@ VALID_TYPES = tuple(_TYPE_ICONS)
 # section so a long-running session's memory can't bloat every system prompt.
 _INDEX_CAP = 30
 
-# Read-modify-write on the shared JSONL is serialized: main-loop tool dispatch
+# Every write to the shared JSONL is serialized: main-loop tool dispatch
 # is already sequential and delegates use separate session dirs, but a global
 # lock is free insurance against any concurrent writer corrupting the file.
 _io_lock = threading.Lock()
@@ -106,9 +106,49 @@ def _write_all(session_dir, entries: list[dict]) -> None:
     )
 
 
-def _next_id(entries: list[dict]) -> int:
-    """max id + 1 — monotonic, never reused even after delete (stable refs)."""
-    return max((e.get("id", 0) for e in entries), default=0) + 1
+_TAIL_WINDOW = 8192  # 끝에서 처음 읽는 크기 — 모자라면 두 배씩 키운다
+
+
+def _line_id(raw: bytes) -> int | None:
+    """한 줄의 id — 빈 줄, JSON 이 아닌 줄, 정수 id 가 없는 줄이면 None."""
+    try:
+        rec = json.loads(raw)
+    except ValueError:  # JSONDecodeError 와 UnicodeDecodeError 둘 다
+        return None
+    if isinstance(rec, dict) and isinstance(rec.get("id"), int):
+        return rec["id"]
+    return None
+
+
+def _tail(session_dir) -> tuple[int, bool]:
+    """파일의 끝에서 읽은 두 가지: 마지막으로 읽히는 줄의 id(없으면 0), 그리고 파일이 개행으로 끝나는가.
+
+    이 저장소를 쓰는 것은 `add`(끝에 한 줄)와 `update`·`delete`(순서를 지킨 채 통째로 다시 쓴다)뿐이라 줄은 id 순서로
+    놓이고, 마지막으로 읽히는 줄의 id 가 가장 크다. 그래서 파일 전체가 아니라 끝만 읽는다.
+
+    온전한 줄만 본다 — 읽은 창의 첫 토막은 창 앞에서 시작한 줄의 뒷부분일 수 있어 버리고, 읽히는 줄이 창 안에 없으면
+    창을 두 배로 키워 다시 읽는다(끝까지 없으면 파일 전체)."""
+    p = _path(session_dir)
+    try:
+        size = p.stat().st_size
+    except OSError:
+        return 0, True
+    window = _TAIL_WINDOW
+    with open(p, "rb") as f:
+        while True:
+            start = max(0, size - window)
+            f.seek(start)
+            data = f.read(size - start)
+            lines = data.split(b"\n")
+            if start > 0:
+                del lines[0]
+            for raw in reversed(lines):
+                found = _line_id(raw)
+                if found is not None:
+                    return found, data.endswith(b"\n")
+            if start == 0:
+                return 0, not data or data.endswith(b"\n")
+            window *= 2
 
 
 def _clean_tags(tags) -> list[str]:
@@ -131,9 +171,9 @@ def add(
     if not summary or not summary.strip():
         raise MemoryError("summary is required (a one-line index label).")
     with _io_lock:
-        entries = load(session_dir)
+        last_id, closed = _tail(session_dir)
         entry = {
-            "id": _next_id(entries),
+            "id": last_id + 1,
             "type": type,
             "summary": summary.strip(),
             "detail": (detail or "").strip(),
@@ -142,8 +182,10 @@ def add(
         }
         if isinstance(turn, int) and not isinstance(turn, bool):
             entry["turn"] = turn
-        entries.append(entry)
-        _write_all(session_dir, entries)
+        # 끝에 한 줄만 붙인다 — 저장소가 커져도 `add` 의 비용이 늘지 않는다. 파일이 개행 없이 끝나 있으면
+        # (쓰다 끊긴 줄, 손으로 고친 파일) 먼저 개행을 넣는다: 그대로 붙이면 새 항목이 앞 줄과 한 줄이 되어 읽히지 않는다.
+        line = json.dumps(entry, ensure_ascii=False)
+        append_line(_path(session_dir), line if closed else "\n" + line)
     mark_memory_dirty()
     return entry
 
