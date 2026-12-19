@@ -41,3 +41,5 @@ tests/test_terminate_windows.py
 # 프리필 중 정지(소켓을 먼저 끊기, v10.190.21)
 tests/test_stream_stop_quiet.py
 tests/test_unblock_socket_read.py
+# 3-8: 듣는 소켓·업로드 이름·폴더 지우기
+tests/test_names_ports_tree.py

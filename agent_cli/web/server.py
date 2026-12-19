@@ -259,7 +259,7 @@ def _port_has_live_listener(host: str, port: int) -> bool:
     from a stale ``TIME_WAIT`` remnant (which is safe to reuse).
 
     Why a connect probe and not just a bind probe: the bind probe sets
-    ``SO_REUSEADDR`` (so a restart can reclaim its own port out of TIME_WAIT),
+    ``osdep.prepare_listener`` (POSIX ``SO_REUSEADDR`` — so a restart can reclaim its own port out of TIME_WAIT),
     but on macOS/BSD that lets a SPECIFIC-IP bind silently COEXIST with another
     process's ``0.0.0.0:port`` listener — the bind "succeeds" yet two servers
     then fight for the port. Connecting reflects what a real client sees: a live
@@ -284,7 +284,7 @@ def pick_port(host: str, preferred: int) -> int:
     so a second instance (e.g. ``--host <ip>`` while another runs on
     ``0.0.0.0:8080``) doesn't double-bind the same port — the bind probe's
     ``SO_REUSEADDR`` alone false-positives there on macOS/BSD. The bind probe is
-    kept (with ``SO_REUSEADDR``) for the genuinely-free / TIME_WAIT cases so a
+    kept (with ``osdep.prepare_listener``) for the genuinely-free / TIME_WAIT cases so a
     restart can still reclaim its own port. The socket is closed before
     returning — a tiny TOCTOU window before uvicorn re-binds remains, but a
     same-host race in that window is rare enough not to handle.
@@ -293,7 +293,7 @@ def pick_port(host: str, preferred: int) -> int:
         if candidate and _port_has_live_listener(host, candidate):
             continue  # a live server already answers here — try the next
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            osdep.prepare_listener(s)
             try:
                 s.bind((host, candidate))
             except OSError:
@@ -309,11 +309,11 @@ def bind_listener(host: str, port: int) -> socket.socket:
     """방의 듣는 소켓을 **세션을 만들기 전에** 잡는다 — 못 잡으면 ``OSError``.
 
     uvicorn 에 ``run(sockets=[...])`` 로 넘긴다. 종전엔 uvicorn 이 세션·워커가 다 선 뒤에
-    바인드하다 실패해 빈 세션을 남겼다. 바인드 규칙은 uvicorn 의 것과 같다(``SO_REUSEADDR``,
-    ``:`` 가 든 주소는 IPv6)."""
+    바인드하다 실패해 빈 세션을 남겼다. 바인드 옵션은 `osdep.prepare_listener`(POSIX 는 uvicorn 과 같은
+    ``SO_REUSEADDR``, Windows 는 남의 포트를 겹쳐 잡지 않는 ``SO_EXCLUSIVEADDRUSE``), ``:`` 가 든 주소는 IPv6."""
     family = socket.AF_INET6 if ":" in host else socket.AF_INET
     sock = socket.socket(family=family)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    osdep.prepare_listener(sock)
     try:
         sock.bind((host, port))
     except OSError:
@@ -1340,8 +1340,6 @@ def create_app(server: WebServer) -> FastAPI:
         the strictest guards: under-workspace only (``_safe_workspace_path``),
         and the workspace ROOT itself is never deletable. Per-path errors are
         reported (not fatal) so one bad path doesn't abort the rest."""
-        import shutil
-
         body = await _json_object(request)
         rels = body.get("paths") or []
         if not rels:
@@ -1364,7 +1362,7 @@ def create_app(server: WebServer) -> FastAPI:
             for rel, target in checked:
                 try:
                     if target.is_dir():
-                        shutil.rmtree(target)
+                        osdep.remove_tree(target)
                     elif target.exists():
                         target.unlink()
                     else:
@@ -1409,6 +1407,7 @@ def create_app(server: WebServer) -> FastAPI:
             or name.startswith("/")
             or "\\" in name
             or any(seg in ("", ".", "..") for seg in segments)
+            or any(osdep.file_name_problem(seg) for seg in segments)
         ):
             raise HTTPException(status_code=400, detail="invalid filename")
         target_dir = server._safe_workspace_path(path)
@@ -1443,7 +1442,12 @@ def create_app(server: WebServer) -> FastAPI:
         청크 하나). ``name`` 은 한 조각(디렉토리 없음) — 자리는 서버가 정한다. 파일 머리가 매체 표의
         형식이 아니면 파일을 지우고 400: 확장자는 믿지 않는다. 참조도 청크로 짓는다(``media.make_ref``).
         응답은 ``MediaRef`` dict(경로·mime·크기·바이트·sha256)."""
-        if "/" in name or "\\" in name or name in (".", ".."):
+        if (
+            "/" in name
+            or "\\" in name
+            or name in (".", "..")
+            or osdep.file_name_problem(name)
+        ):
             raise HTTPException(status_code=400, detail="invalid filename")
         loop = asyncio.get_event_loop()
         dest = await loop.run_in_executor(
