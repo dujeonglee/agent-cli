@@ -1,0 +1,4 @@
+# Windows CI(ci.yml 의 windows 작업)가 돌리는 테스트 파일 — 한 줄에 하나, # 뒤는 주석.
+# 3단계의 차례마다 그 이음매의 테스트를 더한다. 목록 밖의 파일은 아직 Windows 에서 돌리지 않는다.
+tests/test_osdep_parity.py
+tests/test_osdep_guard.py

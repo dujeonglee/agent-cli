@@ -105,3 +105,44 @@ jobs:
 
       - name: Run ruff format check
         run: ruff format --check agent_cli/ tests/
+
+  windows:
+    # Windows 3단계 — 구현을 이음매마다 채우며 돌릴 테스트 파일을 tests/windows.txt 에 더한다(목록 밖은 아직 안 돈다).
+    # 줄바꿈이 CRLF 로 체크아웃될 수 있어 \r 와 # 주석을 지우고 넘긴다.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -e ".[dev,web]"
+
+      - name: Import the package
+        run: python -c "import agent_cli"
+
+      - name: Run the listed tests
+        run: pytest $(sed -e 's/#.*//' -e 's/\r//' tests/windows.txt) -m "not ollama_integration" -v
+
+  macos:
+    # macOS 전용 동작(대소문자 접기·firmlink 등)의 근거 — 유닛 스위트 전체.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -e ".[dev,web]"
+
+      - name: Run unit tests
+        run: pytest tests/ -m "not ollama_integration" -v
