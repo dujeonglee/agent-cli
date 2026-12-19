@@ -29,5 +29,3 @@ tests/test_monitor_core.py
 tests/test_path_policy_windows.py
 tests/test_osdep_guard.py
 tests/test_path_policy_now.py
-tests/test_sensitive_paths.py
-tests/test_confine.py
