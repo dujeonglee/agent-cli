@@ -34,6 +34,7 @@ if sys.platform == "win32":
         system_temp_dirs,
         terminate_default,
         thread_signaller,
+        track_group,
         try_lock,
         utf8_stdio,
     )
@@ -63,6 +64,7 @@ else:
         system_temp_dirs,
         terminate_default,
         thread_signaller,
+        track_group,
         try_lock,
         utf8_stdio,
     )
@@ -92,6 +94,7 @@ __all__ = [
     "system_temp_dirs",
     "terminate_default",
     "thread_signaller",
+    "track_group",
     "try_lock",
     "utf8_stdio",
 ]

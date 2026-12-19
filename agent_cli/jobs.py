@@ -281,6 +281,7 @@ class JobRegistry:
                 stdout=logf,
                 stderr=subprocess.STDOUT,
             )
+            osdep.track_group(proc)
         job = Job(
             id=job_id,
             pid=proc.pid,

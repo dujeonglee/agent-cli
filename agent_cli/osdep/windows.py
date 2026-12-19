@@ -2,7 +2,8 @@
 파일 잠금(`try_lock`)·위치 읽기(`read_at`)·바꿔 넣기(`replace`), 명령을 돌리는 셸(`bash_path`·`shell_args`·
 `startup_problem`), 경로 정책의 OS 값(`system_temp_dirs`·`is_device`·`strip_path_alias`·`fold_case`)과
 Git Bash 모양 경로의 번역(`native_path`), 터미널 입력(`stdin_ready`·`in_terminal_foreground`·
-`drop_typeahead`).
+`drop_typeahead`), 프로세스 묶음(`group_popen_kwargs`·`track_group`·`signal_group`·`group_alive`·`group_size`·
+`group_stop_hint` — Job Object).
 
 이름은 `posix` 와 같고 함수의 인자 모양도 같다(`tests/test_osdep_parity.py` 가 지킨다). 아직 채우지 않은 함수는 부르면
 `NotImplementedError` 를 던진다. 상수는 import 는 되되 쓰면(비교·포함·속성·참거짓·되풀이·경로·글자) 같은 오류를
@@ -20,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from ctypes import wintypes
 from pathlib import Path
@@ -112,6 +114,104 @@ _FlushConsoleInputBuffer = _kernel32.FlushConsoleInputBuffer
 _FlushConsoleInputBuffer.argtypes = (wintypes.HANDLE,)
 _FlushConsoleInputBuffer.restype = wintypes.BOOL
 
+
+# ── 프로세스 묶음 = Job Object ─────────────────────────────────────────
+class _JOBOBJECT_BASIC_LIMIT_INFORMATION(ctypes.Structure):
+    _fields_ = (
+        ("PerProcessUserTimeLimit", ctypes.c_longlong),
+        ("PerJobUserTimeLimit", ctypes.c_longlong),
+        ("LimitFlags", wintypes.DWORD),
+        ("MinimumWorkingSetSize", ctypes.c_size_t),
+        ("MaximumWorkingSetSize", ctypes.c_size_t),
+        ("ActiveProcessLimit", wintypes.DWORD),
+        ("Affinity", ctypes.c_size_t),
+        ("PriorityClass", wintypes.DWORD),
+        ("SchedulingClass", wintypes.DWORD),
+    )
+
+
+class _IO_COUNTERS(ctypes.Structure):
+    _fields_ = (
+        ("ReadOperationCount", ctypes.c_ulonglong),
+        ("WriteOperationCount", ctypes.c_ulonglong),
+        ("OtherOperationCount", ctypes.c_ulonglong),
+        ("ReadTransferCount", ctypes.c_ulonglong),
+        ("WriteTransferCount", ctypes.c_ulonglong),
+        ("OtherTransferCount", ctypes.c_ulonglong),
+    )
+
+
+class _JOBOBJECT_EXTENDED_LIMIT_INFORMATION(ctypes.Structure):
+    _fields_ = (
+        ("BasicLimitInformation", _JOBOBJECT_BASIC_LIMIT_INFORMATION),
+        ("IoInfo", _IO_COUNTERS),
+        ("ProcessMemoryLimit", ctypes.c_size_t),
+        ("JobMemoryLimit", ctypes.c_size_t),
+        ("PeakProcessMemoryUsed", ctypes.c_size_t),
+        ("PeakJobMemoryUsed", ctypes.c_size_t),
+    )
+
+
+class _JOBOBJECT_BASIC_ACCOUNTING_INFORMATION(ctypes.Structure):
+    _fields_ = (
+        ("TotalUserTime", ctypes.c_longlong),
+        ("TotalKernelTime", ctypes.c_longlong),
+        ("ThisPeriodTotalUserTime", ctypes.c_longlong),
+        ("ThisPeriodTotalKernelTime", ctypes.c_longlong),
+        ("TotalPageFaultCount", wintypes.DWORD),
+        ("TotalProcesses", wintypes.DWORD),
+        ("ActiveProcesses", wintypes.DWORD),
+        ("TotalTerminatedProcesses", wintypes.DWORD),
+    )
+
+
+#: 멈추는 법 문구에 적을 pid 의 상한 — 넘으면 앞의 것만 적는다
+_PID_LIST_MAX = 256
+
+
+class _JOBOBJECT_BASIC_PROCESS_ID_LIST(ctypes.Structure):
+    _fields_ = (
+        ("NumberOfAssignedProcesses", wintypes.DWORD),
+        ("NumberOfProcessIdsInList", wintypes.DWORD),
+        ("ProcessIdList", ctypes.c_size_t * _PID_LIST_MAX),  # ULONG_PTR
+    )
+
+
+_JobObjectBasicAccountingInformation = 1
+_JobObjectBasicProcessIdList = 3
+_JobObjectExtendedLimitInformation = 9
+_JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
+
+_CreateJobObjectW = _kernel32.CreateJobObjectW
+_CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+_CreateJobObjectW.restype = wintypes.HANDLE
+_SetInformationJobObject = _kernel32.SetInformationJobObject
+_SetInformationJobObject.argtypes = (
+    wintypes.HANDLE,
+    ctypes.c_int,
+    ctypes.c_void_p,
+    wintypes.DWORD,
+)
+_SetInformationJobObject.restype = wintypes.BOOL
+_QueryInformationJobObject = _kernel32.QueryInformationJobObject
+_QueryInformationJobObject.argtypes = (
+    wintypes.HANDLE,
+    ctypes.c_int,
+    ctypes.c_void_p,
+    wintypes.DWORD,
+    ctypes.POINTER(wintypes.DWORD),
+)
+_QueryInformationJobObject.restype = wintypes.BOOL
+_AssignProcessToJobObject = _kernel32.AssignProcessToJobObject
+_AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+_AssignProcessToJobObject.restype = wintypes.BOOL
+_TerminateJobObject = _kernel32.TerminateJobObject
+_TerminateJobObject.argtypes = (wintypes.HANDLE, wintypes.UINT)
+_TerminateJobObject.restype = wintypes.BOOL
+_CloseHandle = _kernel32.CloseHandle
+_CloseHandle.argtypes = (wintypes.HANDLE,)
+_CloseHandle.restype = wintypes.BOOL
+
 _LOCKFILE_FAIL_IMMEDIATELY = 0x1
 _LOCKFILE_EXCLUSIVE_LOCK = 0x2
 #: 잠그는 1바이트의 자리 — 파일 내용 밖. Windows 의 잠금은 잠근 구간을 다른 핸들이 읽지 못하게 한다(POSIX 의 flock
@@ -203,24 +303,119 @@ def die_by_terminate():
     raise _missing("die_by_terminate")
 
 
+#: 묶음의 장부 — 리더의 pid → Job 핸들. 셸·작업·훅의 스레드가 함께 만져 잠금 하나 아래서만 읽고 쓴다. 살아 있는
+#: 프로세스가 없는 Job 은 `track_group`·`group_alive` 가 핸들을 닫고 지운다.
+_GROUPS: dict[int, int] = {}
+_GROUPS_LOCK = threading.Lock()
+
+
+def _active(job: int) -> int:
+    """Job 에 살아 있는 프로세스 수 — 묻지 못하면 0."""
+    info = _JOBOBJECT_BASIC_ACCOUNTING_INFORMATION()
+    if not _QueryInformationJobObject(
+        job,
+        _JobObjectBasicAccountingInformation,
+        ctypes.byref(info),
+        ctypes.sizeof(info),
+        None,
+    ):
+        return 0
+    return info.ActiveProcesses
+
+
+def _pids(job: int) -> list[int]:
+    """Job 에 지금 든 프로세스의 pid — 묻지 못하면 빈 목록(넘치면 앞의 `_PID_LIST_MAX` 개)."""
+    info = _JOBOBJECT_BASIC_PROCESS_ID_LIST()
+    _QueryInformationJobObject(
+        job, _JobObjectBasicProcessIdList, ctypes.byref(info), ctypes.sizeof(info), None
+    )  # 넘치면 실패(ERROR_MORE_DATA)를 돌려주되 담을 수 있는 만큼은 채운다
+    n = min(info.NumberOfProcessIdsInList, _PID_LIST_MAX)
+    return [int(info.ProcessIdList[i]) for i in range(n)]
+
+
 def group_popen_kwargs() -> dict:
-    raise _missing("group_popen_kwargs")
+    """명령을 자기 프로세스 묶음으로 띄우는 ``Popen`` 인자 — 새 콘솔 프로세스 그룹. 끝내는 데는 쓰지 않는다(묶음은
+    `track_group` 의 Job 이다). 새 그룹은 콘솔의 Ctrl+C 를 받지 않아, Ctrl+C 가 셸 명령에 바로 닿지 않고 agent-cli 의
+    정지로만 간다 — POSIX 의 새 세션과 같은 성질."""
+    return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+
+
+def track_group(proc: subprocess.Popen) -> None:
+    """띄운 직후의 명령을 Job 에 넣는다 — 그 명령이 띄우는 자식·손자도 같은 Job 에 든다. Job 은 마지막 핸들이 닫히면
+    든 프로세스를 모두 끝낸다(``KILL_ON_JOB_CLOSE``) — agent-cli 가 어떻게 끝나든 띄운 명령도 끝난다. 넣지 못하면
+    묶음 밖에서 도는 프로세스를 남기지 않게 그 명령을 끝내고(파이프를 닫고 거둔다) ``OSError`` 를 올린다."""
+    job = _CreateJobObjectW(None, None)
+    ok = bool(job)
+    if ok:
+        limits = _JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
+        limits.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        # ``Popen._handle`` 은 Windows 에서 그 프로세스의 핸들이다(``subprocess`` 가 닫지 않고 들고 있다)
+        ok = bool(
+            _SetInformationJobObject(
+                job,
+                _JobObjectExtendedLimitInformation,
+                ctypes.byref(limits),
+                ctypes.sizeof(limits),
+            )
+            and _AssignProcessToJobObject(job, int(proc._handle))
+        )
+    if not ok:
+        err = ctypes.get_last_error()
+        if job:
+            _CloseHandle(job)
+        proc.kill()
+        proc.communicate()
+        raise ctypes.WinError(err)
+    with _GROUPS_LOCK:
+        for pid, old in list(_GROUPS.items()):
+            if pid == proc.pid or not _active(old):
+                _CloseHandle(old)
+                del _GROUPS[pid]
+        _GROUPS[proc.pid] = job
 
 
 def signal_group(pgid: int, *, hard: bool) -> None:
-    raise _missing("signal_group")
+    """묶음을 끝낸다 — Windows 에는 부드러운 단계가 없어 ``hard`` 와 무관하게 곧바로 Job 전체를 끝낸다(CTRL_BREAK 는
+    받는 쪽에 따라 즉사하거나 닿지 않아 믿을 수 없었다 — VM 실측). 장부에 없으면 ``ProcessLookupError``(POSIX 의
+    없는 그룹과 같은 뜻)."""
+    with _GROUPS_LOCK:
+        job = _GROUPS.get(pgid)
+    if job is None:
+        raise ProcessLookupError(pgid)
+    if not _TerminateJobObject(job, 1):
+        raise ctypes.WinError(ctypes.get_last_error())
 
 
 def group_alive(pgid: int) -> bool:
-    raise _missing("group_alive")
+    """묶음(Job)에 살아 있는 프로세스가 있는가 — 없으면 핸들을 닫고 장부에서 지운다(그 뒤의 `signal_group` 은
+    ``ProcessLookupError``)."""
+    with _GROUPS_LOCK:
+        job = _GROUPS.get(pgid)
+        if job is None:
+            return False
+        if _active(job):
+            return True
+        _CloseHandle(job)
+        del _GROUPS[pgid]
+    return False
 
 
 def group_size(pgid: int) -> int:
-    raise _missing("group_size")
+    """묶음의 프로세스 수(최소 1)."""
+    with _GROUPS_LOCK:
+        job = _GROUPS.get(pgid)
+        n = _active(job) if job is not None else 0
+    return max(n, 1)
 
 
 def group_stop_hint(pgid: int) -> str:
-    raise _missing("group_stop_hint")
+    """모델이 그 묶음을 멈추는 명령 — Job 에 지금 든 프로세스 전부. ``//`` 는 Git Bash 가 ``/F`` 를 경로로 바꾸지
+    않게 하는 표기다. 장부에 없거나 비었으면 리더의 pid 하나."""
+    with _GROUPS_LOCK:
+        job = _GROUPS.get(pgid)
+        pids = _pids(job) if job is not None else []
+    targets = " ".join(f"//PID {p}" for p in (pids or [pgid]))
+    return f"`taskkill //F {targets}`"
 
 
 def utf8_stdio() -> None:

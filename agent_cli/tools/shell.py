@@ -347,6 +347,7 @@ def tool_shell(
             stderr=subprocess.PIPE,
             **osdep.group_popen_kwargs(),
         )
+        osdep.track_group(proc)
         try:
             why, ran, raw_out, raw_err = wait_or_stop(
                 proc, timeout, stopped or (lambda: False)
