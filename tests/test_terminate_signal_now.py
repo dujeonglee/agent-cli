@@ -69,3 +69,48 @@ def test_die_with_the_signal_blocked_exits_143():
             proc.kill()
             proc.wait()
     assert proc.returncode == 143
+
+
+def _keep_handler(check):
+    """``check()`` 를 돌리고 SIGTERM 처리기를 원래대로 되돌린다 — 다른 테스트에 새지 않게."""
+    orig = signal.getsignal(signal.SIGTERM)
+    try:
+        check()
+    finally:
+        signal.signal(signal.SIGTERM, orig)
+
+
+def test_default_puts_back_the_default_action():
+    from agent_cli.terminate import SigTerm
+
+    def check():
+        signal.signal(signal.SIGTERM, lambda s, f: None)
+        SigTerm.default()
+        assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
+
+    _keep_handler(check)
+
+
+def test_restore_of_none_puts_back_the_default_action():
+    from agent_cli.terminate import SigTerm
+
+    def check():
+        signal.signal(signal.SIGTERM, lambda s, f: None)
+        SigTerm.restore(None)
+        assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
+
+    _keep_handler(check)
+
+
+def test_restore_puts_back_the_handler_it_is_given():
+    from agent_cli.terminate import SigTerm
+
+    def mine(signum, frame):
+        pass
+
+    def check():
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        SigTerm.restore(mine)
+        assert signal.getsignal(signal.SIGTERM) is mine
+
+    _keep_handler(check)
