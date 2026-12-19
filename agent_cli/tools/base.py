@@ -177,7 +177,7 @@ def persist_oversized(
     try:
         base.mkdir(parents=True, exist_ok=True)
         out = base / f"{tool_name}-{digest}.txt"
-        out.write_text(body, encoding="utf-8")
+        out.write_text(body, encoding="utf-8", newline="\n")
     except OSError:
         return ""
     return str(out)

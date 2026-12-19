@@ -43,7 +43,7 @@ def atomic_write_text(path: Path, text: str) -> None:
             dir=str(path.parent), prefix=f".{path.name}-", suffix=".tmp"
         )
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
             os.replace(tmp, path)  # atomic swap — 독자는 all-or-nothing
         except BaseException:
@@ -74,9 +74,9 @@ def append_line(path: Path, line: str) -> None:
     path = Path(path)
     data = line + "\n"
     try:
-        with open(path, "a", encoding="utf-8") as f:
+        with open(path, "a", encoding="utf-8", newline="\n") as f:
             f.write(data)
     except FileNotFoundError:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "a", encoding="utf-8") as f:
+        with open(path, "a", encoding="utf-8", newline="\n") as f:
             f.write(data)

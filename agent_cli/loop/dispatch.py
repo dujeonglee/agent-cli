@@ -312,7 +312,10 @@ class TurnDispatcher:
             return
         try:
             with open(
-                os.path.join(str(sdir), "emissions.jsonl"), "a", encoding="utf-8"
+                os.path.join(str(sdir), "emissions.jsonl"),
+                "a",
+                encoding="utf-8",
+                newline="\n",
             ) as f:
                 f.write(
                     json.dumps(

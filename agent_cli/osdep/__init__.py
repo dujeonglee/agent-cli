@@ -32,6 +32,7 @@ if sys.platform == "win32":
         terminate_default,
         thread_signaller,
         try_lock,
+        utf8_stdio,
     )
 else:
     from agent_cli.osdep.posix import (
@@ -57,6 +58,7 @@ else:
         terminate_default,
         thread_signaller,
         try_lock,
+        utf8_stdio,
     )
 
 __all__ = [
@@ -82,4 +84,5 @@ __all__ = [
     "terminate_default",
     "thread_signaller",
     "try_lock",
+    "utf8_stdio",
 ]

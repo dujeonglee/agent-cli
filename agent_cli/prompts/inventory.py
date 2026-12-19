@@ -687,7 +687,7 @@ def _monitor_result_samples() -> list[tuple[str, str, str]]:
         )
         # 등록 — 아직 없는 파일(안내 없음), 이미 있는 큰 로그(근거), 모델이 못 본 작은 파일
         absent = mt.added_text("mon-1a2b3c", match.describe(), "2h", once=True, note="")
-        with open(log, "w", encoding="utf-8") as f:
+        with open(log, "w", encoding="utf-8", newline="\n") as f:
             f.write("info start\nupload failed: disk full\ninfo retry\n")
         mtime = os.stat(log).st_mtime
         _, before_note = match.register(observed_at=mtime + 10)
@@ -700,7 +700,7 @@ def _monitor_result_samples() -> list[tuple[str, str, str]]:
         )
         # 발화 — 새 줄의 `pattern` 적중
         st: dict = {"offset": os.path.getsize(log), "ino": os.stat(log).st_ino}
-        with open(log, "a", encoding="utf-8") as f:
+        with open(log, "a", encoding="utf-8", newline="\n") as f:
             f.write("query failed: db timeout\ninfo ok\n")
         hit = match.check(st, now=time.time())
         pattern_report = mr._format_report(
@@ -1003,13 +1003,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     inventory = build_inventory()
     if args.html:
-        Path(args.html).write_text(render_html(inventory), encoding="utf-8")
+        Path(args.html).write_text(
+            render_html(inventory), encoding="utf-8", newline="\n"
+        )
         return 0
     text = json.dumps(inventory, ensure_ascii=False, indent=2) + "\n"
     if args.output == "-":
         sys.stdout.write(text)
     else:
-        Path(args.output).write_text(text, encoding="utf-8")
+        Path(args.output).write_text(text, encoding="utf-8", newline="\n")
     return 0
 
 

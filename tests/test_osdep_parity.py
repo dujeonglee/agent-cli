@@ -92,7 +92,7 @@ def parity_problems(osdep: Path) -> list[str]:
 
 def test_both_implementations_have_the_same_names_and_shapes():
     assert parity_problems(OSDEP) == []
-    assert len(exported(OSDEP / "__init__.py")[0]) == 22
+    assert len(exported(OSDEP / "__init__.py")[0]) == 23
 
 
 def _copy(tmp_path: Path) -> Path:
@@ -130,9 +130,7 @@ def test_an_import_list_that_drifts_from_all_is_caught(tmp_path):
     osdep = _copy(tmp_path)
     path = osdep / "__init__.py"
     text = path.read_text(encoding="utf-8")
-    path.write_text(
-        text.replace("        try_lock,\n    )", "    )", 1), encoding="utf-8"
-    )
+    path.write_text(text.replace("        try_lock,\n", "", 1), encoding="utf-8")
     assert parity_problems(osdep) == [
         "__init__ imports from agent_cli.osdep.windows other names than __all__"
     ]

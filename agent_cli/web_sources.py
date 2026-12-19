@@ -152,7 +152,7 @@ def save(disabled: list[str], added: list[dict], path: Path | None = None) -> di
     # 쪽(보드·재접속 뷰어·실브라우저 테스트)이 JSON 디코드에 실패했다(main CI 실측).
     fd, tmp = tempfile.mkstemp(prefix=f".{f.name}.", dir=f.parent)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(json.dumps(data, ensure_ascii=False, indent=1) + "\n")
         os.replace(tmp, f)
     except BaseException:

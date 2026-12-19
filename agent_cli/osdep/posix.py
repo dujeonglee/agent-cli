@@ -188,3 +188,7 @@ def group_stop_hint(pgid: int) -> str:
     """모델이 그 묶음을 멈추는 명령 — ``--`` 는 음수를 신호 번호로 읽지 않게 하는 표기다. (옛 자리: ``jobs.py``
     ``ProcHandle.stop_hint``·``GroupHandle.stop_hint``)"""
     return f"`kill -- -{pgid}`"
+
+
+def utf8_stdio() -> None:
+    """표준 입출력을 UTF-8 로 — POSIX 는 아무것도 하지 않는다(로캘을 그대로 쓴다)."""
