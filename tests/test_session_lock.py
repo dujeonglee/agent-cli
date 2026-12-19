@@ -22,10 +22,10 @@ from agent_cli.session.lock import (
 
 _HOLD = textwrap.dedent(
     """
-    import sys, time
+    import os, sys, time
     from agent_cli.session.lock import claim_session
     claim_session(sys.argv[1])
-    print("held", flush=True)
+    print("held", os.getpid(), flush=True)
     time.sleep(60)
     """
 )
@@ -39,7 +39,10 @@ def holder(tmp_path):
         stdout=subprocess.PIPE,
         text=True,
     )
-    assert proc.stdout.readline().strip() == "held"
+    word, pid = proc.stdout.readline().split()
+    assert word == "held"
+    # 자식이 스스로 알린 pid — Windows venv 의 python.exe 는 실행기라 ``Popen.pid`` 와 다르다
+    proc.own_pid = int(pid)
     yield proc
     proc.kill()
     proc.wait()
@@ -49,7 +52,9 @@ class TestClaimSession:
     def test_first_claim_succeeds_and_records_pid(self, tmp_path):
         claim_session(tmp_path)
         try:
-            assert (tmp_path / "session.lock").read_text() == str(os.getpid())
+            assert (tmp_path / "session.lock").read_text(encoding="utf-8") == str(
+                os.getpid()
+            )
         finally:
             release_session(tmp_path)
 
@@ -65,8 +70,8 @@ class TestClaimSession:
     def test_second_process_is_refused_with_the_holders_pid(self, tmp_path, holder):
         with pytest.raises(SessionBusy) as e:
             claim_session(tmp_path)
-        assert e.value.pid == holder.pid
-        assert f"pid {holder.pid}" in str(e.value)
+        assert e.value.pid == holder.own_pid
+        assert f"pid {holder.own_pid}" in str(e.value)
 
     def test_lock_is_free_once_the_holder_dies(self, tmp_path, holder):
         """No stale lock: the kernel drops it with the process, however it

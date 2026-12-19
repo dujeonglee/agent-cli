@@ -103,7 +103,7 @@ class TestBuiltinSkillContent:
         ${SKILL_DIR} example would get substituted to create-skill's own
         absolute path and the LLM would bake that into new skills.
         """
-        body = _CREATE_SKILL_PATH.read_text()
+        body = _CREATE_SKILL_PATH.read_text(encoding="utf-8")
         assert "${SKILL_DIR}/references/format.md" in body
         assert "read_file" in body.lower()
         # Placeholder-heavy format text must NOT live in the body.
@@ -113,7 +113,7 @@ class TestBuiltinSkillContent:
     def test_create_skill_format_reference_has_literal_placeholders(self):
         """The reference file carries the exact strings the LLM must
         copy into new SKILL.md files."""
-        content = _CREATE_SKILL_FORMAT_REF.read_text()
+        content = _CREATE_SKILL_FORMAT_REF.read_text(encoding="utf-8")
         assert "frontmatter" in content.lower()
         assert "$ARGUMENTS" in content
         assert "${SKILL_DIR}" in content
@@ -124,7 +124,7 @@ class TestBuiltinSkillContent:
         """The reference must describe the `hooks:` frontmatter field so
         LLM-generated skills can use it. Guard: if someone prunes the
         table row, skills silently lose the ability to declare overlays."""
-        content = _CREATE_SKILL_FORMAT_REF.read_text()
+        content = _CREATE_SKILL_FORMAT_REF.read_text(encoding="utf-8")
         assert "| hooks " in content  # table row present
         assert "PreToolUse" in content  # concrete event example
         assert "matcher:" in content  # YAML shape example
@@ -133,7 +133,7 @@ class TestBuiltinSkillContent:
         """Symmetric guard for create-agent: the frontmatter table must
         list the `hooks:` field so /create-agent produces agents that
         can declare overlays."""
-        content = (_BUILTIN_DIR / "create-agent.md").read_text()
+        content = (_BUILTIN_DIR / "create-agent.md").read_text(encoding="utf-8")
         assert "| hooks " in content
 
     def test_create_skill_rendered_prompt_preserves_placeholder_teaching(self):
@@ -151,7 +151,7 @@ class TestBuiltinSkillContent:
         """
         from agent_cli.skills.executor import substitute_arguments
 
-        body = _CREATE_SKILL_PATH.read_text()
+        body = _CREATE_SKILL_PATH.read_text(encoding="utf-8")
         rendered = substitute_arguments(
             body,
             arguments="new-skill describe it",
@@ -190,12 +190,12 @@ class TestBuiltinSkillContent:
         DO/DON'T evidence below.
         """
         # Body must still remind the LLM not to write absolute paths.
-        body_lower = _CREATE_SKILL_PATH.read_text().lower()
+        body_lower = _CREATE_SKILL_PATH.read_text(encoding="utf-8").lower()
         assert "/users/" in body_lower  # anti-example in Task step 5
         assert "never" in body_lower
 
         # Reference carries the full DO/DON'T evidence.
-        ref = _CREATE_SKILL_FORMAT_REF.read_text()
+        ref = _CREATE_SKILL_FORMAT_REF.read_text(encoding="utf-8")
         ref_lower = ref.lower()
         assert "DO" in ref and "Don't" in ref
         assert "never hardcode" in ref_lower or "not portable" in ref_lower
@@ -204,7 +204,7 @@ class TestBuiltinSkillContent:
 
     def test_create_agent_has_format_docs(self):
         path = _BUILTIN_DIR / "create-agent.md"
-        content = path.read_text()
+        content = path.read_text(encoding="utf-8")
         assert "frontmatter" in content.lower()
         assert ".agent-cli/agents/" in content
         assert '"mode": "run"' in content and '"mode": "spawn"' in content
@@ -219,7 +219,7 @@ class TestBuiltinSkillContent:
 
     def test_plan_has_output_template(self):
         path = _BUILTIN_DIR / "plan.md"
-        content = path.read_text()
+        content = path.read_text(encoding="utf-8")
         assert "plan/" in content
         assert "## Tasks" in content
         assert "## Dependencies" in content
@@ -244,7 +244,7 @@ class TestBuiltinSkillContent:
         소환만(일 시키면 회신이 main 을 깨움 — 라우팅은 author 기반), 로스터
         (키)를 orchestrator 에게 인계, 조율은 orchestrator 가 peer message 로.
         main 은 최종 보고/에스컬레이션만 받는다."""
-        body = (_BUILTIN_DIR / "orchestrate.md").read_text()
+        body = (_BUILTIN_DIR / "orchestrate.md").read_text(encoding="utf-8")
         for worker in (
             "code-writer",
             "code-reviewer",

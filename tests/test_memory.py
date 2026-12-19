@@ -93,7 +93,9 @@ class TestStore:
     def test_load_skips_corrupt_line(self, tmp_path):
         memory.add(tmp_path, type="note", summary="ok")
         p = tmp_path / "memory.jsonl"
-        p.write_text(p.read_text() + "{ this is not json\n", encoding="utf-8")
+        p.write_text(
+            p.read_text(encoding="utf-8") + "{ this is not json\n", encoding="utf-8"
+        )
         assert len(memory.load(tmp_path)) == 1  # corrupt line skipped, not fatal
 
     def test_load_none_session_is_empty(self):

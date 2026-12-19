@@ -10,6 +10,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 from agent_cli.prompts.system_prompt import _build_environment_section
 from agent_cli.tools._sensitive import sensitive_reason
 
@@ -32,6 +34,7 @@ def test_case_is_folded_on_darwin(monkeypatch):
     assert sensitive_reason("/nowhere/ID_RSA") == "secret-key filename pattern `id_rsa`"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Linux 의 값 — Windows 는 접는다")
 def test_case_is_kept_elsewhere(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
     assert sensitive_reason(f"{HOME}/.SSH/notes.txt") is None

@@ -79,7 +79,7 @@ def _violations(path: Path) -> list[str]:
 
 def _shell_violations(path: Path) -> list[str]:
     """이음매 2 — 셸을 고르는 일은 osdep 의 것이다: ``shutil.which("bash")`` 를 부르지 않고, ``shell=`` 을
-    거짓 아닌 값으로 주는 호출은 ``executable=`` 을 함께 준다(값은 ``osdep.shell_executable`` 에서)."""
+    거짓 아닌 값으로 주는 호출은 ``executable=`` 을 함께 준다(띄우는 인자는 ``osdep.shell_args`` 에서)."""
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     found: list[str] = []
     for node in ast.walk(tree):

@@ -52,7 +52,7 @@ class TestOverrides:
         ws.save(
             ["vulns.nvd"], [{"id": "user-1", "group": "wifi", "text": "x.corp/g"}], f
         )
-        assert json.loads(f.read_text()) == {
+        assert json.loads(f.read_text(encoding="utf-8")) == {
             "disabled": ["vulns.nvd"],
             "added": [{"id": "user-1", "group": "wifi", "text": "x.corp/g"}],
         }
@@ -87,7 +87,7 @@ class TestOverrides:
 
     def test_unknown_disabled_ids_are_not_stored(self, f):
         ws.save(["gone.id", "vulns.nvd"], [], f)
-        assert json.loads(f.read_text())["disabled"] == ["vulns.nvd"]
+        assert json.loads(f.read_text(encoding="utf-8"))["disabled"] == ["vulns.nvd"]
 
     @pytest.mark.parametrize(
         "bad",
@@ -160,5 +160,5 @@ def test_save_replaces_the_file_atomically_and_leaves_no_temp(tmp_path):
     f = tmp_path / "web_sources.json"
     f.write_text("{garbage")  # 종전 내용이 무엇이든 교체 뒤엔 완전한 JSON
     data = save(["vulns.nvd"], [], path=f)
-    assert json.loads(f.read_text()) == data
+    assert json.loads(f.read_text(encoding="utf-8")) == data
     assert [p.name for p in tmp_path.iterdir()] == ["web_sources.json"]
