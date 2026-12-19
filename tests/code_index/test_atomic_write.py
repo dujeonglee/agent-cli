@@ -422,12 +422,12 @@ class TestNoUnlinkDuringBuild:
         # legitimate and explicitly allowed.
         assert not re.search(r"\bpath\.unlink\b", executable_src), (
             "write_sqlite_index must not unlink the target path — "
-            "use os.replace from a tmp file instead. The previous "
+            "use osdep.replace from a tmp file instead. The previous "
             "unlink + reconnect pattern caused 'disk I/O error' "
             "races under parallel delegate workers."
         )
         # And the atomic rename has to be there.
-        assert "os.replace" in executable_src
+        assert "osdep.replace" in executable_src
 
     def test_target_inode_persists_during_concurrent_writes(self, project, db_path):
         # End-to-end version of the same invariant: observe the

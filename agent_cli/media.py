@@ -29,7 +29,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from agent_cli import images, paths, video
+from agent_cli import images, osdep, paths, video
 from agent_cli.paths import display_path
 
 #: 사용자가 건넨 파일(CLI ``--image`` 의 워크스페이스 밖 파일, 웹 업로드)을 들여오는
@@ -293,7 +293,7 @@ def _keep(tmp: str | None, sha: str, mime: str) -> None:
         _discard(tmp)
         return
     try:
-        os.replace(tmp, dest)
+        osdep.replace(tmp, dest)
     except OSError:
         _discard(tmp)
 

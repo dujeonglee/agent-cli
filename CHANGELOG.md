@@ -136,6 +136,13 @@
 > 줄바꿈을 `\n` 으로 적습니다(`newline="\n"`, 21곳 — 기록·로그·설정과 `edit_file`·`write_file`). Linux·macOS 에서 쓰는
 > 바이트는 같습니다. 가드 테스트가 `osdep` 밖의 줄바꿈 없는 글자 쓰기를 막습니다. agent-board 는 바뀌지 않습니다.
 
+> **v10.190.14 — Linux·macOS 동작 같음: Windows 의 파일 잠금·위치 읽기·바꿔 넣기 (Windows 지원 3단계 3-2, Windows 에서는
+> 아직 돌지 않습니다).** Windows 의 세션 잠금은 `LockFileEx` 로 파일 내용 밖의 1바이트를 잠급니다 — 거절당한 쪽이 쥔
+> 프로세스의 pid 를 읽을 수 있게. 위치 읽기는 위치를 옮겨 읽고 되돌립니다. 임시 파일을 덮어쓰는 일곱 곳(원자 쓰기·그림
+> 보관·정보원 목록·스냅샷·코드 색인·업로드 등)은 새 이름 `osdep.replace` 를 거칩니다 — POSIX 는 지금처럼 `os.replace`
+> 한 번, Windows 는 같은 파일을 동시에 덮어 `PermissionError`(Access is denied)가 나면 짧게 다시 해 봅니다. 가드 테스트가
+> `osdep` 밖의 `os.replace` 를 막습니다. agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야

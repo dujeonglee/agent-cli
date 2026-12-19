@@ -76,6 +76,7 @@ from sse_starlette.sse import EventSourceResponse
 from starlette.background import BackgroundTask
 
 from agent_cli import media as _media
+from agent_cli import osdep
 from agent_cli.command_table import IMAGES_NOT_TAKEN, command_kind, web_input_is_command
 from agent_cli.confirm import ACTION_OF, answer_command
 from agent_cli.constants import EMPTY_WORDS, is_blank_words
@@ -221,7 +222,7 @@ async def _stream_body_to(request: Request, dest: Path) -> int:
                 if chunk:
                     await loop.run_in_executor(None, fh.write, chunk)
                     size += len(chunk)
-        await loop.run_in_executor(None, os.replace, tmp_name, dest)
+        await loop.run_in_executor(None, osdep.replace, tmp_name, dest)
     except BaseException:
         try:
             os.unlink(tmp_name)

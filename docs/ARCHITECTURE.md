@@ -157,8 +157,8 @@ agent_cli/
 │   └── overflow.py          프로바이더별 컨텍스트 초과 감지·`ContextOverflowError`
 ├── osdep/                   OS 마다 다른 일의 한 자리 — 그 밖의 코드는 OS 를 묻지 않는다(OS 고유 모듈을 import 하지 않는다)
 │   ├── __init__.py          규칙(docstring), OS 에 따라 구현을 고르는 한 줄(OS 를 묻는 유일한 자리)과 이름 하나하나의 재수출
-│   ├── posix.py             POSIX 구현 — 파일 잠금, 명령을 돌리는 셸, 프로세스 묶음, 경로 정책의 OS 값(임시 폴더 후보·장치 의사파일·firmlink 접두·대소문자 접기), 터미널 입력, 끝내라는 신호, 글자 입출력의 인코딩, 표준 입출력(POSIX 는 아무것도 하지 않음)
-│   └── windows.py           Windows 구현 — 같은 이름·같은 인자 모양(`tests/test_osdep_parity.py`), 채운 것은 인코딩·표준 입출력, 나머지는 부르면 `NotImplementedError`
+│   ├── posix.py             POSIX 구현 — 파일 잠금·위치 읽기, 바꿔 넣기(`replace`), 명령을 돌리는 셸, 프로세스 묶음, 경로 정책의 OS 값(임시 폴더 후보·장치 의사파일·firmlink 접두·대소문자 접기), 터미널 입력, 끝내라는 신호, 글자 입출력의 인코딩, 표준 입출력(POSIX 는 아무것도 하지 않음)
+│   └── windows.py           Windows 구현 — 같은 이름·같은 인자 모양(`tests/test_osdep_parity.py`), 채운 것은 인코딩·표준 입출력·잠금(파일 내용 밖의 1바이트)·위치 읽기·바꿔 넣기(Access is denied 면 짧게 다시), 나머지는 부르면 `NotImplementedError`
 ├── session/                 세션 디렉터리 저장소 — 맨 아래 층, 위로 아무것도 import 하지 않는다
 │   ├── __init__.py          패키지 표식(docstring) — 아무것도 내보내지 않는다
 │   ├── store.py             세션 디렉터리 배치·메타 `session.jsonl`·목록·resume
@@ -384,9 +384,9 @@ agent-cli.py                 하위 호환 래퍼 — `agent_cli.main.app` 실�
 | 5 | `context/` · `loop/` · `prompts/` · `providers/` · `recovery/` · `subagent/` (한 묶음) |
 | 4 | `command_dispatch` · `dialects/` · `hooks/` · `mcp/` |
 | 3 | `confirm` · `render/` · `tools/` (한 묶음) |
-| 2 | `actor` · `snapshot` · `wake` |
-| 1 | `browser` · `code_index/` · `config` · `instance_file` · `jobs` · `main_input` · `media` · `memory` · `monitor/` · `schedule/` · `session/` · `snapshot_nested` · `terminate` · `verbose` · `web_sources` |
-| 0 | `agent_icon` · `agents/` · `command_table` · `constants` · `ctrl_c` · `extras` · `fsio` · `images` · `item_ids` · `knobs` · `model_check` · `net_errors` · `osdep/` · `paths` · `post/` · `resource_loader` · `session_slots` · `thinking_tags` · `token_estimator` · `video` |
+| 2 | `actor` · `config` · `instance_file` · `memory` · `schedule/` · `session/` · `snapshot` · `verbose` · `wake` |
+| 1 | `browser` · `code_index/` · `fsio` · `jobs` · `main_input` · `media` · `monitor/` · `snapshot_nested` · `terminate` · `web_sources` |
+| 0 | `agent_icon` · `agents/` · `command_table` · `constants` · `ctrl_c` · `extras` · `images` · `item_ids` · `knobs` · `model_check` · `net_errors` · `osdep/` · `paths` · `post/` · `resource_loader` · `session_slots` · `thinking_tags` · `token_estimator` · `video` |
 
 묶음은 둘이다. 줄마다 묶음 안의 모듈 수준 import 를 적는다(`→`).
 

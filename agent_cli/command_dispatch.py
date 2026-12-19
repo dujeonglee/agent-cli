@@ -14,6 +14,7 @@ from pathlib import Path
 
 from rich.markup import escape
 
+from agent_cli import osdep
 from agent_cli.command_table import (
     IMAGES_NOT_TAKEN,
     command_kind,
@@ -915,7 +916,7 @@ def _write_result_file(path: str, answer) -> None:
         )
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(str(answer))
-        os.replace(tmp, target)
+        osdep.replace(tmp, target)
     except OSError as e:
         console.print(
             f"--result-file write failed: {e}",

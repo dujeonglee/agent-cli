@@ -29,6 +29,8 @@ import os
 import tempfile
 from pathlib import Path
 
+from agent_cli import osdep
+
 
 def atomic_write_text(path: Path, text: str) -> None:
     """``text`` 를 ``path`` 에 원자적으로 저장 (유니크 tmp → replace).
@@ -45,7 +47,7 @@ def atomic_write_text(path: Path, text: str) -> None:
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
-            os.replace(tmp, path)  # atomic swap — 독자는 all-or-nothing
+            osdep.replace(tmp, path)  # atomic swap — 독자는 all-or-nothing
         except BaseException:
             try:
                 os.unlink(tmp)
