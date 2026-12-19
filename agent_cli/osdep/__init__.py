@@ -10,8 +10,6 @@ import sys
 
 if sys.platform == "win32":
     from agent_cli.osdep.windows import (
-        DEVICE_FD,
-        DEVICE_PATHS,
         TERMINATE,
         TEXT_ENCODING,
         bash_path,
@@ -23,6 +21,7 @@ if sys.platform == "win32":
         group_size,
         group_stop_hint,
         in_terminal_foreground,
+        is_device,
         native_path,
         on_terminate,
         read_at,
@@ -40,8 +39,6 @@ if sys.platform == "win32":
     )
 else:
     from agent_cli.osdep.posix import (
-        DEVICE_FD,
-        DEVICE_PATHS,
         TERMINATE,
         TEXT_ENCODING,
         bash_path,
@@ -53,6 +50,7 @@ else:
         group_size,
         group_stop_hint,
         in_terminal_foreground,
+        is_device,
         native_path,
         on_terminate,
         read_at,
@@ -70,8 +68,6 @@ else:
     )
 
 __all__ = [
-    "DEVICE_FD",
-    "DEVICE_PATHS",
     "TERMINATE",
     "TEXT_ENCODING",
     "bash_path",
@@ -83,6 +79,7 @@ __all__ = [
     "group_size",
     "group_stop_hint",
     "in_terminal_foreground",
+    "is_device",
     "native_path",
     "on_terminate",
     "read_at",

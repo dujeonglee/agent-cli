@@ -97,17 +97,7 @@ def resolve_within(path: str, *, root: Path | None = None) -> tuple[Path, bool]:
 # 쓰기가 무의미한 장치 의사파일 — 밖이지만 묻지 않는다(v9.26.2). `>/dev/null`
 # 하나가 "워크스페이스 밖" 확인을 띄워 상주 에이전트를 몇 분씩 세웠다(c28435
 # 라이브; 사람이 눌러 줘야 풀렸다). 디스크 상태를 바꿀 수 없는 것만 — 블록
-# 장치(`/dev/disk0`)·`/dev/mem` 류는 여전히 묻는다. 값은 `osdep.DEVICE_PATHS`·`osdep.DEVICE_FD`.
-
-
-def _device_pass(literal: str, resolved: Path) -> bool:
-    """`/dev/stdin` 류는 심링크라 ``resolve()`` 가 `/dev/fd/0` 로 푼다 — 적힌
-    그대로와 풀린 것 둘 다 본다. 적힌 글자 자체도 본다 — Windows 의 ``Path`` 는
-    `/dev/null` 을 `\\dev\\null` 로 읽지만 장치 이름은 셸(Git Bash)의 것이다."""
-    for cand in (literal, str(Path(literal).expanduser()), str(resolved)):
-        if cand in osdep.DEVICE_PATHS or osdep.DEVICE_FD.match(cand):
-            return True
-    return False
+# 장치(`/dev/disk0`)·`/dev/mem` 류는 여전히 묻는다. 판정은 `osdep.is_device`(OS 마다 — Windows 는 적힌 글자로만).
 
 
 # 시스템 임시 디렉터리는 묻지 않는다 (v10.103.0). 봉쇄의 위협 모델은 사고 방지와
@@ -488,7 +478,7 @@ def _writes_a_file(cmd: str, mask: str | None = None) -> bool:
         target = cmd[m.start(1) : m.end(1)].strip("'\";)")
         if target.startswith("&"):
             continue  # fd 복제 — 파일이 아니다
-        if _device_pass(target, Path(target).expanduser().resolve()):
+        if osdep.is_device(target, Path(target).expanduser().resolve()):
             continue
         return True
     return False
@@ -706,7 +696,7 @@ def guard(
         # 풀어도 같다. 장치 판정은 적힌 글자로
         word = osdep.native_path(path)
         resolved, inside = resolve_within(word, root=root)
-        if _allowlisted(resolved) or _device_pass(path, resolved):
+        if _allowlisted(resolved) or osdep.is_device(path, resolved):
             continue
         secret = sensitive_reason(resolved)
         if (inside or _temp_pass(resolved)) and not secret:

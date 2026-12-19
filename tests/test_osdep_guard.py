@@ -352,9 +352,9 @@ def test_path_policy_values_come_from_osdep(monkeypatch, tmp_path):
     monkeypatch.setattr(osdep, "system_temp_dirs", lambda: (str(tmp_path),))
     assert _confine.temp_roots() == frozenset({tmp_path.resolve()})
     fake = "/nowhere/fake-device"
-    assert not _confine._device_pass(fake, Path(fake))
-    monkeypatch.setattr(osdep, "DEVICE_PATHS", frozenset({fake}))
-    assert _confine._device_pass(fake, Path(fake))
+    assert _confine._writes_a_file(f"x > {fake}")
+    monkeypatch.setattr(osdep, "is_device", lambda written, resolved: written == fake)
+    assert not _confine._writes_a_file(f"x > {fake}")
 
 
 def test_the_guard_sees_each_terminal_shape(tmp_path):

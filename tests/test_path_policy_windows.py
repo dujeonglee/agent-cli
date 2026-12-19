@@ -3,7 +3,7 @@
 한 규칙: ``/`` 로 시작하는 경로는 어디서든 Git Bash 의 뜻이다 — 셸 명령의 단어도, 파일 도구의 인자도 같은
 `osdep.native_path` 로 풀고, 판정과 여는 자리가 같은 값을 본다. 번역의 마운트 뿌리와 ``/dev/null`` 의 자리는 그 bash
 의 ``cygpath`` 에게 한 번 묻는다. 민감 경로 비교는 대소문자와 구분자를 접는다. 장치는 Git Bash 의 ``/dev/*`` 이름과
-``\\\\.\\NUL`` 이다. GitHub 의 ``windows-latest`` 에는 Git for Windows 가 깔려 있다.
+``\\\\.\\NUL`` 이고, 적힌 글자로만 본다. GitHub 의 ``windows-latest`` 에는 Git for Windows 가 깔려 있다.
 """
 
 from __future__ import annotations
@@ -53,11 +53,23 @@ class TestValues:
     def test_temp_is_the_user_temp(self):
         assert osdep.system_temp_dirs() == (tempfile.gettempdir(),)
 
-    def test_devices_are_git_bash_names(self):
-        assert "/dev/null" in osdep.DEVICE_PATHS
-        assert r"\\.\NUL" in osdep.DEVICE_PATHS
-        assert osdep.DEVICE_FD.match("/dev/fd/1")
-        assert "NUL" not in osdep.DEVICE_PATHS
+    def test_devices_are_git_bash_names_written(self):
+        null = osdep.native_path("/dev/null")
+        for written in ("/dev/null", "/dev/tty", "/dev/fd/1", null):
+            assert osdep.is_device(written, Path(written))
+        assert null == r"\\.\NUL"
+
+    def test_is_device_does_not_look_at_the_resolved_path(self):
+        assert not osdep.is_device("C:/other/NUL", Path(r"\\.\NUL"))
+        assert not osdep.is_device("NUL", Path(r"\\.\NUL"))
+
+    def test_a_bare_nul_for_a_file_tool_is_asked(self, workspace):
+        """폴더 없는 ``NUL`` 은 장치로 보지 않는다 — Python 은 이것을 NUL 장치(``\\\\.\\NUL``, 작업 폴더 밖)로 열므로
+        밖으로 묻는 쪽으로 틀린다."""
+        from agent_cli.tools import _confine
+
+        denial = _confine.guard(["NUL"], "write_file")
+        assert denial is not None and "outside the workspace" in denial.error
 
 
 class TestNativePath:

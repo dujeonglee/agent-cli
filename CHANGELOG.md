@@ -163,6 +163,7 @@
 > `download_to`·`browser` 의 맨 경로·`monitor` 의 `file`·`snapshot`·`code_index`)도 셸과 같이 풉니다 — `write_file("/tmp/x")`
 > 뒤 `cat /tmp/x` 가 같은 파일을 봅니다(종전에는 Python 이 작업 폴더 드라이브의 `\tmp\x` 로 읽었습니다). 판정과 여는 자리가
 > 같은 경로를 쓰고, 결과에 찍히는 경로는 실제로 연 Windows 경로입니다. 파일 도구의 `/dev/null` 은 NUL 장치입니다.
+> 장치인지는 `osdep.is_device` 가 판정합니다 — Windows 는 적힌 글자로만 봅니다(`NUL`·`C:/x/NUL` 은 장치가 아닙니다).
 > Linux·macOS 동작은 같습니다. agent-board 는 바뀌지 않습니다.
 
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release

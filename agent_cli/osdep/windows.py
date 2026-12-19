@@ -21,6 +21,7 @@ import sys
 import tempfile
 import time
 from ctypes import wintypes
+from pathlib import Path
 
 
 def _missing(name: str) -> NotImplementedError:
@@ -65,9 +66,9 @@ class _NotYet:
 #: 글자 입출력의 인코딩 — 우리가 쓰지 않은 글자(사용자의 파일·다른 프로그램의 출력)도 UTF-8 로 읽는다
 TEXT_ENCODING = "utf-8"
 #: 쓰기가 디스크 상태를 바꿀 수 없는 장치 — Git Bash 의 ``/dev/*`` 이름(POSIX 와 같은 글자)과, 파일 도구가 받은
-#: ``/dev/null`` 을 `native_path` 가 푼 Windows 의 이름 ``\\.\NUL``. 맨 ``NUL`` 은 넣지 않는다 — Git Bash 의
-#: ``> NUL`` 은 ``NUL`` 이라는 파일을 만든다(실측).
-DEVICE_PATHS = frozenset(
+#: ``/dev/null`` 을 `native_path` 가 푼 Windows 의 이름 ``\\.\NUL``(cygpath 의 답). 맨 ``NUL`` 은 넣지 않는다 —
+#: Git Bash 의 ``> NUL`` 은 ``NUL`` 이라는 파일을 만든다(실측).
+_DEVICE_PATHS = frozenset(
     {
         r"\\.\NUL",
         "/dev/null",
@@ -80,8 +81,7 @@ DEVICE_PATHS = frozenset(
         "/dev/tty",
     }
 )
-#: 열린 fd 의 의사파일 — Git Bash 의 ``/dev/fd/N``
-DEVICE_FD = re.compile(r"^/dev/fd/\d+$")
+_DEVICE_FD = re.compile(r"^/dev/fd/\d+$")
 TERMINATE = _NotYet("TERMINATE")
 
 
@@ -326,3 +326,11 @@ def native_path(path: str) -> str:
             rest = [part for part in path[len(prefix) :].split("/") if part]
             return os.path.join(native, *rest)
     return path
+
+
+def is_device(written: str, resolved: Path) -> bool:
+    """쓰기가 디스크 상태를 바꿀 수 없는 장치 의사파일인가 — **적힌 글자로만** 본다(Git Bash 의 ``/dev/*`` 와
+    ``/dev/fd/N``, `native_path` 가 ``/dev/null`` 을 바꿔 준 ``\\\\.\\NUL``). ``resolved`` 는 보지 않는다 — 옛 Windows
+    가 폴더가 붙은 ``NUL``(``C:\\other\\NUL``)을 장치로 풀더라도(Windows 11 에서는 재현되지 않았다) Git Bash 는 그
+    자리에 파일을 만든다. OS 의 풀이에 기대지 않는다."""
+    return written in _DEVICE_PATHS or bool(_DEVICE_FD.match(written))

@@ -11,6 +11,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 #: 글자 입출력의 인코딩 — 사용자의 파일·다른 프로그램의 출력처럼 우리가 쓰지 않은 글자를 읽을 때 넘긴다. POSIX 는
 #: None(정하지 않는다 = 로캘의 인코딩 — 옮겨 오기 전과 같다). 우리가 쓴 파일은 이것이 아니라 언제나 UTF-8 이다.
@@ -42,7 +43,7 @@ def system_temp_dirs() -> tuple[str, ...]:
 
 
 #: 쓰기가 디스크 상태를 바꿀 수 없는 장치 의사파일 (옛 자리: ``tools/_confine.py`` 의 ``_DEVICE_PASS``)
-DEVICE_PATHS = frozenset(
+_DEVICE_PATHS = frozenset(
     {
         "/dev/null",
         "/dev/zero",
@@ -55,7 +56,7 @@ DEVICE_PATHS = frozenset(
     }
 )
 #: 열린 fd 의 의사파일 (옛 자리: ``tools/_confine.py`` 의 ``_DEV_FD``)
-DEVICE_FD = re.compile(r"^/dev/fd/\d+$")
+_DEVICE_FD = re.compile(r"^/dev/fd/\d+$")
 
 # APFS firmlink: ``/System/Volumes/Data/Users/x`` 와 ``/Users/x`` 는 같은 파일인데
 # ``resolve()`` 가 접지 않는다. 떼지 않으면 사전을 그냥 지나간다(실측 확인).
@@ -213,3 +214,13 @@ def startup_problem() -> str | None:
 def native_path(path: str) -> str:
     """Git Bash 모양의 경로를 이 OS 의 경로로 — POSIX 는 적힌 그대로다(셸과 Python 이 같은 경로를 본다)."""
     return path
+
+
+def is_device(written: str, resolved: Path) -> bool:
+    """쓰기가 디스크 상태를 바꿀 수 없는 장치 의사파일인가 — 적힌 글자·``~`` 를 푼 글자·풀린 결과 중 하나라도.
+    ``/dev/stdin`` 류는 심볼릭 링크라 ``resolve()`` 가 ``/dev/fd/0`` 로 푼다. (옛 자리: ``tools/_confine.py`` 의
+    ``_device_pass``)"""
+    for cand in (written, str(Path(written).expanduser()), str(resolved)):
+        if cand in _DEVICE_PATHS or _DEVICE_FD.match(cand):
+            return True
+    return False

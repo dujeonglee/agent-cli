@@ -17,6 +17,7 @@ import pytest
 from rich.console import Console
 
 import agent_cli.render as render_mod
+from agent_cli import osdep
 from agent_cli.render.minimal import MinimalRenderer
 from agent_cli.tools import _confine, shell
 from agent_cli.tools.edit_file import tool_edit_file
@@ -600,7 +601,7 @@ def _blocked(cmd: str, ws: pathlib.Path) -> list[str]:
     for p in _confine.extract_shell_paths(cmd):
         res, inside = _confine.resolve_within(p, root=ws)
         if sensitive_reason(res) or not (
-            inside or _confine._device_pass(p, res) or _confine._temp_pass(res)
+            inside or osdep.is_device(p, res) or _confine._temp_pass(res)
         ):
             out.append(str(res))
     return out
