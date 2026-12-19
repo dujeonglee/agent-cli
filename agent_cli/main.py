@@ -2159,6 +2159,7 @@ def update(
         ],
         capture_output=True,
         text=True,
+        encoding=osdep.TEXT_ENCODING,
         check=False,
     )
     if r.returncode != 0:
@@ -2207,6 +2208,7 @@ def update(
             ],
             capture_output=True,
             text=True,
+            encoding=osdep.TEXT_ENCODING,
             check=False,
         )
         wheels = list(Path(d).glob("*.whl"))

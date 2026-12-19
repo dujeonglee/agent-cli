@@ -45,6 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
+from agent_cli import osdep
 from agent_cli.snapshot_nested import (
     Manifest,
     NestedRepos,
@@ -197,7 +198,12 @@ def _probe_git() -> tuple[str | None, str]:
         return "git_missing", "git not found"
     try:
         out = subprocess.run(
-            [exe, "--version"], capture_output=True, text=True, timeout=10, check=False
+            [exe, "--version"],
+            capture_output=True,
+            text=True,
+            encoding=osdep.TEXT_ENCODING,
+            timeout=10,
+            check=False,
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError) as exc:
         return "git_broken", f"git --version failed: {exc}"
@@ -292,6 +298,7 @@ class GitSnapshot:
             input=input,
             capture_output=True,
             text=True,
+            encoding=osdep.TEXT_ENCODING,
             timeout=timeout,
             check=False,
         )
@@ -390,6 +397,7 @@ class GitSnapshot:
                     env=env,
                     capture_output=True,
                     text=True,
+                    encoding=osdep.TEXT_ENCODING,
                     timeout=60,
                     check=False,
                 )

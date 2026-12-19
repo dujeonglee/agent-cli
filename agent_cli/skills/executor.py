@@ -65,6 +65,7 @@ def _execute_shell_inject(m: re.Match) -> str:
             executable=osdep.shell_executable(bash=False),
             capture_output=True,
             text=True,
+            encoding=osdep.TEXT_ENCODING,
             timeout=SHELL_COMMAND_TIMEOUT,
             check=False,
         )

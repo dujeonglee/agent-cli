@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from agent_cli import osdep
 from agent_cli.code_index.callgraph import callees_of, callers_of
 
 
@@ -79,7 +80,7 @@ def cmd_slice(
     def read_lines(rel: str, line: int, end_line: int) -> str:
         path = root / rel
         try:
-            txt = path.read_text(errors="replace")
+            txt = path.read_text(encoding=osdep.TEXT_ENCODING, errors="replace")
         except OSError as e:
             return f"<could not read {rel}: {e}>"
         lines = txt.splitlines()

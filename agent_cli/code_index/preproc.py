@@ -29,6 +29,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from agent_cli import osdep
 from agent_cli.code_index import _unifdef
 from agent_cli.code_index.schema import SCHEMA_VERSION
 
@@ -211,7 +212,7 @@ def parse_defs_file(path: Path) -> list[str]:
     flags: list[str] = []
     if not path.is_file():
         return flags
-    for raw in path.read_text().splitlines():
+    for raw in path.read_text(encoding=osdep.TEXT_ENCODING).splitlines():
         line = raw.split("//", 1)[0].strip()
         if not line:
             continue
@@ -237,7 +238,9 @@ def collect_unknown_configs(root: Path, explicit: set[str]) -> list[str]:
         if p.suffix not in (".c", ".h") or not p.is_file():
             continue
         try:
-            for m in CONFIG_RE.finditer(p.read_text(errors="replace")):
+            for m in CONFIG_RE.finditer(
+                p.read_text(encoding=osdep.TEXT_ENCODING, errors="replace")
+            ):
                 seen.add(m.group(0))
         except OSError:
             pass
@@ -457,6 +460,7 @@ def _apply_unifdef(text: str, unifdef_flags: list[str]) -> str:
             input=text,
             capture_output=True,
             text=True,
+            encoding=osdep.TEXT_ENCODING,
             check=False,
         )
         # unifdef returns 0 (unchanged) or 1 (changed) on success,
