@@ -8,6 +8,7 @@ import re
 import select
 import shutil
 import signal
+import subprocess
 import sys
 import tempfile
 
@@ -137,3 +138,48 @@ def die_by_terminate():
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
     os.kill(os.getpid(), signal.SIGTERM)
     raise SystemExit(128 + signal.SIGTERM)  # 신호가 막혀 있던 드문 경우의 대비
+
+
+def group_popen_kwargs() -> dict:
+    """명령을 자기 프로세스 묶음으로 띄우는 ``Popen`` 인자. (옛 자리: ``jobs.py``·``tools/shell.py``·``hooks/shell.py`` 의
+    ``start_new_session=True``)"""
+    return {"start_new_session": True}
+
+
+def signal_group(pgid: int, *, hard: bool) -> None:
+    """묶음 전체에 끝내라는 신호 — ``hard`` 면 강제. ``ProcessLookupError``·``PermissionError`` 는 그대로 올린다.
+    (옛 자리: ``jobs.py`` ``ProcHandle``·``GroupHandle`` 과 ``tools/shell.py`` ``stop_group`` 의 ``os.killpg``)"""
+    os.killpg(pgid, signal.SIGKILL if hard else signal.SIGTERM)
+
+
+def group_alive(pgid: int) -> bool:
+    """프로세스 그룹에 살아 있는 프로세스가 있는가 — 신호 0 (보내지 않고 확인만). (옛 자리: ``jobs.group_alive``)"""
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # 있다 — 다른 사용자 것이라 신호는 못 보낸다
+    return True
+
+
+def group_size(pgid: int) -> int:
+    """그룹의 프로세스 수 — 넘겨받을 때 결과 한 줄에 적는다(`ps`, 실패하면 1). (옛 자리: ``jobs.group_size``)"""
+    try:
+        out = subprocess.run(
+            ["ps", "-A", "-o", "pgid="],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return 1
+    n = sum(1 for ln in out.split() if ln.strip() == str(pgid))
+    return max(n, 1)
+
+
+def group_stop_hint(pgid: int) -> str:
+    """모델이 그 묶음을 멈추는 명령 — ``--`` 는 음수를 신호 번호로 읽지 않게 하는 표기다. (옛 자리: ``jobs.py``
+    ``ProcHandle.stop_hint``·``GroupHandle.stop_hint``)"""
+    return f"`kill -- -{pgid}`"

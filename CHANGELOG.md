@@ -95,6 +95,15 @@
 > 종료 상태(신호 15, 막혀 있으면 143)도 같습니다. 가드 테스트가 `osdep` 밖의 `signal.pthread_kill` 과 `terminate.py`
 > 안의 SIGTERM 다루기를 막습니다. 지금 값을 고정하는 테스트를 더했습니다. agent-board 는 바뀌지 않습니다.
 
+> **v10.190.8 — 동작 같음: 프로세스 묶음을 `agent_cli/osdep` 으로 옮겼습니다 (Windows 지원 1단계, 이음매 1 — 1단계의
+> 끝).** 명령을 자기 묶음으로 띄우기(`osdep.group_popen_kwargs`), 묶음째 끝내기(`osdep.signal_group`), 살아 있나·몇 개인가
+> (`osdep.group_alive`·`osdep.group_size`), 모델에게 보이는 멈추는 법(`osdep.group_stop_hint` — 글자 그대로)을 옛 자리의
+> 문장 그대로 옮겼습니다. 부드럽게 → 세게의 순서·유예·넘겨받기 판정은 그대로입니다. 묶음이 없는 플랫폼을 위한
+> `stop_group` 의 빈 가지는 지웠습니다(POSIX 에서 돌지 않았습니다 — Windows 구현과 함께 `osdep` 안에서 정합니다).
+> 가드 테스트가 `osdep` 밖의 `os.killpg`·`start_new_session=`·`signal.SIGTERM`·`signal.SIGKILL` 을 막습니다. 기존 테스트
+> 한 파일은 가져오는 이름만 바뀌었습니다(단언은 그대로). 지금 값을 고정하는 테스트를 더했습니다. agent-board 는
+> 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야
