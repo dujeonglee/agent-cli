@@ -584,10 +584,17 @@ v10.66.0 부터 있던 `python` 도구(호출 사이에 변수·데이터가 남
 - **Windows**: 자격 증명 관리자(`~/AppData/Roaming/Microsoft/Credentials`·`~/AppData/Local/Microsoft/Credentials`),
   DPAPI 마스터 키(`~/AppData/Roaming/Microsoft/Protect`), `~/AppData/Roaming/gcloud`, GitHub CLI 의
   `~/AppData/Roaming/GitHub CLI/hosts.yml`, PowerShell 히스토리(`…/PSReadLine/ConsoleHost_history.txt`)도 사전에 있습니다
-  (목록은 하나라 다른 OS 에서는 맞을 일이 없습니다). 대소문자와 구분자(`\`·`/`)를 접어 비교합니다. `shell` 명령의 경로는
-  Git Bash 의 뜻으로 풉니다 — `/c/Users/…` 는 `C:\Users\…`, `/tmp` 는 `%TEMP%`, 그 밖의 `/…` 는 Git 설치 자리 아래
-  (마운트 뿌리는 처음 필요할 때 그 bash 의 `cygpath` 에게 한 번 묻고, 묻지 못하면 번역하지 않아 밖으로 묻습니다).
-  장치는 Git Bash 의 `/dev/null` 류만입니다(`> NUL` 은 파일을 만듭니다). 파일 도구의 경로는 Python 이 여는 그대로 풉니다.
+  (목록은 하나라 다른 OS 에서는 맞을 일이 없습니다). 대소문자와 구분자(`\`·`/`)를 접어 비교합니다.
+- **Windows 의 `/…` 경로는 어디서든 Git Bash 의 뜻입니다** — `shell`·`monitor` 명령의 경로도, 파일 도구의 경로 인자
+  (`read_file`·`edit_file`·`write_file`·`view_image`·`view_video`·`fetch` 의 `download_to`·`browser` 의 맨 경로·
+  `monitor` 의 `file`·`snapshot`·`code_index` 의 `path`)도 같습니다. `/c/Users/…` 는 `C:\Users\…`, `/tmp` 는 `%TEMP%`,
+  `/dev/null` 은 NUL 장치, 그 밖의 `/…` 는 Git 설치 자리 아래입니다 — 그래서 `write_file("/tmp/x")` 뒤 `cat /tmp/x` 가
+  같은 파일을 봅니다. 마운트 뿌리와 `/dev/null` 의 자리는 처음 필요할 때 그 bash 의 `cygpath` 에게 한 번 묻고, 묻지
+  못하면 번역하지 않아 밖으로 묻습니다. 결과에 찍히는 경로는 실제로 연 Windows 경로입니다. Windows 에서 장치는
+  적힌 `/dev/*` 이름(과 `/dev/null` 이 풀린 NUL 장치)으로만 봅니다 — 풀린 결과는 보지 않으므로 `NUL`·`C:/x/NUL` 은
+  장치로 통과하지 않습니다(Git Bash 의 `> NUL` 은 파일을 만듭니다). 번역하지 않는 것: `browser` 의
+  `file:///c/…` URL(Windows 표준은 `file:///C:/…`), CLI 인자(Git Bash 가 띄울 때 이미 Windows 경로로 바꿔 넘깁니다),
+  MCP 도구의 인자(그 서버가 엽니다).
 
 ## 모델 권장 사양
 

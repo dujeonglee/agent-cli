@@ -10,6 +10,7 @@ import zlib
 from pathlib import Path
 from typing import ClassVar
 
+from agent_cli import osdep
 from agent_cli.tools.base import RunContext, Tool
 from agent_cli.tools.result import ToolResult
 
@@ -344,6 +345,7 @@ def _read_one(
 
 class ReadFileTool(Tool):
     name = "read_file"
+    path_args = ("path",)
     # v10.77.0 (docs/vision/DESIGN.md §12 · 개정안 E): 모드는 한 번만 말한다.
     # 사용 안내 블록(번호 목록·호출 예시·방언 문단·code_index Flow)은 16런에서
     # stat 1회만 따랐다 — 지웠다. 이미지는 view_image 의 일.
@@ -405,7 +407,8 @@ class ReadFileTool(Tool):
         absolute 1-based line numbers, so the line ranges the nudge quotes map
         straight onto this path."""
         path = args.get("path")
-        return path if isinstance(path, str) else ""
+        # 루프가 넘기는 것은 적힌 호출이다 — 도구가 연 자리와 같게 푼다(`Tool.run` 과 같은 번역)
+        return osdep.native_path(path) if isinstance(path, str) else ""
 
     def touched_paths(self, action_input: dict) -> list[str]:
         p = self.strip_prefix(action_input).get("path")

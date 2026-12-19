@@ -152,6 +152,7 @@ def tool_write_file(args: dict, *, owner: str = "main", stopped=None) -> ToolRes
 
 class WriteFileTool(Tool):
     name = "write_file"
+    path_args = ("path",)
     # The edit-vs-write rule lives HERE and only here (v10.13.0): this is where
     # the choice is made, and ``edit_file`` sits right above it in the prompt.
     # It used to be told four times — twice contradicting itself ("a NEW file

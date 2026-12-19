@@ -32,6 +32,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from agent_cli import osdep
 from agent_cli.paths import display_path
 from agent_cli.tools.result import ToolResult
 
@@ -420,6 +421,10 @@ class Tool(ABC):
     #: 고른다). 손으로 쓴다(첫 문장 발췌 아님). ``deferred`` 인데 비어 있으면 등록
     #: 시점에 실패한다 — 조용히 전문으로 되돌리지 않는다(``registry.check_deferred``).
     summary: str = ""
+    #: 경로를 받는 인자의 이름 — :meth:`run` 이 ``_run`` 에 넘기기 전에 `osdep.native_path` 로 푼다(Windows 에서
+    #: ``/`` 로 시작하는 경로는 어디서든 Git Bash 의 뜻; POSIX 는 그대로). 도구 안의 판정과 여는 자리가 같은 값을 본다.
+    #: 스키마(모델이 보는 것)는 바꾸지 않는다.
+    path_args: tuple[str, ...] = ()
 
     @property
     def key_prefix(self) -> str:
@@ -617,6 +622,13 @@ class Tool(ABC):
         hand standard keys to :meth:`_run`. ``ctx`` carries the per-call loop
         context (:class:`RunContext`); tools that do not need it ignore it."""
         std = self.strip_prefix(args)
+        if self.path_args and isinstance(std, dict):
+            std = {
+                k: osdep.native_path(v)
+                if k in self.path_args and isinstance(v, str)
+                else v
+                for k, v in std.items()
+            }
         err = self.validate(std) if isinstance(std, dict) else None
         if err:
             return ToolResult(False, error=err)

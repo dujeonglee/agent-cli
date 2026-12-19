@@ -500,6 +500,7 @@ def tool_edit_file(args: dict, *, owner: str = "main", stopped=None) -> ToolResu
 
 class EditFileTool(Tool):
     name = "edit_file"
+    path_args = ("path",)
     # v10.77.0: op 이 `op` 인자의 값이라는 것과 인자 이름을 백틱으로 밝힌다,
     # ref 출처는 여기 한 곳, legacy(lines=[] 로 삭제) 광고는 지움.
     description = (

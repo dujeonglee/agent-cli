@@ -17,6 +17,7 @@ import pytest
 from rich.console import Console
 
 import agent_cli.render as render_mod
+from agent_cli import osdep
 from agent_cli.render.minimal import MinimalRenderer
 from agent_cli.tools import _confine, shell
 from agent_cli.tools.edit_file import tool_edit_file
@@ -219,17 +220,17 @@ class TestDevicePseudoFiles:
         """``2>/tmp/err.log`` — 종전엔 ``2>`` 토큰이 통째로 버려져 밖으로 쓰는
         stderr 리다이렉션이 게이트를 비켜갔다."""
         _, outside = confined
-        cmd = f"make 2>{outside}/err.log"
+        cmd = f"make 2>{outside.as_posix()}/err.log"
         paths = _confine.extract_shell_paths(cmd)
-        assert f"{outside}/err.log" in paths
+        assert f"{outside.as_posix()}/err.log" in paths
         denial = _confine.guard(paths, "shell", command=cmd)
         assert denial is not None and "outside the workspace" in denial.error
 
     def test_file_redirect_still_makes_the_segment_mutating(self, confined, tmp_path):
         out = tmp_path / "outside" / "out.txt"
-        cmd = f"cat /tmp/a.log > {out}"
+        cmd = f"cat /tmp/a.log > {out.as_posix()}"
         paths = _confine.extract_shell_paths(cmd)
-        assert str(out) in paths
+        assert out.as_posix() in paths
 
     def test_block_device_still_gated(self, confined):
         denial = _confine.guard(["/dev/disk0"], "shell", command="dd of=/dev/disk0")
@@ -538,7 +539,9 @@ class TestDangerousInTempDirs:
     def test_temp_targets_pass(self, tmp_path, cmd):
         from agent_cli.tools.shell import _DANGEROUS_KEYWORDS, confirm_dangerous
 
-        cmd = cmd.format(t=tmp_path / "systmp", ws=_confine.workspace_root())
+        cmd = cmd.format(
+            t=(tmp_path / "systmp").as_posix(), ws=_confine.workspace_root().as_posix()
+        )
         assert _confine.temp_targets_only(cmd, _DANGEROUS_KEYWORDS)
         assert (
             confirm_dangerous(cmd) is None
@@ -564,7 +567,7 @@ class TestDangerousInTempDirs:
     def test_ambiguous_or_outside_still_asks(self, tmp_path, cmd):
         from agent_cli.tools.shell import _DANGEROUS_KEYWORDS, confirm_dangerous
 
-        cmd = cmd.format(t=tmp_path / "systmp")
+        cmd = cmd.format(t=(tmp_path / "systmp").as_posix())
         assert not _confine.temp_targets_only(cmd, _DANGEROUS_KEYWORDS)
         denied = confirm_dangerous(cmd)
         assert denied is not None and "confirm" in denied.error
@@ -575,12 +578,14 @@ class TestDangerousInTempDirs:
         _, outside = confined
         link = tmp_path / "systmp" / "link"
         link.symlink_to(outside, target_is_directory=True)
-        assert not _confine.temp_targets_only(f"rm -rf {link}/x", _DANGEROUS_KEYWORDS)
+        assert not _confine.temp_targets_only(
+            f"rm -rf {link.as_posix()}/x", _DANGEROUS_KEYWORDS
+        )
 
     def test_tool_shell_removes_a_temp_file_without_prompt(self, tmp_path):
         target = tmp_path / "systmp" / "gone.txt"
         target.write_text("x")
-        r = tool_shell({"command": f"rm {target}"})
+        r = tool_shell({"command": f"rm {target.as_posix()}"})
         assert r.success, r.error
         assert not target.exists()
 
@@ -596,7 +601,7 @@ def _blocked(cmd: str, ws: pathlib.Path) -> list[str]:
     for p in _confine.extract_shell_paths(cmd):
         res, inside = _confine.resolve_within(p, root=ws)
         if sensitive_reason(res) or not (
-            inside or _confine._device_pass(p, res) or _confine._temp_pass(res)
+            inside or osdep.is_device(p, res) or _confine._temp_pass(res)
         ):
             out.append(str(res))
     return out
