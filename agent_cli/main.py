@@ -90,6 +90,8 @@ def _main(
     ),
 ) -> None:
     """AI agent CLI with ReAct pattern."""
+    # 모든 명령이 지나는 자리 — Windows 는 표준 입출력을 UTF-8 로(POSIX 는 아무것도 하지 않는다)
+    osdep.utf8_stdio()
 
 
 # Bind addresses for which auto-opening a browser on THIS machine makes sense:
@@ -2003,7 +2005,7 @@ def stats(
         typer.echo(text, nl=False)
         return
     try:
-        out.write_text(text, encoding="utf-8")
+        out.write_text(text, encoding="utf-8", newline="\n")
     except OSError as e:
         fail(f"Cannot write {out}: {e.strerror or type(e).__name__}")
     console.print(

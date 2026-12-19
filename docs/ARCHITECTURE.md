@@ -70,7 +70,7 @@ agent_cli/
 ├── knobs.py                 세션 노브 선언 `KNOBS` 하나에서 env·CLI 플래그·web 칩 표면을 파생 (docs/knobs/DESIGN.md)
 ├── constants.py             공용 상수와 작은 판정 함수(`parse_duration`·`format_duration`·`open_debts`·env 노브 읽기)
 ├── paths.py                 `.agent-cli` 경로의 단일 소스 — 프로젝트·유저·세션·그림 보관소·스크래치 디렉터리, 모델에게 보이는 경로 표기(`display_path`)
-├── fsio.py                  파일 저장 패턴 셋의 소유자 — 원자 교체(`atomic_write_*`)·가드 append(`append_line`)
+├── fsio.py                  파일 저장 패턴 셋의 소유자 — 원자 교체(`atomic_write_*`)·가드 append(`append_line`) — 우리가 쓰는 글자는 어디서나 UTF-8·줄바꿈 `\n`(글자 모드 쓰기는 모두 `newline="\n"`)
 ├── resource_loader.py       여러 경로에서 frontmatter 있는 .md 를 우선순위로 찾는 `ResourceLoader` (스킬·에이전트·지시사항)
 ├── extras.py                선택 의존성(extra) 설치 안내 — 빠진 패키지 이름을 설치 메타데이터에서 읽어 직접 댄다
 ├── net_errors.py            `requests` 예외 사슬 순회와 TLS 사유 한 줄 — 도구 층·공급자 층이 같이 쓴다(표준 라이브러리만 import)
@@ -157,8 +157,8 @@ agent_cli/
 │   └── overflow.py          프로바이더별 컨텍스트 초과 감지·`ContextOverflowError`
 ├── osdep/                   OS 마다 다른 일의 한 자리 — 그 밖의 코드는 OS 를 묻지 않는다(OS 고유 모듈을 import 하지 않는다)
 │   ├── __init__.py          규칙(docstring), OS 에 따라 구현을 고르는 한 줄(OS 를 묻는 유일한 자리)과 이름 하나하나의 재수출
-│   ├── posix.py             POSIX 구현 — 파일 잠금, 명령을 돌리는 셸, 프로세스 묶음, 경로 정책의 OS 값(임시 폴더 후보·장치 의사파일·firmlink 접두·대소문자 접기), 터미널 입력, 끝내라는 신호, 글자 입출력의 인코딩
-│   └── windows.py           Windows 구현 — 같은 이름·같은 인자 모양(`tests/test_osdep_parity.py`), 지금은 부르면 `NotImplementedError`
+│   ├── posix.py             POSIX 구현 — 파일 잠금, 명령을 돌리는 셸, 프로세스 묶음, 경로 정책의 OS 값(임시 폴더 후보·장치 의사파일·firmlink 접두·대소문자 접기), 터미널 입력, 끝내라는 신호, 글자 입출력의 인코딩, 표준 입출력(POSIX 는 아무것도 하지 않음)
+│   └── windows.py           Windows 구현 — 같은 이름·같은 인자 모양(`tests/test_osdep_parity.py`), 채운 것은 인코딩·표준 입출력, 나머지는 부르면 `NotImplementedError`
 ├── session/                 세션 디렉터리 저장소 — 맨 아래 층, 위로 아무것도 import 하지 않는다
 │   ├── __init__.py          패키지 표식(docstring) — 아무것도 내보내지 않는다
 │   ├── store.py             세션 디렉터리 배치·메타 `session.jsonl`·목록·resume

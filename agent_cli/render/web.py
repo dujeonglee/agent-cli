@@ -1141,7 +1141,7 @@ class WebRenderer(Renderer):
         try:
             with (
                 self._scope_log_lock,
-                open(self._scope_log_path, "a", encoding="utf-8") as f,
+                open(self._scope_log_path, "a", encoding="utf-8", newline="\n") as f,
             ):
                 f.write(line + "\n")
         except OSError:

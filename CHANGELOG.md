@@ -130,6 +130,12 @@
 > 이음매마다 채웁니다. 두 구현의 이름·인자 모양이 같은지 테스트가 지킵니다. CI 에 `windows-latest`(목록 파일
 > `tests/windows.txt` 의 테스트만)와 `macos-latest`(유닛 스위트 전체) 작업을 더했습니다. agent-board 는 바뀌지 않습니다.
 
+> **v10.190.13 — Linux·macOS 동작 같음: Windows 의 글자 인코딩·표준 입출력·줄바꿈 (Windows 지원 3단계 3-1, Windows
+> 에서는 아직 돌지 않습니다).** Windows 에서는 우리가 쓰지 않은 글자도 UTF-8 로 읽고(`osdep.TEXT_ENCODING`), 모든 명령의
+> 시작에서 표준 입출력을 UTF-8 로 맞춥니다(`osdep.utf8_stdio` — POSIX 는 아무것도 하지 않습니다). 글자 모드로 쓰는 곳은 모두
+> 줄바꿈을 `\n` 으로 적습니다(`newline="\n"`, 21곳 — 기록·로그·설정과 `edit_file`·`write_file`). Linux·macOS 에서 쓰는
+> 바이트는 같습니다. 가드 테스트가 `osdep` 밖의 줄바꿈 없는 글자 쓰기를 막습니다. agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야

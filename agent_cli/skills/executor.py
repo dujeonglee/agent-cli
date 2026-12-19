@@ -408,7 +408,7 @@ class SkillLoop(LoopKind):
         if self.skill_ctx is not None and output:
             try:
                 (self.skill_ctx.session_dir / "result.md").write_text(
-                    output, encoding="utf-8"
+                    output, encoding="utf-8", newline="\n"
                 )
             except Exception:
                 pass

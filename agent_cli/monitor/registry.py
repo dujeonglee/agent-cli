@@ -432,6 +432,7 @@ class MonitorRegistry:
             self._path.write_text(
                 json.dumps({"monitors": rows}, ensure_ascii=False, indent=2),
                 encoding="utf-8",
+                newline="\n",
             )
         except OSError:
             pass

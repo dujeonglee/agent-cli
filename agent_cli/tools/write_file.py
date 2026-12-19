@@ -104,7 +104,7 @@ def tool_write_file(args: dict, *, owner: str = "main", stopped=None) -> ToolRes
         # Judge small-overwrite BEFORE writing — the old content is gone after.
         is_small, old_content, nudge = _small_overwrite_analysis(path, content)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(content, encoding="utf-8")
+        p.write_text(content, encoding="utf-8", newline="\n")
         all_lines = content.split("\n")
         total = len(all_lines)
         header = f"File saved: {path} ({total} lines, {len(content):,} bytes)"

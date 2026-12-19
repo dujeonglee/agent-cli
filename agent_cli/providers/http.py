@@ -799,7 +799,7 @@ def run_sse_stream(
     dump = None
     if dump_path:
         try:
-            dump = open(dump_path, "a", encoding="utf-8")  # noqa: SIM115 — 루프 내내 열어 둔다
+            dump = open(dump_path, "a", encoding="utf-8", newline="\n")  # noqa: SIM115 — 루프 내내 열어 둔다
             dump.write(f"\n### stream {datetime.now(timezone.utc).isoformat()}\n")
         except OSError:
             dump = None

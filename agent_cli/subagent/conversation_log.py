@@ -21,7 +21,7 @@ def append(lines) -> None:
     for owner, payload in lines:
         try:
             owner.home_dir.mkdir(parents=True, exist_ok=True)
-            with path_of(owner.home_dir).open("a", encoding="utf-8") as f:
+            with path_of(owner.home_dir).open("a", encoding="utf-8", newline="\n") as f:
                 f.write(json.dumps(payload, ensure_ascii=False) + "\n")
         except OSError:
             pass

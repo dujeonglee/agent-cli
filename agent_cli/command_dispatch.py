@@ -913,7 +913,7 @@ def _write_result_file(path: str, answer) -> None:
         fd, tmp = tempfile.mkstemp(
             prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent or ".")
         )
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(str(answer))
         os.replace(tmp, target)
     except OSError as e:

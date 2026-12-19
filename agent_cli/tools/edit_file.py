@@ -395,7 +395,7 @@ def apply_edits_batch_parts(
             part["content"] += "\n\n" + msg
         return ToolResult(True, output=msg), parts
     try:
-        Path(path).write_text(result_text, encoding="utf-8")
+        Path(path).write_text(result_text, encoding="utf-8", newline="\n")
     except Exception as e:
         return _all(f'edit_file: cannot write "{path}": {e}')
 

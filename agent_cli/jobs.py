@@ -310,6 +310,7 @@ class JobRegistry:
             "(left running by a foreground command; output was redirected by the "
             "command; not captured)\n",
             encoding="utf-8",
+            newline="\n",
         )
         job = Job(
             id=job_id,
@@ -563,7 +564,9 @@ class JobRegistry:
                     f"\n[job #{job.id} exited {_rc_text(job)} after {job.elapsed()}]\n"
                 )
             try:
-                with (self._cwd / job.log).open("a", encoding="utf-8") as f:
+                with (self._cwd / job.log).open(
+                    "a", encoding="utf-8", newline="\n"
+                ) as f:
                     f.write(line)
             except OSError:
                 pass

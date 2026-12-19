@@ -2,3 +2,16 @@
 # 3단계의 차례마다 그 이음매의 테스트를 더한다. 목록 밖의 파일은 아직 Windows 에서 돌리지 않는다.
 # test_osdep_guard.py 는 3-4(경로 정책)에서 — 장치 의사파일 값이 생긴 뒤에 돈다.
 tests/test_osdep_parity.py
+# 3-1: 인코딩·표준 입출력·줄바꿈
+tests/test_stdio_utf8.py
+tests/test_newline_now.py
+tests/test_history_title_encoding.py
+# 3-1: Windows CI 에서 통째로 통과한 기존 파일
+tests/test_edit_crlf_now.py
+tests/test_edit_golden.py
+tests/test_web_sources.py
+tests/test_edit_refs.py
+tests/test_read_file.py
+tests/test_scratch_dir.py
+# 아직 아님 — test_fsio.py·test_web_instance_file.py: 동시에 바꿔 넣기(os.replace)가 Windows 에서 Access is denied,
+#   test_fsio.py 의 테스트 둘은 인코딩 없이 읽는다 / test_memory.py: 시스템 프롬프트가 셸을 읽는다(3-3)

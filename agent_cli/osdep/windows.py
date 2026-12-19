@@ -1,12 +1,14 @@
-"""Windows 구현 — 아직 없다(3단계에서 이음매마다 채운다).
+"""Windows 구현 — 3단계에서 이음매마다 채운다. 채운 것: 글자 입출력의 인코딩(`TEXT_ENCODING`)·표준 입출력(`utf8_stdio`).
 
-이름은 `posix` 와 같은 22개이고 함수의 인자 모양도 같다(`tests/test_osdep_parity.py` 가 지킨다). 함수는 부르면
+이름은 `posix` 와 같고 함수의 인자 모양도 같다(`tests/test_osdep_parity.py` 가 지킨다). 아직 채우지 않은 함수는 부르면
 `NotImplementedError` 를 던진다. 상수는 import 는 되되 쓰면(비교·포함·속성·참거짓·되풀이·경로·글자) 같은 오류를
 던지는 자리표시다 — 값이 없다는 것이 조용히 지나가지 않게. 모듈 수준에서 불리는 함수(`shell_executable`)도 던지지 않고
 그 자리표시를 돌려준다(import 가 깨지지 않게). POSIX 전용 모듈(``fcntl``·``termios`` 등)은 import 하지 않는다.
 """
 
 from __future__ import annotations
+
+import sys
 
 
 def _missing(name: str) -> NotImplementedError:
@@ -48,7 +50,8 @@ class _NotYet:
         raise _missing(self._name)
 
 
-TEXT_ENCODING = _NotYet("TEXT_ENCODING")
+#: 글자 입출력의 인코딩 — 우리가 쓰지 않은 글자(사용자의 파일·다른 프로그램의 출력)도 UTF-8 로 읽는다
+TEXT_ENCODING = "utf-8"
 DEVICE_PATHS = _NotYet("DEVICE_PATHS")
 DEVICE_FD = _NotYet("DEVICE_FD")
 TERMINATE = _NotYet("TERMINATE")
@@ -126,3 +129,12 @@ def group_size(pgid: int) -> int:
 
 def group_stop_hint(pgid: int) -> str:
     raise _missing("group_stop_hint")
+
+
+def utf8_stdio() -> None:
+    """표준 입출력을 UTF-8 로 — 파일·파이프로 이어진 stdin·stdout·stderr 는 로캘(cp949 등)이라 "⚡"·한글이
+    ``UnicodeEncodeError`` 를 낸다. ``reconfigure`` 가 있는 것만(테스트의 캡처 객체에는 없다), ``errors`` 는 그대로."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8")
