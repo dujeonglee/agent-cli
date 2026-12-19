@@ -102,8 +102,9 @@ def resolve_within(path: str, *, root: Path | None = None) -> tuple[Path, bool]:
 
 def _device_pass(literal: str, resolved: Path) -> bool:
     """`/dev/stdin` 류는 심링크라 ``resolve()`` 가 `/dev/fd/0` 로 푼다 — 적힌
-    그대로와 풀린 것 둘 다 본다."""
-    for cand in (str(Path(literal).expanduser()), str(resolved)):
+    그대로와 풀린 것 둘 다 본다. 적힌 글자 자체도 본다 — Windows 의 ``Path`` 는
+    `/dev/null` 을 `\\dev\\null` 로 읽지만 장치 이름은 셸(Git Bash)의 것이다."""
+    for cand in (literal, str(Path(literal).expanduser()), str(resolved)):
         if cand in osdep.DEVICE_PATHS or osdep.DEVICE_FD.match(cand):
             return True
     return False

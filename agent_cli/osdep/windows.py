@@ -64,23 +64,22 @@ class _NotYet:
 
 #: 글자 입출력의 인코딩 — 우리가 쓰지 않은 글자(사용자의 파일·다른 프로그램의 출력)도 UTF-8 로 읽는다
 TEXT_ENCODING = "utf-8"
-#: 쓰기가 디스크 상태를 바꿀 수 없는 장치 — 셸 명령이 Git Bash 로 돌므로 Git Bash 의 ``/dev/*`` 이름이다. ``_confine`` 이
-#: 적힌 글자를 ``str(Path(…))`` 로 견주므로 Python 이 읽은 모양(``\\dev\\null``)으로 적는다. ``NUL`` 은 넣지 않는다 —
-#: Git Bash 의 ``> NUL`` 은 ``NUL`` 이라는 파일을 만든다(실측).
+#: 쓰기가 디스크 상태를 바꿀 수 없는 장치 — 셸 명령이 Git Bash 로 돌므로 Git Bash 의 ``/dev/*`` 이름이다(POSIX 와
+#: 같은 글자). ``NUL`` 은 넣지 않는다 — Git Bash 의 ``> NUL`` 은 ``NUL`` 이라는 파일을 만든다(실측).
 DEVICE_PATHS = frozenset(
     {
-        r"\dev\null",
-        r"\dev\zero",
-        r"\dev\random",
-        r"\dev\urandom",
-        r"\dev\stdin",
-        r"\dev\stdout",
-        r"\dev\stderr",
-        r"\dev\tty",
+        "/dev/null",
+        "/dev/zero",
+        "/dev/random",
+        "/dev/urandom",
+        "/dev/stdin",
+        "/dev/stdout",
+        "/dev/stderr",
+        "/dev/tty",
     }
 )
-#: 열린 fd 의 의사파일 — Git Bash 의 ``/dev/fd/N`` 을 Python 이 읽은 모양
-DEVICE_FD = re.compile(r"^\\dev\\fd\\\d+$")
+#: 열린 fd 의 의사파일 — Git Bash 의 ``/dev/fd/N``
+DEVICE_FD = re.compile(r"^/dev/fd/\d+$")
 TERMINATE = _NotYet("TERMINATE")
 
 

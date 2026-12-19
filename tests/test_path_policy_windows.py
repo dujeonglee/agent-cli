@@ -51,9 +51,9 @@ class TestValues:
     def test_temp_is_the_user_temp(self):
         assert osdep.system_temp_dirs() == (tempfile.gettempdir(),)
 
-    def test_devices_are_git_bash_names_as_python_reads_them(self):
-        assert str(Path("/dev/null")) in osdep.DEVICE_PATHS
-        assert osdep.DEVICE_FD.match(str(Path("/dev/fd/1")))
+    def test_devices_are_git_bash_names(self):
+        assert "/dev/null" in osdep.DEVICE_PATHS
+        assert osdep.DEVICE_FD.match("/dev/fd/1")
         assert "NUL" not in osdep.DEVICE_PATHS
 
 
