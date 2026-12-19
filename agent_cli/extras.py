@@ -11,7 +11,6 @@ agent-cli`` 만 보였다. 그래서 안내는 **빠진 패키지 이름을 직�
 from __future__ import annotations
 
 import re
-import shlex
 
 _DIST = "agent-cli"
 
@@ -36,8 +35,9 @@ def extra_requirements(extra: str) -> list[str]:
 
 
 def install_hint(extra: str) -> str:
-    """사용자에게 보여 줄 한 줄 — ``pip install 'fastapi>=0.110' …`` 또는 폴백 문장."""
+    """사용자에게 보여 줄 한 줄 — ``pip install "fastapi>=0.110" …`` 또는 폴백 문장. 요구사항마다 큰따옴표로 감싼다 —
+    bash·zsh·PowerShell·cmd.exe 모두 그대로 붙여 넣을 수 있는 하나의 모양이다(작은따옴표는 cmd.exe 가 글자로 넘긴다)."""
     reqs = extra_requirements(extra)
     if not reqs:
         return f'Install the dependencies of the "{extra}" extra (see pyproject.toml).'
-    return "Install with: pip install " + " ".join(shlex.quote(r) for r in reqs)
+    return "Install with: pip install " + " ".join(f'"{r}"' for r in reqs)

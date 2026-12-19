@@ -49,8 +49,8 @@ def test_requirements_of_one_extra_in_metadata_order(fake_metadata):
 
 def test_hint_names_the_packages_shell_quoted(fake_metadata):
     assert extras.install_hint("web") == (
-        "Install with: pip install 'fastapi>=0.110' "
-        "'uvicorn[standard]>=0.27' 'sse-starlette>=2.0'"
+        'Install with: pip install "fastapi>=0.110" '
+        '"uvicorn[standard]>=0.27" "sse-starlette>=2.0"'
     )
 
 
@@ -78,7 +78,7 @@ def test_web_missing_dependency_prints_brackets_intact(fake_metadata, monkeypatc
     """실제 ``console`` 로 렌더한 출력 — 대괄호가 태그로 삼켜지지 않는다."""
     out = _web_without_uvicorn(monkeypatch)
     assert "Missing optional dependency for 'web' command" in out
-    assert "'uvicorn[standard]>=0.27'" in out
+    assert '"uvicorn[standard]>=0.27"' in out
     # 명령은 한 줄로 — 80칸을 넘는 안내를 rich 가 끊으면 복사해 쓸 수 없다
     hint = extras.install_hint("web")
     assert len(hint) > 80
