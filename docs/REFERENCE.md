@@ -575,9 +575,11 @@ v10.66.0 부터 있던 `python` 도구(호출 사이에 변수·데이터가 남
 
 - **대상**: `shell` 과 **`read_file` 둘 다**. `cat ~/.ssh/id_rsa` 는 묻는데 도구로는
   조용히 읽힌다면 그건 일관성이 아니라 우연입니다.
-  파일을 읽는 다른 도구(`view_image`·`view_video`·`browser` 의 로컬 파일·`monitor` 의 `file`)도 `read_file` 과 같은
-  확인·같은 문장입니다. `monitor` 는 `file` + `pattern`·`file` + `idle` 을 등록할 때 한 번 묻습니다 — 등록 결과가 파일
-  꼬리의 마지막 맞는 줄을 싣기 때문입니다(종전엔 묻지 않고 등록했습니다).
+  **경로를 받는 도구는 전부** 같은 확인·같은 문장입니다 — `write_file`·`edit_file`·`view_image`·`view_video`·`browser`
+  의 로컬 파일·`fetch` 의 `download_to`·`monitor` 의 `file`·`code_index` 의 `path`·`snapshot` 의 `path`. 읽는 도구는
+  사전만 보고(작업 폴더 밖은 열림), 쓰는 도구는 작업 폴더 밖도 묻습니다(`snapshot` 은 `restore` 가 쓰기). `monitor` 는
+  `file` + `pattern`·`file` + `idle` 을 등록할 때 한 번 묻습니다 — 등록 결과가 파일 꼬리의 마지막 맞는 줄을 싣기
+  때문입니다. 종전엔 `monitor`·`code_index`·`snapshot` 이 묻지 않았습니다.
 - **무엇이 들어 있나**: 자격증명 디렉터리(`~/.ssh` `~/.aws` `~/.gnupg`
   `~/.config/gcloud` `~/.azure` `~/.kube` 키체인/키링 `~/.password-store`
   `~/.config/op`) · 상시 읽는 디렉터리 **안의 정확한 파일**(`~/.docker/config.json`
@@ -1740,7 +1742,7 @@ shell 출력은 자르지 않고 그대로 LLM에 전달됩니다. `find /` / `g
 
 강조 범위는 서버에서 계산한 문자 span 이라 CLI·웹이 같은 소스를 칠하며, 유발 토큰만(정확히 그 명령을 위험하게 만든 `rm`) 표시됩니다 — `rm-helper.sh` 같은 유사 문자열은 강조하지 않습니다. 답은 번호를 적은 명령 셋과 웹 트레이의 버튼(`once` · `deny` · `always …`)뿐입니다 — 그 밖의 입력(`y` 포함)은 언제나 main 의 새 요청입니다. 명령 뒤의 글은 **선택적 코멘트**입니다:
 
-- `/approve c-3 also cleanup /tmp/cache next` — 이번만 실행 + 코멘트가 출력 끝에 `[User note when approving: ...]` 로 붙어서 LLM 이 다음 액션에 반영. 승인·거절 때 남긴 말은 그 호출의 결과 끝에 한 줄로 모델에게 갑니다 — 도구가 실패해도 (v10.120.2). 모든 확인이 같습니다: 셸 전경·백그라운드, `monitor` 등록, 워크스페이스 밖·민감 경로 확인(`write_file`·`edit_file`·`read_file`·`view_image`·`fetch`·`browser`·`monitor` 의 `file`). 거절이면 `[User note when denying: ...]`. 한 호출이 위험 키워드와 밖 경로로 두 번 물었으면 줄도 둘(물은 순서)
+- `/approve c-3 also cleanup /tmp/cache next` — 이번만 실행 + 코멘트가 출력 끝에 `[User note when approving: ...]` 로 붙어서 LLM 이 다음 액션에 반영. 승인·거절 때 남긴 말은 그 호출의 결과 끝에 한 줄로 모델에게 갑니다 — 도구가 실패해도 (v10.120.2). 모든 확인이 같습니다: 셸 전경·백그라운드, `monitor` 등록, 워크스페이스 밖·민감 경로 확인(경로를 받는 도구 전부 — `write_file`·`edit_file`·`read_file`·`view_image`·`view_video`·`fetch`·`browser`·`monitor` 의 `file`·`code_index`·`snapshot`). 거절이면 `[User note when denying: ...]`. 한 호출이 위험 키워드와 밖 경로로 두 번 물었으면 줄도 둘(물은 순서)
 - `/deny c-3 the path is wrong, try /tmp/build instead` — 거부(`User denied command containing `rm`: …`) + 이유가 거절 오류 끝에 `[User note when denying: ...]` 로 붙어서 LLM 이 다른 경로 탐색
 - `/allow c-3 only inside /tmp` — 이 세션 동안 같은 키워드(경로 확인은 그 위치)를 묻지 않음 + 코멘트 전달. 이미 열려 있는 다른 확인은 대신 닫지 않습니다 — 각자 답합니다
 - 번호 없는 명령은 사용법만(`usage: /approve <c-N> [note]` 등) — 확인이 하나뿐이어도 짐작하지 않습니다. 없는·이미 닫힌 번호는 `/approve: unknown or already-answered confirmation "c-9"`. 성공하면 `approved c-3` · `allowed c-3` · `denied c-3` 한 줄
