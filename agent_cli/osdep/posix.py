@@ -72,6 +72,12 @@ def strip_path_alias(s: str) -> str:
     return s
 
 
+def identity_compared(resolved: Path) -> bool:
+    """민감 경로 사전이 이 경로를 이름이 아니라 정체(볼륨·파일 id)로도 봐야 하는가 — POSIX 는 아니다(같은 파일의
+    다른 이름은 ``resolve()`` 와 `strip_path_alias` 가 접는다)."""
+    return False
+
+
 def fold_case(s: str) -> str:
     """경로 비교용 대소문자 접기 — darwin 은 기본 APFS 가 대소문자 무시라 ``~/.SSH/id_rsa`` 가 열린다.
     ``sys.platform`` 은 부를 때 읽는다. (옛 자리: ``tools/_sensitive.py`` 의 ``_fold``)"""

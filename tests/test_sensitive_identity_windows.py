@@ -1,7 +1,8 @@
 """Windows: 같은 파일의 다른 이름(`\\\\?\\`·자기 자신의 관리 공유 UNC)과 민감 경로 사전.
 
-`resolve()` 는 ``\\\\?\\C:\\…`` 의 접두를 남기고 ``\\\\localhost\\C$\\…`` 를 ``C:\\`` 로 접지 않는다 — 이름으로 비교하는
-사전을 그냥 지나간다. 관리 공유를 못 여는 기계(CI 러너 등)에서는 UNC 시험을 건너뛴다.
+`resolve()` 는 ``\\\\?\\C:\\…`` 의 접두를 남기고 ``\\\\localhost\\C$\\…`` 를 ``C:\\`` 로 접지 않는다 — 이름으로는 같은 파일인지
+알 수 없어, ``\\\\`` 로 시작하는 경로는 정체(볼륨·파일 id)로도 비교한다. 관리 공유를 못 여는 기계(CI 러너 등)에서는
+UNC 시험을 건너뛴다. 정체 비교의 논리는 기계와 무관하게 `test_sensitive_identity.py` 가 stat 을 끼워 고정한다.
 """
 
 from __future__ import annotations
@@ -32,11 +33,20 @@ def _admin_share(p) -> str:
 
 
 def test_long_prefix_form_of_a_credential_file(cfg):
-    assert sensitive_reason("\\\\?\\" + str(cfg)) is None
+    assert sensitive_reason("\\\\?\\" + str(cfg)) == "credential directory ~/.ssh"
+
+
+def test_long_prefix_form_of_an_ordinary_file_is_not_sensitive(cfg):
+    other = cfg.parent.parent / "notes.txt"
+    other.write_text("x\n", encoding="utf-8")
+    assert sensitive_reason("\\\\?\\" + str(other)) is None
 
 
 def test_admin_share_form_of_a_credential_file(cfg):
     unc = _admin_share(cfg)
     if not os.path.exists(unc):
         pytest.skip("the admin share \\\\localhost\\C$ is not reachable here")
-    assert sensitive_reason(unc) is None
+    assert sensitive_reason(unc) == "credential directory ~/.ssh"
+    assert sensitive_reason(_admin_share(cfg.parent / "new_key")) == (
+        "credential directory ~/.ssh"
+    )

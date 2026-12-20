@@ -219,6 +219,13 @@ def strip_path_alias(s: str) -> str:
     return s
 
 
+def identity_compared(resolved: Path) -> bool:
+    """민감 경로 사전이 이 경로를 이름이 아니라 정체(볼륨·파일 id)로도 봐야 하는가 — ``\\\\`` 로 시작하는 경로(UNC·
+    ``\\\\?\\``). ``resolve()`` 는 ``\\\\?\\C:\\…`` 의 접두를 남기고 자기 자신의 공유(``\\\\localhost\\C$\\…``·
+    NIC IP·``net use`` 드라이브)를 ``C:\\`` 로 접지 않아, 이름으로는 같은 파일인지 알 수 없다."""
+    return str(resolved).startswith("\\\\")
+
+
 def fold_case(s: str) -> str:
     """경로 비교용으로 접는다 — NTFS 는 대소문자를 가리지 않으므로 접고, 구분자 ``\\`` 도 ``/`` 로 접는다(민감 경로
     비교가 디렉터리 경계를 ``/`` 로 본다)."""
