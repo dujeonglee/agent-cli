@@ -79,7 +79,9 @@ def test_a_device_name_is_refused_before_anything(ws, monkeypatch, mode):
 
 
 def test_query_edit_query_three_times(ws):
-    assert TOOLS["code_index"].run({"mode": "lookup", "name": "alpha"}).success
+    # 수정 전에 세 번 — 둘째·셋째는 바뀐 것이 없어 build() 가 일찍 돌아가는 길(실제 도구 길에서 가장 흔한 경우)
+    for _ in range(3):
+        assert TOOLS["code_index"].run({"mode": "lookup", "name": "alpha"}).success
     for i in range(3):
         time.sleep(1.1)
         with (ws / "a.py").open("a", encoding="utf-8", newline="\n") as f:

@@ -91,18 +91,32 @@ def _open(store) -> bool:
         return False
 
 
-def test_an_unchanged_build_leaves_the_old_index_open(ws, monkeypatch, nogc):
-    """바뀐 것이 없는 빌드는 일찍 돌아간다 — 그 길에서 연 옛 색인이 열린 채 남는다(지금 값)."""
+def test_an_unchanged_build_closes_the_old_index(ws, monkeypatch, nogc):
+    """바뀐 것이 없는 빌드는 일찍 돌아간다 — 그 길에서도 연 옛 색인은 닫혀 있다."""
     build(ws, ws / ".db", verbose=False, defs_path=None)
     opened = _opened_by_build(monkeypatch)
     stats = build(ws, ws / ".db", verbose=False, defs_path=None)
     assert stats["unchanged"] is True
-    assert len(opened) == 1 and _open(opened[0])
+    assert len(opened) == 1 and not _open(opened[0])
 
 
-def test_three_tool_calls_leave_index_connections_open(ws, monkeypatch, nogc):
+def test_three_tool_calls_leave_no_index_connection_open(ws, monkeypatch, nogc):
     monkeypatch.chdir(ws)
     opened = _opened_by_build(monkeypatch)
     for _ in range(3):
         assert TOOLS["code_index"].run({"mode": "lookup", "name": "alpha"}).success
-    assert sum(_open(s) for s in opened) == 2
+    assert len(opened) == 2 and not any(_open(s) for s in opened)
+
+
+def test_a_build_that_fails_midway_closes_the_old_index(ws, monkeypatch, nogc):
+    build(ws, ws / ".db", verbose=False, defs_path=None)
+    (ws / "a.py").write_text("def alpha3():\n    pass\n", encoding="utf-8")
+    opened = _opened_by_build(monkeypatch)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("write failed")
+
+    monkeypatch.setattr(builder_mod, "write_sqlite_index", boom)
+    with pytest.raises(RuntimeError):
+        build(ws, ws / ".db", verbose=False, defs_path=None)
+    assert len(opened) == 1 and not _open(opened[0])
