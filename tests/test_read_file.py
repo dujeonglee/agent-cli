@@ -155,14 +155,14 @@ def test_image_file_is_not_a_text_file(tmp_path, monkeypatch):
     _png(tmp_path / "shot.png")
     r = _read_one({"path": "shot.png"})
     assert not r.success and r.media == []
-    assert r.error == "read_file: shot.png is not a text file"
+    assert r.error == "read_file: shot.png is a binary file."
 
 
 def test_binary_file_is_not_a_text_file(tmp_path):
     p = tmp_path / "x.bin"
     p.write_bytes(b"\x00\xff\xfe\x80")
     r = _read_one({"path": str(p)})
-    assert r.error == f"read_file: {p} is not a text file"
+    assert r.error == f"read_file: {p} is a binary file."
 
 
 def test_description_leaves_images_to_view_image():

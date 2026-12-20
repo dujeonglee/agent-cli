@@ -72,7 +72,7 @@ def test_skill_injection_runs_under_the_default_shell(monkeypatch):
 
     def run(*args, **kwargs):
         seen.append(kwargs)
-        return subprocess.CompletedProcess(args, 0, stdout="out", stderr="")
+        return subprocess.CompletedProcess(args, 0, stdout=b"out", stderr=b"")
 
     monkeypatch.setattr(subprocess, "run", run)
     assert "out" in substitute_arguments("x !`true` y", "")

@@ -1,7 +1,7 @@
 """Windows 구현 — 글자 입출력의 인코딩(`TEXT_ENCODING`)·표준 입출력(`utf8_stdio`),
 파일 잠금(`try_lock`)·위치 읽기(`read_at`)·바꿔 넣기(`replace`), 명령을 돌리는 셸(`bash_path`·`shell_args`·
 `startup_problem`), 경로 정책의 OS 값(`system_temp_dirs`·`is_device`·`strip_path_alias`·`fold_case`)과
-Git Bash 모양 경로의 번역(`native_path`)·스위치 낱말(`is_switch_word`), 터미널 입력(`stdin_ready`·`in_terminal_foreground`·
+Git Bash 모양 경로의 번역(`native_path`)·스위치 낱말(`is_switch_word`), 다른 프로그램의 출력 풀기(`decode_output`), 터미널 입력(`stdin_ready`·`in_terminal_foreground`·
 `drop_typeahead`), 프로세스 묶음(`group_popen_kwargs`·`track_group`·`signal_group`·`group_alive`·`group_size`·
 `group_stop_hint` — Job Object), 끝내라는 신호(`TERMINATE`·`on_terminate`·`terminate_default`·`thread_signaller`·
 `die_by_terminate` — Ctrl+Break, ``SIGBREAK``), 막힌 소켓 읽기 풀기(`unblock_socket_read`), 듣는 소켓·파일 이름·폴더
@@ -14,6 +14,7 @@ Git Bash 모양 경로의 번역(`native_path`)·스위치 낱말(`is_switch_wor
 from __future__ import annotations
 
 import _thread
+import codecs
 import ctypes
 import functools
 import msvcrt
@@ -478,6 +479,36 @@ def startup_problem() -> str | None:
     )
 
 
+def decode_output(data: bytes) -> str:
+    """다른 프로그램이 낸 바이트(셸 출력·작업 로그·훅·monitor) → 글 — 줄마다 UTF-8 로 먼저 풀고, UTF-8 로 올바르지 않은
+    줄만 OS 의 OEM 코드 페이지로(그래도 안 되는 바이트는 대체 문자). Git Bash 의 msys 도구는 UTF-8 을, Windows 프로그램
+    (``tasklist``·``ipconfig``)과 환경 변수 없는 자식 Python 은 그 코드 페이지를 낸다 — 콘솔이 있든 없든(3-9 VM 실측). 줄 끝
+    ``\\n`` 은 cp949 의 둘째 바이트에도 UTF-8 의 여러 바이트 글자 안에도 나오지 않아 바이트에서 나눠도 글자가 갈리지 않는다."""
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    return "\n".join(_decode_line(line) for line in data.split(b"\n"))
+
+
+def _decode_line(line: bytes) -> str:
+    try:
+        return line.decode("utf-8")
+    except UnicodeDecodeError:
+        return line.decode(_oem_codec(), errors="replace")
+
+
+@functools.cache
+def _oem_codec() -> str:
+    """OEM 코드 페이지의 코덱 이름(``cp949`` 등) — Python 에 그 코덱이 없으면 UTF-8(대체 문자로 끝난다)."""
+    name = f"cp{_kernel32.GetOEMCP()}"
+    try:
+        codecs.lookup(name)
+    except LookupError:
+        return "utf-8"
+    return name
+
+
 #: Git Bash 모양 경로의 번역에 쓸 마운트 뿌리를 그 bash 에게 묻는 시간 상한(초)
 _CYGPATH_TIMEOUT_S = 10.0
 #: ``/<드라이브 한 글자>`` 또는 ``/<글자>/…`` — Git Bash 의 드라이브 마운트(``C: on /c``)
@@ -497,8 +528,8 @@ def _mount_roots() -> tuple[tuple[str, str], ...] | None:
             timeout=_CYGPATH_TIMEOUT_S,
             check=False,
         )
-        lines = out.stdout.decode("utf-8").splitlines()
-    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        lines = decode_output(out.stdout).splitlines()
+    except (OSError, subprocess.SubprocessError):
         return None
     if out.returncode != 0 or len(lines) != 4 or not all(lines):
         return None

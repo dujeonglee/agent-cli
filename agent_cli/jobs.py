@@ -430,7 +430,7 @@ class JobRegistry:
                 chunk = f.read()
         except OSError:
             return f"log: {job.log.as_posix()} · unreadable"
-        text = chunk.decode("utf-8", errors="replace")
+        text = osdep.decode_output(chunk)
         new = [ln for ln in text.splitlines() if ln.strip()]
         if not new:
             empty = size <= job.header_bytes
@@ -610,7 +610,7 @@ class JobRegistry:
 
     def _tail(self, job: Job) -> list[str]:
         try:
-            text = (self._cwd / job.log).read_text(encoding="utf-8", errors="replace")
+            text = osdep.decode_output((self._cwd / job.log).read_bytes())
         except OSError:
             return []
         lines = [ln for ln in text.splitlines() if ln.strip()]

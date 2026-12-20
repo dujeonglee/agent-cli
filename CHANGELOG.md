@@ -209,6 +209,16 @@
 > Clear·Undo 와 하위 저장소 기록(git 표준 입력의 줄바꿈). ⑤ 모델·화면에 보이는 상대 경로는 어느 OS 에서나 `/` — Windows 에서
 > `snapshot` 이 하위 폴더 파일을 되살립니다. Linux·macOS 의 동작과 글자는 같습니다. agent-board 는 바뀌지 않습니다.
 
+> **v10.190.24 — 다른 프로그램의 출력 풀기·UTF-8 이 아닌 파일의 거절 문장 (Windows 지원 3단계 3-9b).** ① Windows 에서
+> 셸 출력(전경 `shell`·작업 로그·셸 훅·`monitor` 의 명령과 파일·`/sh`)을 줄마다 UTF-8 로 먼저 풀고, UTF-8 이 아닌 줄만
+> OS 의 OEM 코드 페이지로 풉니다 — `tasklist`·`ipconfig` 같은 Windows 프로그램과 환경 변수 없는 자식 Python 이 내는
+> cp949 출력이 `����` 대신 한글로 보입니다(자식의 환경은 바꾸지 않습니다). Linux·macOS 는 그대로입니다. ② 스킬 본문의
+> 명령 주입(``!`cmd` ``)은 UTF-8 이 아닌 출력을 오류 한 줄(`[error] … 'utf-8' codec can't decode …`) 대신 같은 규칙으로
+> 풉니다 — Linux·macOS 는 대체 문자, Windows 는 코드 페이지. ③ `read_file`·`edit_file` 이 UTF-8 로 못 읽는 파일을 종류별로
+> 거절합니다(세 OS 공통) — 앞 8000 바이트에 NUL 이 있으면 `is a binary file.`, 없으면 `is not UTF-8 text (first invalid
+> byte on line N). Only UTF-8 files can be read or edited.` 사용자 파일은 UTF-8 만 읽고 고칩니다. agent-board 는 바뀌지
+> 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야

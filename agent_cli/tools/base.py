@@ -167,6 +167,31 @@ def file_name_refusal(tool: str, path: str) -> str | None:
     return None
 
 
+#: 바이너리 판정에 보는 머리 바이트 수 — 이 안에 NUL 이 있으면 바이너리(git 의 판정과 같은 방식)
+_BINARY_SNIFF_BYTES = 8000
+
+
+def not_utf8_refusal(tool: str, path: str) -> str:
+    """UTF-8 로 못 읽은 파일(``read_file``·``edit_file``)의 거절 한 문장 — 머리 ``_BINARY_SNIFF_BYTES`` 에 NUL 이 있으면
+    바이너리, 없으면 UTF-8 이 아닌 글이고 처음으로 UTF-8 이 아닌 바이트가 든 줄(1부터)을 적는다. 읽기가 이미 실패한
+    뒤에만 부른다 — 성공하는 읽기는 그대로다. 바이너리는 머리만 읽고 끝낸다."""
+    with open(path, "rb") as f:
+        head = f.read(_BINARY_SNIFF_BYTES)
+        if b"\0" in head:
+            return f"{tool}: {path} is a binary file."
+        data = head + f.read()
+    try:
+        data.decode("utf-8")
+        bad = len(data)
+    except UnicodeDecodeError as e:
+        bad = e.start
+    line = data.count(b"\n", 0, bad) + 1
+    return (
+        f"{tool}: {path} is not UTF-8 text (first invalid byte on line {line}). "
+        "Only UTF-8 files can be read or edited."
+    )
+
+
 def oversized_dir(session_dir: Path | None) -> Path:
     """Directory that holds persisted over-cap bodies. The session dir when
     there is one (the output belongs to that session and is browsable next to

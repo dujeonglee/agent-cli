@@ -211,8 +211,8 @@ def _handle_sh(message: str, renderer: WebRenderer) -> bool:
             success=False,
         )
         return True
-    stdout = result.stdout.decode("utf-8", errors="replace")
-    stderr = result.stderr.decode("utf-8", errors="replace")
+    stdout = osdep.decode_output(result.stdout)
+    stderr = osdep.decode_output(result.stderr)
     parts: list[str] = []
     if stdout:
         parts.append(stdout)

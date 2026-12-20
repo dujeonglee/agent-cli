@@ -55,6 +55,12 @@ def _clamp_injected(cmd: str, output: str) -> str:
     )
 
 
+def _injected_text(data: bytes) -> str:
+    """주입할 명령 출력 바이트 → 글 — 다른 프로그램의 출력 규칙(`osdep.decode_output`)으로 풀고, 줄 끝은 종전 text 모드처럼
+    ``\\n`` 으로 접는다(``\\r\\n``·``\\r``). 종전엔 UTF-8 이 아닌 출력이 주입 자리에 오류 한 줄로 남았다."""
+    return osdep.decode_output(data).replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _execute_shell_inject(m: re.Match) -> str:
     """Execute a shell command and return its output for template injection."""
     cmd = m.group(1)
@@ -64,14 +70,12 @@ def _execute_shell_inject(m: re.Match) -> str:
             cmd_args,
             **shell_kw,
             capture_output=True,
-            text=True,
-            encoding=osdep.TEXT_ENCODING,
             timeout=SHELL_COMMAND_TIMEOUT,
             check=False,
         )
-        output = result.stdout.strip()
+        output = _injected_text(result.stdout).strip()
         if result.returncode != 0:
-            stderr = result.stderr.strip()
+            stderr = _injected_text(result.stderr).strip()
             return _clamp_injected(
                 cmd,
                 f"[error] {cmd}: {stderr or '(exit code ' + str(result.returncode) + ')'}",

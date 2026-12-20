@@ -115,9 +115,9 @@ def test_gh_output_is_read_without_an_encoding(monkeypatch):
     assert _unspecified(seen)
 
 
-def test_skill_injection_output_is_read_without_an_encoding(runs):
+def test_skill_injection_output_is_read_as_bytes(runs):
     substitute_arguments("x !`true` y", "")
-    assert len(runs) == 1 and runs[0]["text"] is True and _unspecified(runs)
+    assert len(runs) == 1 and "text" not in runs[0] and "encoding" not in runs[0]
 
 
 def test_git_output_is_read_without_an_encoding(tmp_path, monkeypatch, runs):
