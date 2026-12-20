@@ -81,10 +81,10 @@ if ($btn && $drawer) {
 
     const label = document.createElement("span");
     label.className = "dl-label";
-    // 🔗 밖을 가리키거나 깨진 심링크 (v10.113.1) — 보이되 들어갈 수 없다: 펼침 없음,
-    // 선택 안 됨. 판정(밖/깨짐)은 서버가 한다 — 프런트는 파일시스템을 모른다.
+    // 🔗 밖을 가리키거나 깨진 심링크 (v10.113.1) — 보이되 들어갈 수 없다: 펼침 없음. 선택은 된다
+    // (v10.190.34) — 지우기는 링크만 지운다(서버, v10.190.32). 판정(밖/깨짐)은 서버가 한다 — 프런트는
+    // 파일시스템을 모른다.
     if (entry.type === "link") {
-      cb.disabled = true;
       label.innerHTML = `🔗 ${esc(entry.name)}`;
       label.title =
         `symlink → ${entry.target} — ` +
