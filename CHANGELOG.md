@@ -304,6 +304,13 @@
 > (`agent-cli mcp` 의 `executable not found on PATH` 는 원래 같았습니다). Linux·macOS 의 문구는 그대로입니다.
 > agent-board 는 바뀌지 않습니다.
 
+> **v10.190.36 — Windows 에서 `agent-cli --help` 를 파이프·파일로 받아도 끝까지 나온다.** 한국어 Windows(cp949)에서
+> 맨 위 `--help` 의 출력을 파이프나 `> 파일` 로 받으면 `—` 에서 `UnicodeEncodeError` 로 끊기고 종료 코드 1 이었습니다
+> (`PYTHONUTF8` 를 켠 환경과 `run --help` 처럼 하위 명령의 도움말은 됐습니다). 이제 프로그램이 시작하자마자 —
+> 어떤 명령·도움말·사용법 오류보다 먼저 — 표준 입출력을 UTF-8 로 맞춥니다. 콘솔 스크립트의 진입점이
+> `agent_cli.main:main` 으로 바뀌어, 이미 설치한 환경은 다시 설치하면 새 진입점을 씁니다. Linux·macOS 는 그대로입니다.
+> agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야
