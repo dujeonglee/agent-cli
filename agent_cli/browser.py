@@ -153,8 +153,9 @@ def local_path(url: str) -> str | None:
 def resolve_target(target: str, cwd: Path | None = None) -> tuple[str, str | None]:
     """``open`` 의 ``url`` → ``(연 주소, 로컬 경로 또는 None)`` (v10.99.0).
 
-    로컬 파일은 두 모양으로 온다: ``file:`` URL, 그리고 맨 경로(``/abs``·``~/x``·
-    ``./x``·``../x``, 또는 ``cwd`` 에 실제로 있는 상대 경로). 둘 다 절대
+    로컬 파일은 두 모양으로 온다: ``file:`` URL, 그리고 맨 경로(절대 경로 — ``/abs``, Windows 의 ``C:\\x``·
+    ``C:/x`` 는 `urlparse` 가 스킴 ``c`` 로 읽지만 경로다 —, ``~/x``·``./x``·``../x``, 또는 ``cwd`` 에 실제로 있는
+    상대 경로). 둘 다 절대
     ``file://`` URI 로 바꾼다 — 구제할 수 있는 모양은 받는다. 없는 파일은
     Chromium 오류 페이지 대신 한 줄로 거절한다. 그 밖의 주소는 그대로."""
     base = cwd or Path.cwd()
@@ -164,8 +165,9 @@ def resolve_target(target: str, cwd: Path | None = None) -> tuple[str, str | Non
         if path is None:
             return target, None  # 호스트가 붙은 file URL — host_allowed 가 사유를 단다
         p = Path(path)
-    elif not parsed.scheme and (
-        target.startswith(("/", "~", "./", "../")) or (base / target).exists()
+    elif Path(target).is_absolute() or (
+        not parsed.scheme
+        and (target.startswith(("~", "./", "../")) or (base / target).exists())
     ):
         p = Path(target).expanduser()
         p = p if p.is_absolute() else base / p
