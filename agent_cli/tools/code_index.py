@@ -51,6 +51,7 @@ from agent_cli.code_index.languages import (
 )
 from agent_cli.code_index.preproc import with_default_version
 from agent_cli.code_index.schema import NAME_KINDS, REF_KINDS
+from agent_cli.paths import path_text
 from agent_cli.tools.base import Tool
 from agent_cli.tools.read_file import format_hashlines_range
 from agent_cli.tools.result import ToolResult
@@ -399,7 +400,7 @@ def _do_list(action_input: dict) -> ToolResult:
 
     store, root = _ensure_index()
     if _path_in_root(path_abs, root):
-        rel = str(path_abs.resolve().relative_to(root.resolve()))
+        rel = path_text(path_abs.resolve().relative_to(root.resolve()))
         syms = store.find_symbols(file=rel)
     else:
         # Out-of-root: parse on the spot, no DB write.
@@ -437,7 +438,7 @@ def _do_fetch(action_input: dict) -> ToolResult:
     store, root = _ensure_index()
     target_name = _normalize_markdown_name(name)
     if _path_in_root(path_abs, root):
-        rel = str(path_abs.resolve().relative_to(root.resolve()))
+        rel = path_text(path_abs.resolve().relative_to(root.resolve()))
         candidates = _resolve_symbol(store, target_name, file=rel)
     else:
         # On-demand path: walker produces dicts with `qualified_name`
@@ -529,7 +530,7 @@ def _do_file(action_input: dict) -> ToolResult:
                 '— "list" reads a file anywhere.'
             ),
         )
-    rel = str(path_abs.resolve().relative_to(root.resolve()))
+    rel = path_text(path_abs.resolve().relative_to(root.resolve()))
     syms = store.find_symbols(file=rel)
     if not syms:
         return ToolResult(True, output=f"No symbols in {rel}.")

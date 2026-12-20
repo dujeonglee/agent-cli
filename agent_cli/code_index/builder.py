@@ -48,6 +48,7 @@ from agent_cli.code_index.preproc import compute_preproc
 from agent_cli.code_index.resolve import function_scopes, resolve_files
 from agent_cli.code_index.schema import CODE_NAME_KINDS, SCHEMA_VERSION
 from agent_cli.code_index.store import IndexStore, load_index
+from agent_cli.paths import path_text
 
 _PARSER_CACHE: dict[str, object] = {}
 
@@ -177,7 +178,10 @@ def build(
         if lang is None:
             continue
         st = p.stat()
-        stats.append((str(p.relative_to(root)), p, st.st_size, st.st_mtime_ns, lang))
+        # 색인에 저장되는 상대 경로는 어느 OS 에서나 `/` (`paths.path_text`) — 읽는 쪽은 바꾸지 않는다
+        stats.append(
+            (path_text(p.relative_to(root)), p, st.st_size, st.st_mtime_ns, lang)
+        )
 
     def _same_stat(old: dict | None, size: int, mtime_ns: int) -> bool:
         return (
