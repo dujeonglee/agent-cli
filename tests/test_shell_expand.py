@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import shlex
+
 import pytest
 
 from agent_cli import confirm
@@ -92,9 +94,11 @@ def test_too_many_is_one_reason_whether_count_or_time(home, monkeypatch):
     paths, unchecked = _confine.shell_command_paths("cat /tmp/none/{1..300}")
     assert unchecked == ["/tmp/none/{1..300}"] and paths == []
     # 글롭 조회 시간이 상한을 넘으면 같은 길(같은 단어, 같은 사유)
+    # 셸 명령 안의 경로는 셸의 모양(`/`) — Windows 의 `\\` 는 Git Bash 에서 가림 글자다
     monkeypatch.setattr(_confine, "SHELL_GLOB_SECONDS", 0.0)
-    paths, unchecked = _confine.shell_command_paths(f"cat {home}/.ss*/config")
-    assert unchecked == [f"{home}/.ss*/config"]
+    word = f"{home.as_posix()}/.ss*/config"
+    paths, unchecked = _confine.shell_command_paths(f"cat {word}")
+    assert unchecked == [word]
 
 
 def test_the_limit_is_for_the_whole_command(home):
@@ -116,5 +120,18 @@ def test_always_does_not_allowlist_an_unchecked_word(home, monkeypatch):
 
 
 def test_expanded_words_keep_their_place(home):
+    """펼친 단어만 셸 따옴표를 입혀 제자리에 — 홈에 `\\` 가 있으면(Windows) 따옴표가 입혀진다. 판정은 그 명령을 셸
+    규칙으로 다시 나눠 읽으므로 나눈 결과로 본다."""
     expanded, _ = _confine._expand_shell_words("cat ~/.ssh/{config,id_rsa} | grep x")
-    assert expanded == f"cat {home}/.ssh/config {home}/.ssh/id_rsa | grep x"
+    assert shlex.split(expanded) == [
+        "cat",
+        f"{home}/.ssh/config",
+        f"{home}/.ssh/id_rsa",
+        "|",
+        "grep",
+        "x",
+    ]
+    assert _confine.extract_shell_paths("cat ~/.ssh/{config,id_rsa}") == [
+        f"{home}/.ssh/config",
+        f"{home}/.ssh/id_rsa",
+    ]

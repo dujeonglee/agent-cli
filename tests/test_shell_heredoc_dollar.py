@@ -34,18 +34,23 @@ def test_a_vim_script_in_a_heredoc_is_not_asked(ws):
     assert _confine.extract_shell_paths(cmd) == []
 
 
-#: 본문·주석의 ``$`` 든 단어(거름을 어디서나 좁히면 잡히는 것)와 같은 명령의 다른 단어 — 판정은 지금 그대로
+#: 본문·주석의 ``$`` 든 단어(거름을 어디서나 좁히면 잡히는 것)와 같은 명령의 다른 단어
 CASES = [
-    (
-        "cd /tmp && cat > chk.awk <<'EOF'\n{ if ($0 ~ /[[:space:]]$/) print }\nEOF",
-        ["/tmp", "~"],
-    ),
-    ('# test showed "/ /ge<CR>a bb$" as typed text\nvim -es -c x t.txt', []),
-    ("# :%s/ //ge then :s/x$/y/g\nvim -es -c x t.txt", ["//ge"]),
-    ("cat << 'PYEOF' > x.pl\n$s =~ /,$/;\n$u =~ /\\btotal\\b/;\nPYEOF", ["/btotalb/"]),
+    "cd /tmp && cat > chk.awk <<'EOF'\n{ if ($0 ~ /[[:space:]]$/) print }\nEOF",
+    '# test showed "/ /ge<CR>a bb$" as typed text\nvim -es -c x t.txt',
+    "# :%s/ //ge then :s/x$/y/g\nvim -es -c x t.txt",
+    "cat << 'PYEOF' > x.pl\n$s =~ /,$/;\n$u =~ /\\btotal\\b/;\nPYEOF",
 ]
 
 
-@pytest.mark.parametrize(("cmd", "paths"), CASES)
-def test_dollar_words_in_heredoc_bodies_and_comments_stay_out(ws, cmd, paths):
-    assert _confine.extract_shell_paths(cmd) == paths
+def _before(cmd: str, monkeypatch) -> list[str]:
+    """v10.190.29 의 판정 — 펼치지 않고, ``$`` 든 단어는 어디서나 버린다(이 명령들에는 펼칠 것이 없다)."""
+    with monkeypatch.context() as m:
+        m.setattr(_confine, "_IMPLAUSIBLE_IN_PATH", _confine._IMPLAUSIBLE_IN_TEXT)
+        return _confine._extract_paths(cmd)
+
+
+@pytest.mark.parametrize("cmd", CASES)
+def test_dollar_words_in_heredoc_bodies_and_comments_stay_out(ws, cmd, monkeypatch):
+    """뽑는 경로가 v10.190.29 와 같다 — OS 마다의 판정(Windows 는 ``//ge`` 를 프로그램 스위치로 본다)은 그대로."""
+    assert _confine.extract_shell_paths(cmd) == _before(cmd, monkeypatch)

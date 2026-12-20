@@ -9,12 +9,12 @@
 from __future__ import annotations
 
 import itertools
-import shutil
+import os
 import subprocess
 
 import pytest
 
-from agent_cli import confirm
+from agent_cli import confirm, osdep
 from agent_cli.tools import _confine, shell
 
 
@@ -80,14 +80,19 @@ WORDS = [
 ]
 
 
+#: 오라클 — 하니스가 명령을 돌리는 바로 그 bash(Windows 는 Git Bash)
+BASH = osdep.bash_path()
+
+
 def _bash_words(home, words: list[str]) -> list[list[str]]:
     """진짜 bash 가 각 단어를 펼친 결과(``printf '%s\\n'``) — 임시 HOME 에서."""
     script = "".join(f"printf '%s\\n' {w}; echo __END__\n" for w in words)
     out = subprocess.run(
-        ["bash", "--noprofile", "--norc", "-c", script],
+        [BASH, "--noprofile", "--norc", "-c", script],
         capture_output=True,
         text=True,
-        env={"HOME": str(home), "PATH": "/usr/bin:/bin"},
+        encoding="utf-8",
+        env={**os.environ, "HOME": str(home)},
         cwd=str(home),
         check=True,
     ).stdout
@@ -95,14 +100,22 @@ def _bash_words(home, words: list[str]) -> list[list[str]]:
     return [c.splitlines() for c in chunks]
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash as the oracle")
+def _same_place(paths: list[str]) -> list[str]:
+    """비교용으로 한 모양으로 — Git Bash 는 홈을 ``/c/Users/…`` 로 내놓는다(`osdep.native_path` 로 이 OS 의 모양,
+    구분자·대소문자는 `os.path.normcase`·`normpath`). POSIX 에서는 그대로다."""
+    return [os.path.normcase(os.path.normpath(osdep.native_path(p))) for p in paths]
+
+
+@pytest.mark.skipif(
+    not (BASH and os.path.exists(BASH)), reason="needs bash as the oracle"
+)
 def test_expansion_matches_bash(home):
     want = _bash_words(home, WORDS)
     for word, expected in zip(WORDS, want):
         got, _ = _confine._expand_word(
             word, _confine._quote_kinds(word), str(home), True, _confine._Budget()
         )
-        assert got == expected, word
+        assert _same_place(got) == _same_place(expected), word
 
 
 def test_expansion_never_loses_a_judgement(home, monkeypatch):
