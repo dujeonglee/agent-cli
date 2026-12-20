@@ -6,6 +6,9 @@
   막히지 않는다. ``//서버/공유/…`` 는 지금처럼 밖의 경로.
 - 파일 도구는 이 OS 가 파일 이름으로 쓸 수 없는 조각(``CON``·``NUL``·``aux.txt``·``com1.log``)을 거절한다 — ``CON``
   읽기가 콘솔 입력을 기다려 런을 멈추던 것, 쓰기가 화면으로 가서 "저장됨" 이 거짓이던 것. ``/dev/null`` 은 통과.
+  모델이 준 경로를 여는 나머지 도구(``view_image``·``view_video``·``fetch`` 의 ``download_to``·``monitor`` 의 ``file``)도
+  같은 판정·같은 문장으로, 열기 **전에** 거절한다(시험은 여는 자리에 덫을 놓아 거절이 먼저임을 본다 — ``CON`` 을 실제로
+  열면 멈춘다).
 - 보이고 기록되는 상대 경로는 ``/`` — 스냅샷이 하위 폴더 파일을 되살린다(``<커밋>:<경로>`` 는 ``\\`` 를 받지 않는다).
 
 POSIX 의 지금 값은 ``test_win39_now.py``.
@@ -13,7 +16,9 @@ POSIX 의 지금 값은 ``test_win39_now.py``.
 
 from __future__ import annotations
 
+import json
 import os
+import pathlib
 import subprocess
 import sys
 
@@ -21,10 +26,15 @@ import pytest
 
 from agent_cli import osdep
 from agent_cli.dialects.base import Op
+from agent_cli.monitor.registry import MonitorRegistry
 from agent_cli.paths import display_path
+from agent_cli.session_slots import set_monitor_registry
 from agent_cli.snapshot import GitSnapshot
+from agent_cli.tools import fetch as fetch_mod
+from agent_cli.tools import view_media
 from agent_cli.tools._confine import extract_shell_paths
 from agent_cli.tools.registry import TOOLS
+from tests.monitor_delivery import RecordingDelivery
 from tests.test_format_nudge_record import _dispatcher
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows 의 값")
@@ -129,3 +139,60 @@ class TestDeviceNames:
         assert "is a reserved device name" in ctx.history_path.read_text(
             encoding="utf-8"
         )
+
+
+def _trap(*args, **kwargs):
+    raise AssertionError("opened before the name was refused")
+
+
+class TestDeviceNamesInOtherTools:
+    @pytest.mark.parametrize("tool", ["view_image", "view_video"])
+    def test_view_tools_refuse_before_opening(self, ws, monkeypatch, tool):
+        monkeypatch.chdir(ws)
+        monkeypatch.setattr(view_media, "open", _trap, raising=False)
+        r = TOOLS[tool].run({"path": "CON"})
+        assert not r.success
+        assert r.error.startswith(f'{tool}: "CON" cannot be used')
+
+    def test_fetch_refuses_download_to_before_the_request(self, ws, monkeypatch):
+        monkeypatch.chdir(ws)
+        monkeypatch.setattr(fetch_mod, "_download", _trap)
+        r = TOOLS["fetch"].run({"url": "http://127.0.0.1:9/x", "download_to": "CON"})
+        assert not r.success
+        assert r.error.startswith('fetch: "CON" cannot be used')
+
+    def test_monitor_refuses_the_file_at_registration(self, ws, monkeypatch):
+        monkeypatch.chdir(ws)
+        monkeypatch.setattr(pathlib.Path, "open", _trap)
+        reg = MonitorRegistry()
+        reg.deliver = RecordingDelivery()
+        reg.stop()
+        set_monitor_registry(reg)
+        try:
+            r = TOOLS["monitor"].run({"mode": "add", "file": "CON", "pattern": "x"})
+            assert not r.success
+            assert r.error.startswith('monitor: "CON" cannot be used')
+            assert reg.list_all() == []
+        finally:
+            set_monitor_registry(None)
+            reg.stop()
+
+    def test_read_file_of_con_says_one_sentence_through_the_loop(self, ws, monkeypatch):
+        """read_file → view_image 로 바꾸는 층과 view_image 가 같은 판정을 하더라도 문장은 하나(read_file 의 것)."""
+        monkeypatch.chdir(ws)
+        d, ctx, _ = _dispatcher(ws, "native_fc")
+        d.cfg.tools_list.extend(["read_file", "view_image"])
+        d._handle_text_path(
+            "", server_ops=[Op(action="read_file", action_input={"path": "CON"})]
+        )
+        recs = [
+            json.loads(ln)
+            for ln in ctx.history_path.read_text(encoding="utf-8").splitlines()
+        ]
+        said = [
+            r["content"]
+            for r in recs
+            if r.get("kind") == "observation" and "cannot be used" in r["content"]
+        ]
+        assert len(said) == 1 and said[0].count("cannot be used") == 1
+        assert "read_file: " in said[0]

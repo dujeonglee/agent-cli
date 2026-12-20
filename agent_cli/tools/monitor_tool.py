@@ -18,7 +18,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 from agent_cli.session_slots import get_monitor_registry
-from agent_cli.tools.base import Tool
+from agent_cli.tools.base import Tool, file_name_refusal
 from agent_cli.tools.result import ToolResult
 
 MODES = ("add", "list", "delete")
@@ -221,6 +221,13 @@ class MonitorTool(Tool):
             )
 
         # ── add ──
+        # 지켜볼 파일의 이름이 이 OS 가 파일로 쓸 수 없는 것이면 등록하지 않는다 — 등록이 그 파일을 열어 근거를 읽는데,
+        # Windows 의 ``CON`` 은 콘솔 입력을 기다려 멈춘다(파일 도구와 같은 판정·문장).
+        watched = args.get("file")
+        if isinstance(watched, str) and watched:
+            refusal = file_name_refusal("monitor", watched)
+            if refusal:
+                return ToolResult(False, error=refusal)
         from agent_cli.constants import MONITOR_DEADLINE_DEFAULT_S, parse_duration
         from agent_cli.monitor import build
 

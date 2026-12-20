@@ -151,7 +151,8 @@ GENERIC_RETRY_HINT = "re-issue the call with a narrower scope so the result is s
 
 
 def file_name_refusal(tool: str, path: str) -> str | None:
-    """파일 도구(``read_file``·``write_file``·``edit_file``)의 경로에 이 OS 가 파일 이름으로 쓸 수 없는 조각이 있으면 그
+    """모델이 준 경로를 여는 도구(``read_file``·``write_file``·``edit_file``·``view_image``·``view_video``·``fetch`` 의
+    ``download_to``·``monitor`` 의 ``file``)의 경로에 이 OS 가 파일 이름으로 쓸 수 없는 조각이 있으면 그
     거절 한 문장, 없으면 None — 업로드와 같은 규칙(``osdep.file_name_problem``)과 같은 사유 글. Windows 의 ``CON`` 을
     열면 콘솔 입력을 기다려 런이 멈추고, 쓰면 화면으로 가서 "저장됨" 이 거짓이 되었다(3-9 실측). 드라이브·뿌리와
     ``..`` 은 조각이 아니다 — ``/dev/null`` 이 바뀐 ``\\\\.\\NUL`` 은 뿌리뿐이라 통과한다. POSIX 에서는 언제나 None."""

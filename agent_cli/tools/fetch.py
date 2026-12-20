@@ -34,7 +34,7 @@ from agent_cli.net_errors import exception_chain as _chain
 from agent_cli.net_errors import one_line as _one_line
 from agent_cli.net_errors import tls_detail as _tls_detail
 from agent_cli.paths import path_text
-from agent_cli.tools.base import Tool
+from agent_cli.tools.base import Tool, file_name_refusal
 from agent_cli.tools.result import ToolResult
 from agent_cli.tools.shell import STOP_POLL_S
 
@@ -831,6 +831,9 @@ def tool_fetch(
     if download_to is not None:
         if not isinstance(download_to, str) or not download_to.strip():
             return ToolResult(False, error="download_to must be a file path")
+        refusal = file_name_refusal("fetch", download_to)
+        if refusal:
+            return ToolResult(False, error=refusal)
         from agent_cli.tools import _confine
 
         denial = _confine.guard([download_to], "fetch", owner=owner, stopped=stopped)
