@@ -78,8 +78,9 @@ def is_link_entry(entry: os.DirEntry) -> bool:
     return entry.is_symlink()
 
 
-def in_use_by_another(exc: BaseException) -> bool:
-    """파일을 다른 프로그램이 쥐고 있어 열지 못했나(Windows 의 공유 위반) — POSIX 의 잠금은 권고라 그런 실패가 없다."""
+def in_use_by_another(exc: BaseException, path: str | os.PathLike) -> bool:
+    """``path`` 를 다른 프로그램이 쥐고 있어 열지 못했나(Windows 의 공유 위반) — POSIX 의 잠금은 권고라 그런 실패가
+    없다."""
     return False
 
 

@@ -43,17 +43,10 @@ def test_posix_wording_is_unchanged(ws, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("exc", "on_windows"),
-    [
-        (_held(32), True),  # 공유 위반
-        (_held(33), True),  # 잠금
-        (_held(5), False),  # 접근 거부 — 다른 프로그램이 쥔 것이 아니다
-        (
-            PermissionError(13, "Permission denied"),
-            False,
-        ),  # winerror 없음(POSIX 의 모양)
-        (FileNotFoundError(2, "No such file"), False),
-    ],
+    "exc",
+    [_held(32), PermissionError(13, "Permission denied"), FileNotFoundError(2, "x")],
 )
-def test_in_use_by_another(exc, on_windows):
-    assert osdep.in_use_by_another(exc) is (on_windows and os.name == "nt")
+def test_nothing_is_held_where_nothing_holds_it(ws, exc):
+    """아무도 쥐지 않은 파일·폴더·없는 경로 — 어느 OS 에서나 거짓(Windows 는 열어 보아 열린다)."""
+    for path in ("held.txt", ".", "missing.txt"):
+        assert osdep.in_use_by_another(exc, path) is False

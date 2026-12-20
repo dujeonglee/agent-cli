@@ -171,7 +171,7 @@ def in_use_refusal(tool: str, path: str, exc: BaseException) -> str | None:
     """파일 도구가 경로를 열다 난 ``OSError`` 가 "다른 프로그램이 그 파일을 쥐고 있다"(`osdep.in_use_by_another` —
     Windows 의 공유 위반)면 그 한 문장, 아니면 None(부르는 쪽이 지금 문구를 낸다). ``Permission denied`` 로는 무엇을
     해야 할지 알 수 없었다(3-9 실측)."""
-    if not osdep.in_use_by_another(exc):
+    if not osdep.in_use_by_another(exc, path):
         return None
     return (
         f'{tool}: "{path}" is open in another program and cannot be used until that '

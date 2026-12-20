@@ -12,6 +12,7 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
+from agent_cli import osdep
 from agent_cli.render.web import WebRenderer
 from agent_cli.web.server import WebServer, create_app
 
@@ -33,3 +34,21 @@ def test_a_nul_file_alone(client, tmp_path):
     assert r.status_code == 200, r.text
     assert r.json() == {"deleted": ["NUL"], "errors": []}
     assert not os.path.exists(nul)
+
+
+@pytest.mark.parametrize("name", ["NUL", "aux"])
+def test_a_folder_named_like_a_device(client, tmp_path, name):
+    folder = "\\\\?\\" + str(tmp_path.resolve() / name)
+    os.mkdir(folder)
+    with open(folder + "\\in.txt", "w", encoding="utf-8") as f:
+        f.write("x\n")
+    r = client.post("/api/workspace/delete?token=testtoken", json={"paths": [name]})
+    assert r.json() == {"deleted": [name], "errors": []}
+    assert not os.path.exists(folder)
+
+
+def test_remove_tree_on_a_folder_named_like_a_device(tmp_path):
+    folder = tmp_path.resolve() / "aux"
+    os.mkdir("\\\\?\\" + str(folder))
+    osdep.remove_tree(folder)
+    assert not os.path.exists("\\\\?\\" + str(folder))
