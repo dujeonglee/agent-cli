@@ -167,6 +167,18 @@ def file_name_refusal(tool: str, path: str) -> str | None:
     return None
 
 
+def in_use_refusal(tool: str, path: str, exc: BaseException) -> str | None:
+    """파일 도구가 경로를 열다 난 ``OSError`` 가 "다른 프로그램이 그 파일을 쥐고 있다"(`osdep.in_use_by_another` —
+    Windows 의 공유 위반)면 그 한 문장, 아니면 None(부르는 쪽이 지금 문구를 낸다). ``Permission denied`` 로는 무엇을
+    해야 할지 알 수 없었다(3-9 실측)."""
+    if not osdep.in_use_by_another(exc):
+        return None
+    return (
+        f'{tool}: "{path}" is open in another program and cannot be used until that '
+        "program closes it."
+    )
+
+
 #: 바이너리 판정에 보는 머리 바이트 수 — 이 안에 NUL 이 있으면 바이너리(git 의 판정과 같은 방식)
 _BINARY_SNIFF_BYTES = 8000
 

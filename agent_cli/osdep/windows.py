@@ -230,6 +230,20 @@ def is_link_entry(entry: os.DirEntry) -> bool:
     return bool(attrs & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
+#: 다른 프로그램이 파일을 쥐고 있어 열지 못한 Windows 오류 — 공유 위반(32)·잠금(33). Python 은 둘 다
+#: ``PermissionError``(Errno 13) 로 올린다
+_IN_USE_ERRORS = frozenset({32, 33})
+
+
+def in_use_by_another(exc: BaseException) -> bool:
+    """파일을 다른 프로그램이 쥐고 있어 열지 못했나 — 공유 없이 연 핸들(편집기·백신·인덱서 등)이 있으면 열기가
+    ``PermissionError`` 로 오는데 ``winerror`` 가 32(공유 위반)·33(잠금)이다. 접근 거부(5)는 아니다."""
+    return (
+        isinstance(exc, PermissionError)
+        and getattr(exc, "winerror", None) in _IN_USE_ERRORS
+    )
+
+
 def identity_compared(resolved: Path) -> bool:
     """민감 경로 사전이 이 경로를 이름이 아니라 정체(볼륨·파일 id)로도 봐야 하는가 — ``\\\\`` 로 시작하는 경로(UNC·
     ``\\\\?\\``). ``resolve()`` 는 ``\\\\?\\C:\\…`` 의 접두를 남기고 자기 자신의 공유(``\\\\localhost\\C$\\…``·

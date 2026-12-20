@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX 의 구�
 def test_every_name_is_the_posix_object():
     from agent_cli.osdep import posix
 
-    assert len(osdep.__all__) == 36
+    assert len(osdep.__all__) == 37
     assert [
         n for n in osdep.__all__ if getattr(osdep, n) is not getattr(posix, n)
     ] == []

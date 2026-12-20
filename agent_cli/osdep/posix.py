@@ -78,6 +78,11 @@ def is_link_entry(entry: os.DirEntry) -> bool:
     return entry.is_symlink()
 
 
+def in_use_by_another(exc: BaseException) -> bool:
+    """파일을 다른 프로그램이 쥐고 있어 열지 못했나(Windows 의 공유 위반) — POSIX 의 잠금은 권고라 그런 실패가 없다."""
+    return False
+
+
 def identity_compared(resolved: Path) -> bool:
     """민감 경로 사전이 이 경로를 이름이 아니라 정체(볼륨·파일 id)로도 봐야 하는가 — POSIX 는 아니다(같은 파일의
     다른 이름은 ``resolve()`` 와 `strip_path_alias` 가 접는다)."""

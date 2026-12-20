@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from agent_cli import osdep
 from agent_cli.tools import TOOLS
 
 
@@ -39,3 +40,20 @@ def test_posix_wording_is_unchanged(ws, monkeypatch):
     assert r.error == "read_file failed: [Errno 13] Permission denied: 'held.txt'"
     r = TOOLS["write_file"].run({"path": "held.txt", "content": "x\n"})
     assert r.error == "write_file failed: [Errno 13] Permission denied: 'held.txt'"
+
+
+@pytest.mark.parametrize(
+    ("exc", "on_windows"),
+    [
+        (_held(32), True),  # 공유 위반
+        (_held(33), True),  # 잠금
+        (_held(5), False),  # 접근 거부 — 다른 프로그램이 쥔 것이 아니다
+        (
+            PermissionError(13, "Permission denied"),
+            False,
+        ),  # winerror 없음(POSIX 의 모양)
+        (FileNotFoundError(2, "No such file"), False),
+    ],
+)
+def test_in_use_by_another(exc, on_windows):
+    assert osdep.in_use_by_another(exc) is (on_windows and os.name == "nt")

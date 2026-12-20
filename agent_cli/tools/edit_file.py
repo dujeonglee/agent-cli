@@ -16,7 +16,12 @@ from pathlib import Path
 from typing import ClassVar
 
 from agent_cli.tools._change_echo import render_change_echo
-from agent_cli.tools.base import Tool, file_name_refusal, not_utf8_refusal
+from agent_cli.tools.base import (
+    Tool,
+    file_name_refusal,
+    in_use_refusal,
+    not_utf8_refusal,
+)
 from agent_cli.tools.read_file import _verify_ref, format_hashlines_range
 from agent_cli.tools.result import ToolResult
 
@@ -275,7 +280,10 @@ def apply_edits_batch_parts(
     except UnicodeDecodeError:
         return _all(not_utf8_refusal("edit_file", path))
     except Exception as e:
-        return _all(f'edit_file: cannot read "{path}": {e}')
+        return _all(
+            in_use_refusal("edit_file", path, e)
+            or f'edit_file: cannot read "{path}": {e}'
+        )
     file_lines = original_text.split("\n")
 
     # 1. Resolve EVERY op against the original (all-or-nothing on a bad ref).
@@ -402,7 +410,10 @@ def apply_edits_batch_parts(
     try:
         Path(path).write_text(result_text, encoding="utf-8", newline="\n")
     except Exception as e:
-        return _all(f'edit_file: cannot write "{path}": {e}')
+        return _all(
+            in_use_refusal("edit_file", path, e)
+            or f'edit_file: cannot write "{path}": {e}'
+        )
 
     n = len(edits)
     msg = (
