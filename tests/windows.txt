@@ -102,3 +102,9 @@ tests/test_shell_expand_windows.py
 tests/test_shell_expand.py
 tests/test_shell_expand_quotes.py
 tests/test_shell_heredoc_dollar.py
+# 다른 프로그램이 연 파일의 문장(공유 위반)
+tests/test_file_in_use_windows.py
+tests/test_file_in_use.py
+# 📁 서랍 지우기: 진짜 파일 NUL
+tests/test_delete_nul_windows.py
+tests/test_workspace_delete.py

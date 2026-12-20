@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 from agent_cli import images as _images
+from agent_cli.tools.base import in_use_refusal
 from agent_cli.tools.result import ToolResult
 from agent_cli.tools.view_media import ViewMediaTool
 
@@ -74,7 +75,11 @@ class ViewImageTool(ViewMediaTool):
             with open(path, "rb") as f:
                 data = f.read()
         except OSError as e:
-            return ToolResult(False, error=f"view_image failed: {e}")
+            return ToolResult(
+                False,
+                error=in_use_refusal("view_image", path, e)
+                or f"view_image failed: {e}",
+            )
         why = _images.decode_check(data)
         if not why:
             return None

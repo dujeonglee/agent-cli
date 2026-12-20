@@ -92,7 +92,7 @@ def parity_problems(osdep: Path) -> list[str]:
 
 def test_both_implementations_have_the_same_names_and_shapes():
     assert parity_problems(OSDEP) == []
-    assert len(exported(OSDEP / "__init__.py")[0]) == 36
+    assert len(exported(OSDEP / "__init__.py")[0]) == 38
 
 
 def _copy(tmp_path: Path) -> Path:

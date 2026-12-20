@@ -55,7 +55,7 @@ from agent_cli.code_index.preproc import with_default_version
 from agent_cli.code_index.schema import NAME_KINDS, REF_KINDS
 from agent_cli.paths import path_text
 from agent_cli.tools import _confine, _sensitive
-from agent_cli.tools.base import Tool, file_name_refusal
+from agent_cli.tools.base import Tool, file_name_refusal, in_use_refusal
 from agent_cli.tools.read_file import format_hashlines_range
 from agent_cli.tools.result import ToolResult
 
@@ -477,7 +477,10 @@ def _do_fetch(action_input: dict) -> ToolResult:
         try:
             body = _fetch_body_hashline(path_abs, chosen["line"], chosen["end_line"])
         except OSError as e:
-            return ToolResult(False, error=f"read error: {e}")
+            return ToolResult(
+                False,
+                error=in_use_refusal("code_index", path_str, e) or f"read error: {e}",
+            )
         decl = "" if chosen.get("is_definition") else " [declaration]"
         display = chosen.get("qualified_name") or chosen["name"]
         header = f"# {display} ({chosen['kind']}) :{chosen['line']}-{chosen['end_line']}{decl}"

@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 from agent_cli import media as _media
-from agent_cli.tools.base import RunContext, Tool, file_name_refusal
+from agent_cli.tools.base import RunContext, Tool, file_name_refusal, in_use_refusal
 from agent_cli.tools.result import ToolResult
 
 
@@ -65,7 +65,10 @@ class ViewMediaTool(Tool):
             with open(path, "rb") as f:
                 head = f.read(_media.SNIFF_HEAD)
         except OSError as e:
-            return ToolResult(False, error=f"{self.name} failed: {e}")
+            return ToolResult(
+                False,
+                error=in_use_refusal(self.name, path, e) or f"{self.name} failed: {e}",
+            )
         if _media.KINDS[self.kind].sniff(head) is None:
             hint = ""
             if ctx is None or "read_file" in ctx.tools_available:
@@ -78,7 +81,10 @@ class ViewMediaTool(Tool):
         try:
             ref = _media.make_ref(path)
         except (ValueError, OSError) as e:
-            return ToolResult(False, error=f"{self.name} failed: {e}")
+            return ToolResult(
+                False,
+                error=in_use_refusal(self.name, path, e) or f"{self.name} failed: {e}",
+            )
         return ToolResult(
             True,
             output=f"{ref.placeholder}\n{ref.mime}, {ref.bytes:,} bytes — {self.attached}",

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from agent_cli.tools._change_echo import render_change_echo
-from agent_cli.tools.base import Tool, file_name_refusal
+from agent_cli.tools.base import Tool, file_name_refusal, in_use_refusal
 from agent_cli.tools.read_file import format_hashlines, format_hashlines_range
 from agent_cli.tools.result import ToolResult
 
@@ -150,7 +150,10 @@ def tool_write_file(args: dict, *, owner: str = "main", stopped=None) -> ToolRes
         post_hook(path)
         return ToolResult(True, output=msg)
     except Exception as e:
-        return ToolResult(False, error=f"write_file failed: {e}")
+        return ToolResult(
+            False,
+            error=in_use_refusal("write_file", path, e) or f"write_file failed: {e}",
+        )
 
 
 class WriteFileTool(Tool):

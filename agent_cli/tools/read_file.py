@@ -15,6 +15,7 @@ from agent_cli.tools.base import (
     RunContext,
     Tool,
     file_name_refusal,
+    in_use_refusal,
     not_utf8_refusal,
 )
 from agent_cli.tools.result import ToolResult
@@ -296,7 +297,10 @@ def _read_one(
     except UnicodeDecodeError:
         return ToolResult(False, error=not_utf8_refusal("read_file", path))
     except Exception as e:
-        return ToolResult(False, error=f"read_file failed: {e}")
+        return ToolResult(
+            False,
+            error=in_use_refusal("read_file", path, e) or f"read_file failed: {e}",
+        )
 
     try:
         all_lines = text.split("\n")
@@ -349,7 +353,10 @@ def _read_one(
         body = format_hashlines_range(all_lines, 0, total)
         return ToolResult(True, output=f"[read] {path}: all {total} lines\n{body}")
     except Exception as e:
-        return ToolResult(False, error=f"read_file failed: {e}")
+        return ToolResult(
+            False,
+            error=in_use_refusal("read_file", path, e) or f"read_file failed: {e}",
+        )
 
 
 class ReadFileTool(Tool):

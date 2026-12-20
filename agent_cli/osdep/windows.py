@@ -230,6 +230,50 @@ def is_link_entry(entry: os.DirEntry) -> bool:
     return bool(attrs & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
+#: 다른 프로그램이 파일을 쥐고 있어 열지 못한 Windows 오류 — 공유 위반(32)·잠금(33)
+_IN_USE_ERRORS = frozenset({32, 33})
+_CreateFileW = _kernel32.CreateFileW
+_CreateFileW.argtypes = (
+    wintypes.LPCWSTR,
+    wintypes.DWORD,
+    wintypes.DWORD,
+    wintypes.LPVOID,
+    wintypes.DWORD,
+    wintypes.DWORD,
+    wintypes.HANDLE,
+)
+_CreateFileW.restype = wintypes.HANDLE
+_INVALID_HANDLE = wintypes.HANDLE(-1).value
+#: 들여다보기 열기 — 읽기·쓰기 권한(어느 쪽으로 막혔든 공유 위반이 나게), 공유는 전부 허용(우리 쪽이 막지 않게),
+#: 있는 것만(OPEN_EXISTING), 폴더도 열리게(FILE_FLAG_BACKUP_SEMANTICS)
+_PROBE_ACCESS = 0x80000000 | 0x40000000
+_PROBE_SHARE = 0x1 | 0x2 | 0x4
+_OPEN_EXISTING = 3
+_FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
+
+
+def in_use_by_another(exc: BaseException, path: str | os.PathLike) -> bool:
+    """``path`` 를 열다 난 ``exc`` 가 "다른 프로그램이 그 파일을 쥐고 있어서" 인가. Python 의 ``open`` 은 C 런타임을
+    거쳐 공유 위반도 ``PermissionError``(Errno 13, ``winerror`` 없음)로 올린다 — 예외만으로는 접근 거부(권한·읽기
+    전용)와 가를 수 없다(VM 실측). 그래서 ``PermissionError`` 일 때만 그 경로를 Win32 로 한 번 열어 보아 오류가
+    32(공유 위반)·33(잠금)이면 참. 열리면 곧 닫는다. 접근 거부(5)·없음(2)은 거짓."""
+    if not isinstance(exc, PermissionError):
+        return False
+    handle = _CreateFileW(
+        os.fspath(path),
+        _PROBE_ACCESS,
+        _PROBE_SHARE,
+        None,
+        _OPEN_EXISTING,
+        _FILE_FLAG_BACKUP_SEMANTICS,
+        None,
+    )
+    if handle != _INVALID_HANDLE:
+        _CloseHandle(handle)
+        return False
+    return ctypes.get_last_error() in _IN_USE_ERRORS
+
+
 def identity_compared(resolved: Path) -> bool:
     """민감 경로 사전이 이 경로를 이름이 아니라 정체(볼륨·파일 id)로도 봐야 하는가 — ``\\\\`` 로 시작하는 경로(UNC·
     ``\\\\?\\``). ``resolve()`` 는 ``\\\\?\\C:\\…`` 의 접두를 남기고 자기 자신의 공유(``\\\\localhost\\C$\\…``·
@@ -711,11 +755,27 @@ def remove_tree(path: str | os.PathLike) -> None:
         shutil.rmtree(target)
 
 
+def remove_file(path: str | os.PathLike) -> None:
+    """보통 경로로 폴더로 보이지 않은 자리를 지운다(폴더는 `remove_tree`) — `remove_tree` 와 같은 ``\\\\?\\`` 경로로 연다.
+    보통 경로로는 Git Bash 의 ``> NUL`` 이 만든 ``NUL`` 파일이 장치로 풀려 지워지지 않는다(``WinError 87``, 3-9 VM 실측).
+    장치 이름 폴더(``NUL``·``aux``)도 보통 경로로는 폴더로 보이지 않아 여기로 온다 — 접두 경로로 폴더면 폴더째."""
+    target = _long_path(path)
+    if os.path.isdir(target):
+        remove_tree(path)
+        return
+    os.remove(target)
+
+
 def _long_path(path: str | os.PathLike) -> str:
-    """``\\\\?\\`` 접두가 붙은 절대 경로 — 이름을 장치·끝의 점으로 풀지 않고 그대로 연다. UNC 는 ``\\\\?\\UNC\\``."""
-    full = os.path.abspath(path)
+    """``\\\\?\\`` 접두가 붙은 절대 경로 — 이름을 장치·끝의 점으로 풀지 않고 그대로 연다. UNC 는 ``\\\\?\\UNC\\``.
+    ``os.path.abspath`` 는 쓰지 않는다 — Win32 의 경로 풀이가 ``…\\NUL`` 을 장치 ``\\\\.\\NUL`` 로 바꿔(VM 실측) 접두가
+    엉뚱한 곳(``\\\\?\\UNC\\.\\NUL``)에 붙었다. 글자만으로 절대 경로를 만든다(``normpath`` 는 글자 처리)."""
+    full = os.fspath(path)
     if full.startswith("\\\\?\\"):
         return full
+    if not os.path.isabs(full):
+        full = os.path.join(os.getcwd(), full)
+    full = os.path.normpath(full)
     if full.startswith("\\\\"):
         return "\\\\?\\UNC\\" + full[2:]
     return "\\\\?\\" + full

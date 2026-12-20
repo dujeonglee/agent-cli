@@ -272,6 +272,14 @@
 > 밖 확인을 묻습니다(실제 세션 기록 16,219개 명령에서 새로 경로가 잡힌 명령 1개, 새로 민감 사유로 묻는 명령 0개),
 > 상한을 넘으면 묻습니다(같은 기록에서 0개). agent-board 는 바뀌지 않습니다.
 
+> **v10.190.31 — Windows 에서 다른 프로그램이 연 파일을 한 문장으로 알린다.** 다른 프로그램이 공유 없이 연 파일을 파일
+> 도구로 읽거나 쓰면 `read_file failed: [Errno 13] Permission denied: 'held.txt'` 가 나왔습니다 — 실제로는 공유 위반인데
+> 권한 문제처럼 보였습니다. 이제 `read_file: "held.txt" is open in another program and cannot be used until that program
+> closes it.` 한 문장입니다(`read_file`·`write_file`·`edit_file`·`view_image`·`view_video`·`fetch` 의 저장·`code_index` 의
+> `fetch`). 다른 실패의 문구와 Linux·macOS 의 문구는 그대로입니다. 같은 판에서 📁 서랍의 낱개 파일 지우기가 Git Bash 의
+> `> NUL` 이 남긴 진짜 파일 `NUL` 을 지웁니다(종전엔 `WinError 87` 로 남음 — 폴더째 지우기만 되던 것). agent-board 는
+> 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야
