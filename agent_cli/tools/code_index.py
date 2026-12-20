@@ -52,7 +52,7 @@ from agent_cli.code_index.languages import (
 from agent_cli.code_index.preproc import with_default_version
 from agent_cli.code_index.schema import NAME_KINDS, REF_KINDS
 from agent_cli.paths import path_text
-from agent_cli.tools.base import Tool
+from agent_cli.tools.base import Tool, file_name_refusal
 from agent_cli.tools.read_file import format_hashlines_range
 from agent_cli.tools.result import ToolResult
 
@@ -912,6 +912,12 @@ def _dispatch_one(query: dict) -> ToolResult:
     err = _validate_semantics(query)
     if err:
         return ToolResult(False, error=err)
+    # 모델이 준 파일 경로(``list``·``fetch``·``file`` 의 ``path``)는 열기 전에 이름부터 — 파일 도구와 같은 판정·같은 문장
+    path = query.get("path")
+    if isinstance(path, str) and path:
+        refusal = file_name_refusal("code_index", path)
+        if refusal:
+            return ToolResult(False, error=refusal)
     return _MODES[query["mode"]](query)
 
 
