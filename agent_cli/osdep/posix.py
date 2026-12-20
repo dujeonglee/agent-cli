@@ -273,6 +273,11 @@ def remove_tree(path: str | os.PathLike) -> None:
     shutil.rmtree(path)
 
 
+def shell_line() -> str:
+    """시스템 프롬프트 Environment 절의 Shell 줄(bash 가 명령을 돌릴 때) — POSIX 의 bash 는 설명이 필요 없다."""
+    return "- Shell: bash (`shell` runs commands through it)"
+
+
 def is_link(path: str | os.PathLike) -> bool:
     """``path`` 자신이 다른 자리를 가리키는 링크인가(가리키는 곳은 보지 않는다 — 깨진 링크도 참). POSIX 는 심볼릭 링크."""
     return os.path.islink(path)

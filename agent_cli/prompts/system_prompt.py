@@ -21,7 +21,7 @@ import platform
 import re
 from pathlib import Path
 
-from agent_cli import jobs
+from agent_cli import jobs, osdep
 from agent_cli.dialects import get as _get_dialect
 from agent_cli.fsio import atomic_write_text
 from agent_cli.providers.capabilities import ModelCapabilities
@@ -345,7 +345,7 @@ def _build_environment_section() -> str:
     # 된다고 말하고, 없으면 dash 에서 깨지는 세 가지를 짚는다 — 벤치에서 `[[ ]]`·
     # `<(…)` 로 턴을 잃었다. 이름은 `jobs.SHELL` 이 정한다(실행기와 한 소스).
     if jobs.SHELL:
-        lines.append("- Shell: bash (`shell` runs commands through it)")
+        lines.append(osdep.shell_line())
     else:
         lines.append(
             "- Shell: sh — there is no bash on this system, so no `[[ ]]`, no "
