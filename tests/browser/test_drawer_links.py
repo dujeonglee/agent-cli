@@ -1,4 +1,8 @@
-"""📁 서랍의 🔗 항목 — 밖을 가리키는 링크·깨진 링크 (실브라우저, POSIX 심볼릭 링크)."""
+"""📁 서랍의 🔗 항목 — 밖을 가리키는 링크·깨진 링크 (실브라우저, POSIX 심볼릭 링크).
+
+🔗 는 펼칠 수 없지만 선택할 수 있다(v10.190.34). 선택해 지우면 링크만 지워진다(서버, v10.190.32). 다운로드에 섞이면
+서버가 지금 규칙대로 거절한다(``path outside workspace``) — 서랍은 그 문구를 보인다.
+"""
 
 from __future__ import annotations
 
@@ -38,12 +42,36 @@ def _checkbox(rel):
     return f'#dl-tree .dl-row[data-rel="{rel}"] > input[type=checkbox]'
 
 
-def test_link_rows_cannot_be_selected(stack, page, link_ws):
+def test_link_rows_can_be_selected_and_deleted_as_links(stack, page, link_ws):
+    w, out = link_ws
     errors = _open_drawer(page, stack)
-    assert page.is_disabled(_checkbox("out_link"))
-    assert page.is_disabled(_checkbox("broken_link"))
-    assert (
-        page.locator('#dl-tree .dl-row[data-rel="out_link"] > .dl-toggle').inner_text()
-        == ""
+    toggle = '#dl-tree .dl-row[data-rel="out_link"] > .dl-toggle'
+    assert page.locator(toggle).inner_text() == ""  # 펼칠 수 없다
+    page.check(_checkbox("out_link"))
+    page.check(_checkbox("broken_link"))
+    assert page.inner_text("#dl-count").startswith("2 ")
+    page.once("dialog", lambda d: d.accept())
+    page.click("#dl-delete")
+    page.wait_for_function(
+        "() => document.querySelector('#dl-msg').textContent.startsWith('✓')",
+        timeout=8000,
     )
+    assert page.inner_text("#dl-msg") == "✓ 2 deleted"
+    assert not os.path.lexists(w / "out_link") and not os.path.lexists(
+        w / "broken_link"
+    )
+    assert (out / "o.txt").exists() and (w / "a.txt").exists()
+    assert errors == []
+
+
+def test_download_with_a_link_selected_shows_the_refusal(stack, page, link_ws):
+    errors = _open_drawer(page, stack)
+    page.check(_checkbox("a.txt"))
+    page.check(_checkbox("out_link"))
+    page.click("#dl-download")
+    page.wait_for_function(
+        "() => document.querySelector('#dl-msg').textContent.startsWith('Failed')",
+        timeout=8000,
+    )
+    assert page.inner_text("#dl-msg") == "Failed: path outside workspace"
     assert errors == []
