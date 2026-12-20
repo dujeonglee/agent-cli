@@ -18,6 +18,7 @@ a stable prefix for KV cache reuse across turns.
 from __future__ import annotations
 
 import platform
+import sys
 import re
 from pathlib import Path
 
@@ -344,7 +345,15 @@ def _build_environment_section() -> str:
     # 명령을 돌리는 셸 (v10.91.0): bash 가 있으면 bash 로 띄우므로 bash 문법이 그대로
     # 된다고 말하고, 없으면 dash 에서 깨지는 세 가지를 짚는다 — 벤치에서 `[[ ]]`·
     # `<(…)` 로 턴을 잃었다. 이름은 `jobs.SHELL` 이 정한다(실행기와 한 소스).
-    if jobs.SHELL:
+    if jobs.SHELL and sys.platform == "win32":  # 측정용 변형 — 머지하지 않는다
+        lines.append(
+            "- Shell: bash — on Windows this is Git Bash, not cmd or PowerShell "
+            "(`shell` runs commands through it). Write paths with `/` (`C:/x` or "
+            "`/c/x`; a `\\` is an escape character and disappears), discard output "
+            "with `/dev/null` (`NUL` creates a file named NUL), and give a Windows "
+            "program's switch as `//F` (a single `/F` is turned into a path)."
+        )
+    elif jobs.SHELL:
         lines.append("- Shell: bash (`shell` runs commands through it)")
     else:
         lines.append(
