@@ -1,6 +1,6 @@
 """Windows: 파이프로 받은 도움말·사용법 오류의 인코딩.
 
-파이프·파일로 이어진 표준 출력은 로캘 인코딩(한국어 Windows 는 cp949)이라 rich 가 그리는 ``—``·``╭`` 를 쓰지
+파이프·파일로 이어진 표준 출력은 로캘 인코딩(한국어 Windows 는 cp949)이라 도움말의 ``—`` 를 쓰지
 못했다(``UnicodeEncodeError``). 진입점(`main.main`)이 어떤 출력보다 먼저 표준 입출력을 UTF-8 로 맞춘다(v10.190.36).
 한국어 Windows 의 모양을 어느 Windows 에서든 재현하려고 ``PYTHONIOENCODING=cp949`` 로도 띄운다 — 맞추기가 그것도
 덮는다. ``PYTHONUTF8``·``PYTHONIOENCODING`` 은 늘 뺀다.
@@ -38,8 +38,10 @@ def _run(*args: str, **env: str) -> subprocess.CompletedProcess:
 def test_top_level_help_through_a_pipe(env):
     r = _run("--help", **env)
     assert r.returncode == 0, r.stderr.decode("utf-8", "replace")
-    out = r.stdout.decode("utf-8")
-    assert "—" in out and "╭" in out
+    out = r.stdout.decode("utf-8", errors="strict")
+    assert "—" in out and "Usage:" in out
+    # 끊기지 않았다 — 맨 마지막 명령(`mcp`, 마지막에 붙인 하위 앱)이 끝자락에 있다. 상자 글자는 OS 마다 다르다
+    assert "mcp" in out[-400:]
 
 
 @pytest.mark.parametrize(
@@ -58,7 +60,7 @@ def test_usage_errors_before_the_callback_through_a_pipe(args):
 def test_subcommand_help_through_a_pipe(sub):
     r = _run(sub, "--help", PYTHONIOENCODING="cp949")
     assert r.returncode == 0, r.stderr.decode("utf-8", "replace")
-    assert "╭" in r.stdout.decode("utf-8")
+    assert "Usage:" in r.stdout.decode("utf-8", errors="strict")
 
 
 def test_version_through_a_pipe():
