@@ -183,12 +183,14 @@ def _guard(
         return denied
     from agent_cli.tools import _confine
 
+    paths, unchecked = _confine.shell_command_paths(cmd)
     return _confine.guard(
-        _confine.extract_shell_paths(cmd),
+        paths,
         "shell command",
         command=cmd,
         owner=owner,
         stopped=stopped,
+        unchecked=unchecked,
     )
 
 

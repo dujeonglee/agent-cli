@@ -96,3 +96,9 @@ tests/test_code_index_sensitive_skip.py
 tests/test_browser_tool.py
 
 tests/test_sensitive_cache.py
+# 셸 펼침: 관리 공유 경로(C$)가 민감 판정까지 간다
+tests/test_shell_expand_windows.py
+# 셸 펼침: 세 OS 공통(표·따옴표 구간과 bash 오라클·here-doc 본문의 $)
+tests/test_shell_expand.py
+tests/test_shell_expand_quotes.py
+tests/test_shell_heredoc_dollar.py

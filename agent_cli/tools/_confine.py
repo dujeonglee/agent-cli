@@ -41,9 +41,11 @@ lands exactly right. Disable entirely with ``AGENT_CLI_WORKSPACE_CONFINE=0``.
 
 from __future__ import annotations
 
+import glob
 import os
 import re
 import shlex
+import time
 from pathlib import Path
 
 from agent_cli import confirm, osdep
@@ -257,7 +259,11 @@ def _path_candidate(tok: str) -> str | None:
 #   ``* ? [ ]``  글로브 — 경로를 가리키는 게 맞다
 #   공백         "/Users/me/My Documents/f" (macOS 에 흔하다)
 # 이 넷만으로 `/^start/…`(^) · `{print $2}`({,$) · `(users|posts)`(|) 가 걸린다.
-_IMPLAUSIBLE_IN_PATH = re.compile(r"[\^$|{}]")
+# 셸 단어의 ``$`` 는 bash 규칙대로 뒤에 변수 이름·``{``·``(``·특수 인자가 올 때만 변수(정규식·awk 글자로 본다) —
+# ``C$/``(Windows 관리 공유)의 ``$`` 는 글자라 판정까지 간다. here-doc 본문·줄 주석은 셸 단어가 아니라(셸이 펼치지
+# 않는다) 지금 판정 그대로 — ``$`` 가 든 단어는 판정 전에 빠진다(본문의 정규식 ``/[0-9]*$/`` 가 경로로 잡히지 않게).
+_IMPLAUSIBLE_IN_PATH = re.compile(r"[\^|{}]|\$(?=[A-Za-z_{(0-9$?!#@*-])")
+_IMPLAUSIBLE_IN_TEXT = re.compile(r"[\^$|{}]")
 
 # 세그먼트 경계 — 배칭된 명령을 명령별로 가른다.
 _SEGMENT_OPS = {"&&", "||", "|", ";", "&", "\n", "(", ")", "{", "}"}
@@ -328,14 +334,12 @@ _WRITE_FLAGS: dict[str, frozenset[str]] = {
 }
 
 
-def _unquoted_mask(cmd: str) -> str:
-    """같은 길이의 문자열 — 홑·쌍따옴표 안(과 이스케이프된 문자)은 ``x`` 로 가려
-    정규식이 인용부 밖만 보게 한다. 끼워 넣은 글(heredoc 본문)은 가리지 못한다 —
-    종전 거부 판별도 같은 한계였고, 지운 것은 결과에 적으므로 모델이 본다.
+def _quote_kinds(cmd: str) -> list[str]:
+    """글자마다 따옴표 종류 — 셸 명령의 단어 나누기는 이 하나로 한다(가림 문자열·펼침이 같이 쓴다).
 
-    봉쇄의 리다이렉트·세그먼트 판정과 셸 도구의 데몬화 조각 지우기(`shell.py`)가 같이
-    쓴다 (v10.135.1 에 `shell.py` 에서 옮겨 왔다 — 한 벌)."""
-    out: list[str] = []
+    ``""`` 따옴표 밖 · ``"'"`` 홑따옴표 안 · ``'"'`` 쌍따옴표 안 · ``"q"`` 여닫는 따옴표 글자 · ``"\\"`` 역슬래시와
+    그것이 가린 글자(따옴표 밖이나 쌍따옴표 안). 끼워 넣은 글(heredoc 본문)은 모른다 — 펼침이 따로 건너뛴다."""
+    kinds: list[str] = []
     quote = ""
     i = 0
     while i < len(cmd):
@@ -343,22 +347,35 @@ def _unquoted_mask(cmd: str) -> str:
         if quote:
             if ch == quote:
                 quote = ""
-                out.append(ch)
+                kinds.append("q")
             elif ch == "\\" and quote == '"' and i + 1 < len(cmd):
-                out.append("xx")
+                kinds += ['"\\', '"\\']
                 i += 1
             else:
-                out.append("x" if ch != "\n" else "\n")
+                kinds.append(quote)
         elif ch in ("'", '"'):
             quote = ch
-            out.append(ch)
+            kinds.append("q")
         elif ch == "\\" and i + 1 < len(cmd):
-            out.append("xx")
+            kinds += ["\\", "\\"]
             i += 1
         else:
-            out.append(ch)
+            kinds.append("")
         i += 1
-    return "".join(out)
+    return kinds
+
+
+def _unquoted_mask(cmd: str) -> str:
+    """같은 길이의 문자열 — 홑·쌍따옴표 안(과 이스케이프된 문자)은 ``x`` 로 가려
+    정규식이 인용부 밖만 보게 한다(따옴표 글자와 따옴표 안의 줄바꿈은 그대로). 끼워 넣은 글(heredoc 본문)은
+    가리지 못한다 — 종전 거부 판별도 같은 한계였고, 지운 것은 결과에 적으므로 모델이 본다.
+
+    봉쇄의 리다이렉트·세그먼트 판정과 셸 도구의 데몬화 조각 지우기(`shell.py`)가 같이
+    쓴다 (v10.135.1 에 `shell.py` 에서 옮겨 왔다 — 한 벌). 글자마다의 종류는 `_quote_kinds`."""
+    return "".join(
+        ch if kind in ("", "q") or (ch == "\n" and kind in ("'", '"')) else "x"
+        for ch, kind in zip(cmd, _quote_kinds(cmd))
+    )
 
 
 # 따옴표 밖의 명령 구분자 — 원문을 세그먼트로 가른다(리다이렉트를 그 세그먼트에만
@@ -509,12 +526,325 @@ def _can_mutate(seg: list[str], redirect_writes: bool) -> bool:
     return name not in _READ_ONLY_CMDS
 
 
+#: 펼친 경로 단어(중괄호 결과·글롭이 맞은 파일)의 상한 — 명령 하나 전체에. 넘으면 버리지 않고 묻는다
+SHELL_EXPANSION_LIMIT = 256
+#: 글롭 조회 시간의 상한(초) — 명령 하나 전체에. 넘으면 개수를 넘은 것과 같은 길(묻는다)
+SHELL_GLOB_SECONDS = 1.0
+#: 확인 창의 사유 — 펼침이 상한을 넘어 그 단어를 판정하지 못했다(시간·개수 어느 쪽이든 같은 문장)
+TOO_MANY_TO_CHECK = "the pattern matches too many files to check"
+#: 중괄호 펼침의 글자 상한 — 경로가 아닌 단어(``echo {1..100000}``)를 펼치다 멈추지 않게
+_BRACE_HARD_LIMIT = 4096
+#: here-doc 의 여는 표시 — ``<<EOF``·``<<-'EOF'``·``<< "EOF"`` (``<<<`` here-string 은 아님)
+_HEREDOC = re.compile(r"<<(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
+#: 같은 명령 안에서 HOME 을 바꾸는가 — 그러면 그 명령의 ``$HOME`` 은 모르는 변수다
+_HOME_CHANGED = re.compile(r"(?<![\w$])HOME=|\bunset\s+HOME\b")
+#: 단어를 끊는 따옴표 밖 글자(공백 말고)
+_WORD_BREAK = frozenset("|&;()<>")
+
+
+class _Budget:
+    """명령 하나의 펼침 상한 — 펼친 경로 단어 수와 글롭 조회 시간. 하나라도 넘으면 그 단어는 판정하지 못한 것."""
+
+    def __init__(self) -> None:
+        self.left = SHELL_EXPANSION_LIMIT
+        self.deadline = time.monotonic() + SHELL_GLOB_SECONDS
+
+    def take(self) -> bool:
+        self.left -= 1
+        return self.left >= 0 and time.monotonic() < self.deadline
+
+
+def _shell_words(
+    cmd: str,
+) -> tuple[list[tuple[int, int, list[str]]], list[tuple[int, int]]]:
+    """펼칠 단어들의 ``(시작, 끝, 글자마다 따옴표 종류)`` — 따옴표 밖 공백·연산자 글자에서 끊는다. here-doc 본문과
+    줄 주석은 셸이 펼치지 않으므로 단어로 내놓지 않고(본문은 판정 단계가 지금처럼 글자 그대로 훑는다), 그 뒤에서
+    따옴표 종류를 새로 센다 — 본문·주석의 ``'``(``don't``)가 뒤의 명령을 따옴표 안으로 만들지 않게. 둘째 값은
+    here-doc 본문과 줄 주석의 ``(시작, 끝)`` 들 — 셸이 보지 않는 글(판정 단계가 그 줄에 지금 거름을 쓴다)."""
+    words: list[tuple[int, int, list[str]]] = []
+    bodies: list[tuple[int, int]] = []
+    n = len(cmd)
+    base = 0
+    while base < n:
+        kinds = _quote_kinds(cmd[base:])
+        pending: list[tuple[str, bool]] = []
+        start = None
+        resume = n
+        i = base
+        while i < n:
+            ch, kind = cmd[i], kinds[i - base]
+            if kind == "" and ch == "#" and start is None:
+                j = cmd.find("\n", i)
+                resume = n if j < 0 else j
+                bodies.append((i, resume))
+                break
+            if kind == "" and cmd.startswith("<<", i) and not cmd.startswith("<<<", i):
+                m = _HEREDOC.match(cmd, i)
+                if m:
+                    if start is not None:
+                        words.append((start, i, kinds[start - base : i - base]))
+                        start = None
+                    pending.append((m.group(3), bool(m.group(1))))
+                    i = m.end()
+                    continue
+            if kind == "" and ch == "\n" and pending:
+                j = i + 1
+                body_start = j
+                for delim, dash in pending:
+                    while j < n:
+                        k = cmd.find("\n", j)
+                        line = cmd[j : n if k < 0 else k]
+                        j = n if k < 0 else k + 1
+                        if (line.lstrip("\t") if dash else line) == delim:
+                            break
+                bodies.append((body_start, j))
+                resume = j
+                break
+            if kind == "" and (ch.isspace() or ch in _WORD_BREAK):
+                if start is not None:
+                    words.append((start, i, kinds[start - base : i - base]))
+                    start = None
+            elif start is None:
+                start = i
+            i += 1
+        if start is not None:
+            words.append((start, i, kinds[start - base : i - base]))
+        base = resume
+    return words, bodies
+
+
+def _expand_home(
+    chars: list[tuple[str, str]], home: str, home_known: bool
+) -> tuple[list[tuple[str, str]], bool]:
+    """단어 맨 앞의 ``~``(따옴표 밖)와 ``$HOME``·``${HOME}``(따옴표 밖·쌍따옴표 안)을 홈으로 — ``(글자들, $HOME 을
+    펼쳤나)``. ``~`` 만이면 판정이 지금처럼 `expanduser` 로 본다."""
+    out: list[tuple[str, str]] = []
+    used = False
+    # bash: 맨 앞 ``~`` 부터 첫 따옴표 밖 ``/`` 까지가 물결 접두 — 그 사이가 따옴표 안이면(``~"/x"``) 펼치지 않는다
+    if chars and chars[0] == ("~", "") and (len(chars) == 1 or chars[1] == ("/", "")):
+        out += [(c, "") for c in home]
+        chars = chars[1:]
+    i = 0
+    while i < len(chars):
+        ch, kind = chars[i]
+        if home_known and ch == "$" and kind in ("", '"'):
+            rest = "".join(c for c, _ in chars[i + 1 : i + 7])
+            m = re.match(r"\{HOME\}|HOME(?![A-Za-z0-9_])", rest)
+            if m:
+                out += [(c, kind) for c in home]
+                i += 1 + len(m.group(0))
+                used = True
+                continue
+        out.append((ch, kind))
+        i += 1
+    return out, used
+
+
+def _split_commas(body: list[tuple[str, str]]) -> list[list[tuple[str, str]]] | None:
+    parts: list[list[tuple[str, str]]] = []
+    cur: list[tuple[str, str]] = []
+    depth = 0
+    for ch, kind in body:
+        if kind == "" and ch == "{":
+            depth += 1
+        elif kind == "" and ch == "}":
+            depth -= 1
+        if kind == "" and ch == "," and depth == 0:
+            parts.append(cur)
+            cur = []
+        else:
+            cur.append((ch, kind))
+    if not parts:
+        return None
+    parts.append(cur)
+    return parts
+
+
+def _expand_braces(chars: list[tuple[str, str]]) -> list[list[tuple[str, str]]] | None:
+    """bash 의 중괄호 펼침(따옴표 밖) — 쉼표 목록·중첩·``{a..b}`` 범위. 펼칠 것이 아닌 중괄호(``{}``·``{x}``)는
+    글자 그대로. 결과가 `_BRACE_HARD_LIMIT` 를 넘으면 ``None``."""
+    depth = 0
+    open_at = 0
+    for i, (ch, kind) in enumerate(chars):
+        if kind != "":
+            continue
+        if ch == "{":
+            if depth == 0:
+                open_at = i
+            depth += 1
+        elif ch == "}" and depth:
+            depth -= 1
+            if depth:
+                continue
+            body = chars[open_at + 1 : i]
+            pre, post = chars[:open_at], chars[i + 1 :]
+            parts = _split_commas(body)
+            if parts is None:
+                text = "".join(c for c, _ in body)
+                rng = re.fullmatch(r"(-?\d+|[A-Za-z])\.\.(-?\d+|[A-Za-z])", text)
+                if not rng:
+                    rest = _expand_braces(post)
+                    return (
+                        None
+                        if rest is None
+                        else [pre + chars[open_at : i + 1] + r for r in rest]
+                    )
+                a, b = rng.groups()
+                numeric = a.lstrip("-").isdigit()
+                if numeric != b.lstrip("-").isdigit():
+                    rest = _expand_braces(post)
+                    return (
+                        None
+                        if rest is None
+                        else [pre + chars[open_at : i + 1] + r for r in rest]
+                    )
+                lo, hi = (int(a), int(b)) if numeric else (ord(a), ord(b))
+                if abs(hi - lo) >= _BRACE_HARD_LIMIT:
+                    return None
+                step = 1 if hi >= lo else -1
+                seq = [
+                    str(x) if numeric else chr(x) for x in range(lo, hi + step, step)
+                ]
+                parts = [[(c, "") for c in v] for v in seq]
+            out: list[list[tuple[str, str]]] = []
+            for part in parts:
+                sub = _expand_braces(pre + part + post)
+                if sub is None:
+                    return None
+                out += sub
+                if len(out) > _BRACE_HARD_LIMIT:
+                    return None
+            return out
+    return [chars]
+
+
+def _glob_pattern(chars: list[tuple[str, str]]) -> str | None:
+    """따옴표 밖 ``* ? [`` 가 있으면 글롭 패턴(따옴표 친 글자는 가린다, bash 의 ``[^…]`` 은 ``[!…]`` 로), 없으면 None."""
+    if not any(kind == "" and ch in "*?[" for ch, kind in chars):
+        return None
+    out = []
+    for i, (ch, kind) in enumerate(chars):
+        if kind != "":
+            out.append(glob.escape(ch))
+        elif ch == "^" and i and chars[i - 1] == ("[", ""):
+            out.append("!")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+#: 쌍따옴표 안에서 역슬래시가 가리는 글자(bash) — 그 밖의 글자 앞의 역슬래시는 글자로 남는다
+_DQ_ESCAPABLE = frozenset('$`"\\\n')
+
+
+def _unquote(word: str, kinds: list[str]) -> list[tuple[str, str]]:
+    """셸 단어를 ``(글자, 구간 종류)`` 들로 — 따옴표 글자와 가리는 역슬래시를 떼고(셸의 따옴표 제거), 남은 글자마다
+    그것이 있던 구간의 종류(``""`` 밖·``'"'`` 큰따옴표·``"'"`` 작은따옴표·``"\\\\"`` 역슬래시로 가린 글자)를 단다.
+    펼침의 규칙은 구간마다다 — 밖은 전부, 큰따옴표 안은 ``$HOME`` 만, 나머지는 글자."""
+    out: list[tuple[str, str]] = []
+    i = 0
+    while i < len(word):
+        ch, kind = word[i], kinds[i]
+        if kind == "q":
+            i += 1
+        elif kind in ("\\", '"\\') and ch == "\\" and i + 1 < len(word):
+            nxt = word[i + 1]
+            if kind == "\\" or nxt in _DQ_ESCAPABLE:
+                out.append((nxt, "\\"))
+            else:
+                out += [(ch, '"'), (nxt, '"')]
+            i += 2
+        else:
+            out.append((ch, kind))
+            i += 1
+    return out
+
+
+def _expand_word(
+    word: str, kinds: list[str], home: str, home_known: bool, budget: _Budget
+) -> tuple[list[str] | None, bool]:
+    """셸 단어 하나를 셸처럼 펼친 결과 — ``(펼친 단어들 | 상한을 넘어 None, 펼친 것이 있나)``. 따옴표를 뗀 구간들의
+    이어 붙임에(`_unquote`) ``~``·``$HOME`` → 중괄호 → 글롭 순으로. 글롭·중괄호 글자는 따옴표 밖 구간의 것만 뜻을
+    가진다. 경로 모양이 아닌 결과는 세지도 조회하지도 않는다. "펼친 것이 없다" 는 ``~`` 만인 경우를 포함한다 — 그
+    단어는 판정이 지금처럼 원래 글자로 본다."""
+    chars, home_used = _expand_home(_unquote(word, kinds), home, home_known)
+    braced = _expand_braces(chars)
+    if braced is None:
+        return None, True
+    changed = home_used or len(braced) > 1 or any(_glob_pattern(b) for b in braced)
+    if not changed:
+        return ["".join(c for c, _ in braced[0])], False  # 상한에 세지 않는다
+    results: list[str] = []
+    for b in braced:
+        text = "".join(c for c, _ in b)
+        pattern = _glob_pattern(b)
+        if _path_candidate(text) is None:
+            results.append(text)
+            continue
+        if pattern is None:
+            if not budget.take():
+                return None, True
+            results.append(text)
+            continue
+        hits = []
+        for hit in glob.iglob(pattern):
+            if not budget.take():
+                return None, True
+            hits.append(hit)
+        results += sorted(hits) or [text]
+    return results, True
+
+
+def _expand_shell_words(cmd: str) -> tuple[str, list[str]]:
+    """셸이 실행 전에 펼치는 것 가운데 하니스가 같은 값을 아는 것만 펼친 명령과, 상한을 넘어 판정하지 못한 단어들.
+
+    펼치는 것: 단어 맨 앞의 ``~``·``$HOME``·``${HOME}``(같은 명령에서 HOME 을 바꾸면 펼치지 않는다), 중괄호(쉼표
+    목록·중첩·``{a..b}``), 글롭(``* ? […]`` — 맞는 것이 없으면 글자 그대로, ``*`` 는 점 파일에 맞지 않는다).
+    따옴표는 bash 와 같다 — 홑따옴표 안은 아무것도, 쌍따옴표 안은 ``$HOME`` 만. 그 밖의 변수·``$(…)``·백틱·
+    인터프리터 안·here-doc 본문·줄 주석은 펼치지 않는다. 펼친 단어는 셸 따옴표를 입혀 제자리에 넣고, 펼칠 것이
+    없던 단어는 글자 그대로 둔다. 글롭은 경로 모양 단어만 조회한다. 펼친 경로 단어가 명령 하나에서
+    `SHELL_EXPANSION_LIMIT` 를 넘거나 글롭 조회가 `SHELL_GLOB_SECONDS` 를 넘으면 그 단어는 판정하지 못한 것이다."""
+    home = os.path.expanduser("~")
+    home_known = not _HOME_CHANGED.search(_unquoted_mask(cmd))
+    budget = _Budget()
+    unchecked: list[str] = []
+    pieces: list[str] = []
+    last = 0
+    for start, end, kinds in _shell_words(cmd)[0]:
+        word = cmd[start:end]
+        results, changed = _expand_word(word, kinds, home, home_known, budget)
+        if results is None:
+            if "/" in word or word.startswith("~"):
+                unchecked.append(word)
+            continue
+        if not changed:
+            continue  # 펼칠 것이 없다 — 판정이 원래 글자로 본다(``~`` 만이면 `expanduser`)
+        pieces.append(cmd[last:start])
+        pieces.append(" ".join(shlex.quote(r) for r in results))
+        last = end
+    pieces.append(cmd[last:])
+    return "".join(pieces), unchecked
+
+
+def shell_command_paths(cmd: str) -> tuple[list[str], list[str]]:
+    """셸 명령의 ``(경로들, 판정하지 못한 단어들)`` — 셸처럼 펼친 뒤(`_expand_shell_words`) 경로를 뽑는다. 판정하지
+    못한 단어는 `guard` 의 ``unchecked`` 로 넘겨 묻는다(`TOO_MANY_TO_CHECK`)."""
+    expanded, unchecked = _expand_shell_words(cmd)
+    return _extract_paths(expanded), unchecked
+
+
 def extract_shell_paths(cmd: str) -> list[str]:
+    """셸 명령의 경로들 — `shell_command_paths` 의 경로 쪽(펼친 뒤 뽑는다)."""
+    return shell_command_paths(cmd)[0]
+
+
+def _extract_paths(cmd: str) -> list[str]:
     """Best-effort: pull absolute paths and ``../`` escapes out of a shell
-    command so :func:`guard` can check them. Deliberately narrow — it sees only
-    literal path tokens, NOT paths inside ``$(...)``, ``python -c "..."``,
-    variables, or globs. Those are a documented blind spot (they need an OS
-    sandbox, not a string matcher); the gate is a speed bump, not a jail.
+    command (already expanded by `_expand_shell_words`) so :func:`guard` can check
+    them. Deliberately narrow — it sees only literal path tokens, NOT paths inside
+    ``$(...)``, ``python -c "..."``, or variables other than ``$HOME``. Those are
+    a documented blind spot (they need an OS sandbox, not a string matcher); the
+    gate is a speed bump, not a jail.
 
     **2단계 (v9.10.0)**: ① 세그먼트가 파일을 바꿀 수 있는지 먼저 보고
     ② 바꿀 수 있는 것에서만 경로를 뽑는다. 종전엔 ②만 있어 ``sed -n
@@ -527,6 +857,7 @@ def extract_shell_paths(cmd: str) -> list[str]:
     사전보다 먼저 걸리면 `cat ~/.ssh/id_rsa` 가 조용해진다 — 오탐을 없애려다
     유출을 여는 정반대의 실수다.
     """
+    shell_words = _shell_word_candidates(cmd)
     try:
         shlex.split(cmd, posix=True)
     except ValueError:
@@ -540,7 +871,7 @@ def extract_shell_paths(cmd: str) -> list[str]:
         for seg in _shell_segments(tokens):
             mutating = _can_mutate(seg, writes)
             for tok in seg:
-                _collect(_path_candidate(tok), mutating, found)
+                _collect(_path_candidate(tok), mutating, found, shell_words)
         return found
     found = []
     for raw in _raw_segments(cmd):
@@ -562,12 +893,12 @@ def extract_shell_paths(cmd: str) -> list[str]:
                 if read_next:
                     # 맨 ``<`` 다음 토큰 — 입력 리다이렉트의 대상(읽기).
                     read_next = False
-                    _collect(_path_candidate(tok), False, found)
+                    _collect(_path_candidate(tok), False, found, shell_words)
                     continue
                 if i in command_words and tok.startswith(("/", "~/")):
                     # 실행 파일 자리 — 실행은 그 파일을 바꾸지 않는다(v10.135.1).
                     # `/usr/bin/python t.py` 가 "밖을 건드린다" 로 물었다. 사전만 건다.
-                    _collect(_path_candidate(tok), False, found)
+                    _collect(_path_candidate(tok), False, found, shell_words)
                     continue
                 m = _INPUT_REDIRECT.match(tok)
                 if m:
@@ -586,23 +917,64 @@ def extract_shell_paths(cmd: str) -> list[str]:
                         read_part, gt, write_part = rest.partition(">")
                         if read_part in reads:
                             reads.remove(read_part)
-                            _collect(_path_candidate(read_part), False, found)
+                            _collect(
+                                _path_candidate(read_part), False, found, shell_words
+                            )
                             if gt:
                                 _collect(
-                                    _path_candidate(">" + write_part), mutating, found
+                                    _path_candidate(">" + write_part),
+                                    mutating,
+                                    found,
+                                    shell_words,
                                 )
                             continue
-                _collect(_path_candidate(tok), mutating, found)
+                _collect(_path_candidate(tok), mutating, found, shell_words)
     return found
 
 
-def _collect(cand: str | None, mutating: bool, found: list[str]) -> None:
-    """경로 후보 하나를 ``found`` 에 — 바꿀 수 없는 자리면 민감 경로만."""
+def _shell_word_candidates(cmd: str) -> set[str] | None:
+    """셸 단어 쪽(here-doc 본문·줄 주석 밖)에서 나올 수 있는 경로 후보들 — 본문·주석이 없으면 ``None``(전부 셸 단어).
+    이 집합 밖의 후보는 셸이 보지 않는 글에서 온 것으로 보고 지금 거름(`_IMPLAUSIBLE_IN_TEXT`)을 쓴다. 세그먼트
+    나누기는 그대로 두고 후보마다 고른다 — 가림 문자열은 본문·주석을 모르므로 세그먼트로는 가를 수 없고, 어느 쪽인지
+    모르는 후보는 지금 판정 그대로가 된다."""
+    texts = _shell_words(cmd)[1]
+    if not texts:
+        return None
+    words: set[str] = set()
+    at = 0
+    for b0, b1 in texts:
+        words |= _candidates_in(cmd[at:b0])
+        at = b1
+    return words | _candidates_in(cmd[at:])
+
+
+def _candidates_in(text: str) -> set[str]:
+    """``text`` 에서 나올 수 있는 경로 후보 — 판정 단계의 토큰화(공백 나누기·줄마다 shlex·통째 shlex) 어느 것으로
+    나오든."""
+    tokens = text.split()
+    for chunk in (text, *text.splitlines()):
+        try:
+            tokens += shlex.split(chunk, posix=True)
+        except ValueError:
+            pass
+    return {c for c in map(_path_candidate, tokens) if c}
+
+
+def _collect(
+    cand: str | None,
+    mutating: bool,
+    found: list[str],
+    shell_words: set[str] | None,
+) -> None:
+    """경로 후보 하나를 ``found`` 에 — 바꿀 수 없는 자리면 민감 경로만. 거름은 셸 단어(`_shell_word_candidates`)면
+    `_IMPLAUSIBLE_IN_PATH`, 아니면(here-doc 본문·줄 주석) `_IMPLAUSIBLE_IN_TEXT`."""
     if cand is None or cand == "/":
         # 맨 ``/`` 는 awk ``-F/`` 나 정규식 구분자이지 대상이 아니다.
         # 루트를 진짜로 건드리는 명령은 위험 키워드 가드가 본다.
         return
-    if _IMPLAUSIBLE_IN_PATH.search(cand):
+    in_words = shell_words is None or cand in shell_words
+    implausible = _IMPLAUSIBLE_IN_PATH if in_words else _IMPLAUSIBLE_IN_TEXT
+    if implausible.search(cand):
         return
     # 읽기 자리라도 **민감 경로는 통과시킨다** — 안 그러면 `cat ~/.ssh/id_rsa` 가
     # 조용해진다. 오탐을 없애려다 자격증명 유출을 열어 주는 것이라 정반대의
@@ -653,6 +1025,7 @@ def guard(
     check_workspace: bool = True,
     owner: str = "main",
     stopped=None,
+    unchecked=(),
 ) -> ToolResult | None:
     """Gate ``paths`` for tool ``action`` (e.g. ``"write_file"``). Returns
     ``None`` when the gate is disabled, or every path is inside the workspace /
@@ -685,7 +1058,10 @@ def guard(
     (Windows 는 Git Bash 의 뜻, POSIX 는 그대로).
 
     ``owner``·``stopped`` — 묻는 루프의 소유자와 그 런의 정지(`RunContext`, 6d). 확인을 기다리는 동안 런이 멈추면
-    그 호출은 돌지 않고 그 사실을 돌려준다."""
+    그 호출은 돌지 않고 그 사실을 돌려준다.
+
+    ``unchecked`` (shell 만) — 셸 펼침이 상한을 넘어 판정하지 못한 단어들(`shell_command_paths`). 무엇에 맞는지 모르므로
+    민감 경로처럼 묻는다(사유 `TOO_MANY_TO_CHECK`). "always" 는 이 단어들을 허용 목록에 넣지 않는다."""
     if not enabled():
         return None
     root = workspace_root()
@@ -710,6 +1086,12 @@ def guard(
             outside.append(resolved)
             lit_of.setdefault(str(resolved), path)
             why[str(resolved)] = secret or "outside the workspace"
+    for word in unchecked:
+        key = Path(word)
+        if key not in outside:
+            outside.append(key)
+            lit_of.setdefault(str(key), word)
+            why[str(key)] = TOO_MANY_TO_CHECK
     if not outside:
         return None
 
@@ -776,6 +1158,8 @@ def guard(
         return ToolResult(False, error=f"User denied {action} — {kind}: {joined}")
     if decision.action == confirm.ALLOW:
         for p in outside:
+            if why[str(p)] == TOO_MANY_TO_CHECK:
+                continue  # 판정하지 못한 셸 단어 — 자리가 아니다
             # Allowlist the directory subtree: a file → its parent dir, a
             # directory → itself. Sibling ops there then pass without a
             # re-prompt (the header-storm mitigation).

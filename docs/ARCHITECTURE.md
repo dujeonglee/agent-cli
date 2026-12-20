@@ -192,7 +192,7 @@ agent_cli/
 │   ├── view_image.py        `view_image` — 이미지 파일을 모델에게 (문구·그림의 본문 검사)
 │   ├── view_video.py        `view_video` — 영상 파일을 모델에게 (문구)
 │   ├── shell.py             `shell` — 전경 실행·`background` 작업, 위험 명령 확인
-│   ├── _confine.py          워크스페이스 봉쇄 — 밖을 바꾸는 쓰기·셸에 확인
+│   ├── _confine.py          워크스페이스 봉쇄 — 밖을 바꾸는 쓰기·셸에 확인 · 셸 명령은 셸처럼 펼친 뒤 판정(`shell_command_paths`)
 │   ├── _sensitive.py        민감 경로 사전 — 자격증명 읽기에 확인 · Windows 의 `\\` 경로는 정체로도 비교(`osdep.identity_compared`) · 색인 걸음의 걸러 내기(`walk_filter`) · 풀어 둔 사전은 지문으로 지킨다(`_dictionary`)
 │   ├── human_note.py        확인 대화상자에서 사람이 남긴 말을 모아 도구 결과에 붙인다
 │   ├── fetch.py             `fetch` — 웹 페이지를 마크다운·텍스트로, 바이너리는 파일로, 실패 원인 분류
