@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from agent_cli.tools._change_echo import render_change_echo
-from agent_cli.tools.base import Tool
+from agent_cli.tools.base import Tool, file_name_refusal
 from agent_cli.tools.read_file import _verify_ref, format_hashlines_range
 from agent_cli.tools.result import ToolResult
 
@@ -260,6 +260,9 @@ def apply_edits_batch_parts(
             {"success": False, "content": err} for _ in edits
         ]
 
+    refusal = file_name_refusal("edit_file", path)
+    if refusal:
+        return _all(refusal)
     denial = _confine.guard([path], "edit_file", owner=owner, stopped=stopped)
     if denial is not None:
         # 거절(또는 확인 대기 중 정지)은 편집마다 같은 결과 — 정지면 조각도 ``stopped``

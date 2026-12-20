@@ -4,6 +4,8 @@
   폴더도 지운다.
 - ``//이름`` 한 조각은 프로그램의 스위치라 경로 후보가 아니다 — 하니스의 멈추는 법 ``taskkill //F //PID …`` 가 봉쇄에
   막히지 않는다. ``//서버/공유/…`` 는 지금처럼 밖의 경로.
+- 파일 도구는 이 OS 가 파일 이름으로 쓸 수 없는 조각(``CON``·``NUL``·``aux.txt``·``com1.log``)을 거절한다 — ``CON``
+  읽기가 콘솔 입력을 기다려 런을 멈추던 것, 쓰기가 화면으로 가서 "저장됨" 이 거짓이던 것. ``/dev/null`` 은 통과.
 - 보이고 기록되는 상대 경로는 ``/`` — 스냅샷이 하위 폴더 파일을 되살린다(``<커밋>:<경로>`` 는 ``\\`` 를 받지 않는다).
 
 POSIX 의 지금 값은 ``test_win39_now.py``.
@@ -88,3 +90,27 @@ class TestSlashPaths:
         ok, msg = s.restore("sub\\b.txt")
         assert ok, msg
         assert (ws / "sub" / "b.txt").read_text(encoding="utf-8") == "one\n"
+
+
+class TestDeviceNames:
+    @pytest.mark.parametrize("name", ["CON", "NUL", "aux.txt", "com1.log", "sub/CON"])
+    def test_write_file_refuses(self, ws, monkeypatch, name):
+        monkeypatch.chdir(ws)
+        r = TOOLS["write_file"].run({"path": name, "content": "x"})
+        assert not r.success
+        assert "is a reserved device name" in r.error
+        assert [p.name for p in ws.iterdir()] == ["a.txt"]
+
+    def test_read_file_refuses_con_without_waiting(self, ws, monkeypatch):
+        monkeypatch.chdir(ws)
+        r = TOOLS["read_file"].run({"path": "CON"})
+        assert not r.success and '"CON"' in r.error
+
+    def test_edit_file_refuses(self, ws, monkeypatch):
+        monkeypatch.chdir(ws)
+        r = TOOLS["edit_file"].run({"path": "aux.txt", "op": "append", "lines": ["x"]})
+        assert not r.success and "is a reserved device name" in r.error
+
+    def test_dev_null_still_passes(self, ws, monkeypatch):
+        monkeypatch.chdir(ws)
+        assert TOOLS["write_file"].run({"path": "/dev/null", "content": "x"}).success
