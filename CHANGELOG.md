@@ -298,6 +298,12 @@
 > 지금처럼 안 됩니다. 다운로드에 🔗 가 섞이면 지금처럼 `path outside workspace` 로 거절됩니다. agent-board 는 바뀌지
 > 않습니다.
 
+> **v10.190.35 — MCP 서버의 실행 파일이 없을 때 Windows 도 같은 문장.** `.agent-cli/mcp.json` 의 `command` 가 없는
+> 프로그램이면 부팅의 `[warn]` 줄과 웹 🔌 칩이 Linux·macOS 에서는 `executable not found: <이름>` 인데 Windows 에서는
+> `[WinError 2] 지정된 파일을 찾을 수 없습니다` 처럼 현지어 원문이 그대로 나왔습니다. 이제 세 OS 가 같은 문장입니다
+> (`agent-cli mcp` 의 `executable not found on PATH` 는 원래 같았습니다). Linux·macOS 의 문구는 그대로입니다.
+> agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야
