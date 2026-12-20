@@ -88,7 +88,9 @@ def _bash_words(home, words: list[str]) -> list[list[str]]:
     """진짜 bash 가 각 단어를 펼친 결과(``printf '%s\\n'``) — 임시 HOME 에서."""
     script = "".join(f"printf '%s\\n' {w}; echo __END__\n" for w in words)
     out = subprocess.run(
-        [BASH, "--noprofile", "--norc", "-c", script],
+        # 스크립트는 stdin 으로 — 명령줄로 넘기면 Windows 의 길이 상한을 넘는다
+        [BASH, "--noprofile", "--norc", "-s"],
+        input=script,
         capture_output=True,
         text=True,
         encoding="utf-8",
