@@ -527,6 +527,16 @@ def native_path(path: str) -> str:
     return path
 
 
+#: ``//이름`` 한 조각 — Git Bash 가 Windows 프로그램의 스위치 ``/F`` 를 경로로 바꾸지 않게 쓰는 표기(``taskkill //F``)
+_SWITCH_WORD = re.compile(r"//[^/]+")
+
+
+def is_switch_word(word: str) -> bool:
+    """셸 명령의 낱말이 경로가 아니라 프로그램의 스위치인가 — 뒤에 ``/`` 가 더 없는 한 조각짜리 ``//이름``. UNC 경로는
+    ``//서버/공유`` 두 조각이 있어야 파일을 가리키므로 ``//F`` 는 파일이 아니다; ``//서버/공유/…`` 는 경로 그대로."""
+    return bool(_SWITCH_WORD.fullmatch(word))
+
+
 def is_device(written: str, resolved: Path) -> bool:
     """쓰기가 디스크 상태를 바꿀 수 없는 장치 의사파일인가 — **적힌 글자로만** 본다(Git Bash 의 ``/dev/*`` 와
     ``/dev/fd/N``, `native_path` 가 ``/dev/null`` 을 바꿔 준 ``\\\\.\\NUL``). ``resolved`` 는 보지 않는다 — 옛 Windows

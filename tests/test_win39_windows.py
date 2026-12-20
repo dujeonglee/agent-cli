@@ -2,6 +2,8 @@
 
 - Git Bash 의 ``> NUL`` 이 만든 ``NUL`` 파일: 스냅샷이 그 이름만 빼고 계속 찍히고, ``osdep.remove_tree`` 가 그 파일이 든
   폴더도 지운다.
+- ``//이름`` 한 조각은 프로그램의 스위치라 경로 후보가 아니다 — 하니스의 멈추는 법 ``taskkill //F //PID …`` 가 봉쇄에
+  막히지 않는다. ``//서버/공유/…`` 는 지금처럼 밖의 경로.
 
 POSIX 의 지금 값은 ``test_win39_now.py``.
 """
@@ -15,6 +17,9 @@ import sys
 import pytest
 
 from agent_cli import osdep
+from agent_cli.snapshot import GitSnapshot
+from agent_cli.tools._confine import extract_shell_paths
+from agent_cli.tools.registry import TOOLS
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows 의 값")
 
@@ -37,8 +42,6 @@ class TestNulFile:
         assert os.path.getsize("\\\\?\\" + str(ws / "NUL")) == 2
 
     def test_snapshots_go_on_without_that_name(self, ws):
-        from agent_cli.snapshot import GitSnapshot
-
         s = GitSnapshot(ws, min_interval_s=0)
         assert s.init("s-1"), s.reason
         _bash("echo x > NUL; echo y > sub.txt", ws)
@@ -52,3 +55,17 @@ class TestNulFile:
         _bash("echo x > NUL", ws)
         osdep.remove_tree(ws)
         assert not ws.exists()
+
+
+class TestSwitchWords:
+    def test_switches_are_not_path_candidates(self):
+        assert extract_shell_paths("taskkill //F //PID 14004 //PID 4352") == []
+        assert extract_shell_paths('tasklist //FI "PID eq 1"') == []
+
+    def test_a_unc_path_is_still_a_candidate(self):
+        assert extract_shell_paths("cp a //srv/share/x") == ["//srv/share/x"]
+
+    def test_the_stop_hint_runs_without_a_confirm(self, ws, monkeypatch):
+        monkeypatch.chdir(ws)
+        r = TOOLS["shell"].run({"command": "taskkill //F //PID 999999"})
+        assert "Refused" not in (r.error or "") + (r.output or "")

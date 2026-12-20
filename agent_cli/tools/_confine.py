@@ -238,6 +238,9 @@ def _path_candidate(tok: str) -> str | None:
         return None
     if _is_line_comment(t):
         return None
+    # Git Bash 의 ``//F`` 는 프로그램의 스위치다(``taskkill //F //PID …`` — 하니스의 멈추는 법 안내) — 경로가 아니다
+    if osdep.is_switch_word(t):
+        return None
     # 절대 경로 — `/…`·`~/…`, 그리고 그 OS 가 절대로 읽는 모양(Windows 의 `C:/x`·`//server/share`; POSIX 에서는
     # `/` 로 시작하는 것과 같아 더해지는 것이 없다)
     if t.startswith(("/", "~/")) or t == "~" or Path(t).is_absolute():
