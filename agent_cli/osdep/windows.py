@@ -526,6 +526,14 @@ def text_split(data: bytes) -> tuple[int, int | None]:
     lines = data.split(b"\n")
     pos = 0
     for i, line in enumerate(lines):
+        if i == len(lines) - 1:
+            # UTF-8 먼저 — 끝의 덜 끝난 UTF-8 글자만 빼면 올바른 UTF-8 이면 코드 페이지를 묻기 전에 꼬리다. 묻고 나면
+            # 갈린 한글의 앞 두 바이트가 cp949 한자로 풀려(EA B0 → 媛) 삼켜졌다(3-9d VM: 22,344 경우 중 4,992).
+            try:
+                line.decode("utf-8")
+            except UnicodeDecodeError as e:
+                if e.reason == "unexpected end of data" and e.end == len(line):
+                    return pos + e.start, None
         if _line_text(line) is not None:
             pos += len(line) + 1
             continue

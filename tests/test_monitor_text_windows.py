@@ -85,8 +85,29 @@ def test_text_split_shares_the_decode_rule():
     assert osdep.text_split(b"ok\n\xff\xff\n") == (3, 3)
 
 
-def test_a_split_utf8_syllable_that_is_also_a_cp949_character_is_swallowed():
-    """지금 값(3-9d VM): '가'(EA B0 80)를 2바이트에서 자르면 EA B0 이 cp949 로 올바른 한자라 꼬리로 넘기지 않는다."""
-    ga = "가".encode()
-    end, bad = osdep.text_split(b"ERR " + ga[:2])
-    assert (end, bad) == (6, None)
+def test_every_split_hangul_syllable_waits_for_its_rest():
+    """UTF-8 먼저 — 갈린 한글의 앞 바이트가 cp949 로 풀리더라도(EA B0 → 媛) 꼬리로 넘긴다(3-9d VM: 종전 4,992 경우가
+    삼켜졌다). 한글 음절 전부 × 자르는 자리 1·2."""
+    swallowed = []
+    for code in range(0xAC00, 0xD7A4):
+        raw = chr(code).encode()
+        for cut in (1, 2):
+            if osdep.text_split(b"ERR " + raw[:cut]) != (4, None):
+                swallowed.append((chr(code), cut))
+    assert swallowed == []
+
+
+@pytest.mark.parametrize("syllable", ["가", "뷁", "힣", "오"])
+def test_the_rest_completes_the_syllable(tmp_path, syllable):
+    raw = syllable.encode()
+    log, cond, st = _watch(tmp_path, syllable)
+    assert _append_and_check(log, cond, st, b"ERR " + raw[:2]) is None
+    m = _append_and_check(log, cond, st, raw[2:] + b"\n")
+    assert m is not None and m.lines == [syllable]
+
+
+def test_a_cp949_last_line_without_a_newline():
+    """진짜 cp949 마지막 줄 — ASCII + cp949 한글, cp949 한글만. 줄 전체가 글이다(UTF-8 로는 처음부터 잘못된 바이트)."""
+    for text in ("ERR 오류", "오류 한글"):
+        data = text.encode("cp949")
+        assert osdep.text_split(data) == (len(data), None)
