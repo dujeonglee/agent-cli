@@ -1,5 +1,5 @@
 """Support running as: python -m agent_cli"""
 
-from agent_cli.main import app
+from agent_cli.main import main
 
-app()
+main()

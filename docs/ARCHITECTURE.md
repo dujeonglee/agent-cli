@@ -55,7 +55,7 @@ Agent-CLI는 on-premise LLM을 위한 모듈형 에이전트 CLI입니다. ReAct
 ```
 agent_cli/
 ├── __init__.py              패키지 버전(`__version__`) 한 줄
-├── __main__.py              `python -m agent_cli` 진입점
+├── __main__.py              `python -m agent_cli` 진입점 — 콘솔 스크립트와 같은 `main.main`(표준 입출력부터 맞춘다)
 ├── main.py                  typer CLI — `run`·`web`·`setup`·`mcp`·`knobs`·`sessions`·`stats`·`update` 명령
 ├── command_dispatch.py      `@agent`·`/skill` 명령 디스패치 — `try_dispatch_agent_or_skill` 와 `_dispatch_*` 보조들
 ├── runtime.py               run/web 세션 조립(`SessionSpec`→stores→owners→`wire_session`)·정리, `MainLoop`
