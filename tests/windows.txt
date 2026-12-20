@@ -51,3 +51,30 @@ tests/test_decode_output_windows.py
 # 3-9c: code_index 의 경로 /·바꿔 넣기·장치 이름
 tests/test_code_index_windows.py
 tests/test_changes_not_utf8_windows.py
+tests/test_code_index_swap.py
+tests/test_code_index_access.py
+# 3-9c: Windows VM 에서 통과하는 기존 code_index 시험(test_builder·test_property_invariants·test_resolution·test_store 는
+# 시험 본문이 색인을 닫지 않고 다시 만들거나 로캘로 읽어 아직 못 넣는다)
+tests/code_index/test_atomic_write.py
+tests/code_index/test_c.py
+tests/code_index/test_c_resolution.py
+tests/code_index/test_callgraph.py
+tests/code_index/test_cpp.py
+tests/code_index/test_go.py
+tests/code_index/test_java.py
+tests/code_index/test_js_ts.py
+tests/code_index/test_kernel_version_default.py
+tests/code_index/test_markdown.py
+tests/code_index/test_path_normalize.py
+tests/code_index/test_post_hook.py
+tests/code_index/test_preproc.py
+tests/code_index/test_property_walkers.py
+tests/code_index/test_python.py
+tests/code_index/test_rust.py
+tests/code_index/test_slice.py
+tests/code_index/test_sqlite_fallback.py
+tests/code_index/test_tool_dispatch.py
+tests/code_index/test_tool_flat.py
+tests/code_index/test_tool_hashline.py
+tests/code_index/test_tool_on_demand.py
+tests/code_index/test_unifdef.py
