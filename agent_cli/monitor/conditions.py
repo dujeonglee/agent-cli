@@ -139,6 +139,9 @@ UNCHANGED_SINCE = "unchanged since {when}"
 #: `file` + `idle` 발화 줄 — 아직 없는 파일이면 ``{where}`` 에 ``NOT_CREATED`` 가 붙는다.
 IDLE_HIT = "{where} — no change for {seconds}s"
 NOT_CREATED = "{file} (not created yet)"
+#: 지켜보는 파일이 글이 아니다 — 물러나는 사유이자 등록 거절 글(`read_file` 과 같은 낱말). ``{at}`` 은 파일의 바이트 위치.
+NOT_TEXT = "monitor: {file} is not UTF-8 text (at byte {at}) — it cannot be watched for a pattern."
+BINARY = "monitor: {file} is a binary file (at byte {at}) — it cannot be watched for a pattern."
 COMMAND_TIMEOUT = "(command did not finish within {seconds}s)"
 COMMAND_NO_OUTPUT = "(exit 0, no output)"
 DESCRIBE_MATCH = "`file` + `pattern` on {file}"
@@ -306,20 +309,37 @@ class MatchCondition(Condition):
         return {}, REGISTER_EXISTING.format(when=when, age=age, rel=rel, tail=tail)
 
     def _last_matching_line(self, path: Path, size: int, tail_bytes: int) -> str | None:
-        """꼬리 ``tail_bytes`` 안에서 패턴에 맞는 마지막 줄 — 큰 로그도 비용 고정."""
+        """꼬리 ``tail_bytes`` 안에서 패턴에 맞는 마지막 줄 — 큰 로그도 비용 고정. 그 꼬리가 글이 아니면
+        ``ValueError``(등록을 거절하는 문장) — 잘라 읽은 첫 줄은 판정 **전에** 버리고(첫머리에서 잘린 글자는 깨진 것이
+        아니다), 끝의 덜 끝난 글자는 꼬리일 뿐이다."""
         try:
             with path.open("rb") as f:
-                if size > tail_bytes:
-                    f.seek(size - tail_bytes)
+                start = size - tail_bytes if size > tail_bytes else 0
+                f.seek(start)
                 chunk = f.read()
         except OSError:
             return None
-        lines = osdep.decode_output(chunk).splitlines()
-        if size > tail_bytes and lines:
-            lines = lines[1:]  # 잘린 첫 줄은 버린다
-        for ln in reversed(lines):
+        if start:
+            cut = chunk.find(b"\n") + 1  # 잘린 첫 줄은 버린다(줄바꿈이 없으면 전부)
+            start, chunk = start + (cut or len(chunk)), chunk[cut:] if cut else b""
+        problem = self._not_text(chunk, start)
+        if problem:
+            raise ValueError(problem[0])
+        end, _ = osdep.text_split(chunk)
+        for ln in reversed(osdep.decode_output(chunk[:end]).splitlines()):
             if self._re.search(ln):
                 return ln
+        return None
+
+    def _not_text(self, chunk: bytes, start: int) -> tuple[str, int] | None:
+        """새로 읽은 바이트가 글이 아니면 ``(문장, 덩어리 안의 위치)`` — 문장에는 파일의 바이트 위치. 글이면 None.
+        NUL 은 바이너리 — OS 와 무관하다(Windows 의 코드 페이지는 NUL 도 글로 풀어 버린다)."""
+        nul = chunk.find(b"\0")
+        _, bad = osdep.text_split(chunk)
+        if nul >= 0 and (bad is None or nul <= bad):
+            return BINARY.format(file=self.file, at=start + nul), nul
+        if bad is not None:
+            return NOT_TEXT.format(file=self.file, at=start + bad), bad
         return None
 
     def _silent(self, st: dict, stt: os.stat_result | None, now: float) -> Match | None:
@@ -363,14 +383,24 @@ class MatchCondition(Condition):
         st["ino"] = stt.st_ino
         if stt.st_size <= st["offset"]:
             return None
+        start = st["offset"]
         try:
             with path.open("rb") as f:
-                f.seek(st["offset"])
+                f.seek(start)
                 chunk = f.read()
-                st["offset"] = f.tell()
         except OSError:
             return None
-        text = osdep.decode_output(chunk)
+        problem = self._not_text(chunk, start)
+        if problem:
+            # 글만 지켜본다 — 깨진 줄 **앞**의 줄은 마저 보고 그 적중을 물러남 보고에 싣는다(뒤는 보지 않는다)
+            why, at = problem
+            text = osdep.decode_output(chunk[: chunk.rfind(b"\n", 0, at) + 1])
+            hits = [ln for ln in text.splitlines() if self._re.search(ln)]
+            return Match(hits, retire=why)
+        # 끝의 덜 끝난 여러 바이트 글자는 다음 읽기로 넘긴다(그 바이트만 — 줄바꿈 없는 마지막 줄은 지금 본다)
+        end, _ = osdep.text_split(chunk)
+        st["offset"] = start + end
+        text = osdep.decode_output(chunk[:end])
         hits = [ln for ln in text.splitlines() if self._re.search(ln)]
         return Match(hits) if hits else None
 

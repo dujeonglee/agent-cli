@@ -264,3 +264,16 @@ def decode_output(data: bytes) -> str:
     """다른 프로그램이 낸 바이트(셸 출력·작업 로그·훅·monitor) → 글 — POSIX 는 UTF-8, 아닌 바이트는 대체 문자. (옛 자리:
     그 자리마다의 ``data.decode("utf-8", errors="replace")``)"""
     return data.decode("utf-8", errors="replace")
+
+
+def text_split(data: bytes) -> tuple[int, int | None]:
+    """다른 프로그램이 낸 바이트가 글인가 — ``(글로 끝난 길이, 처음으로 글이 아닌 바이트의 위치 | None)``. 끝의 덜 끝난
+    여러 바이트 글자(뒤 바이트가 아직 안 옴)는 글이 아닌 것이 아니라 길이에서만 빠진다. 규칙은 `decode_output` 과 같다 —
+    POSIX 는 UTF-8."""
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        if e.reason == "unexpected end of data" and e.end == len(data):
+            return e.start, None
+        return e.start, e.start
+    return len(data), None
