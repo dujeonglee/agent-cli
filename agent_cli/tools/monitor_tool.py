@@ -341,11 +341,13 @@ def _gate_command(cond, *, owner: str = "main", stopped=None) -> ToolResult | No
     if denied is not None:
         return denied
     if _confine.enabled():
+        paths, unchecked = _confine.shell_command_paths(cmd)
         return _confine.guard(
-            _confine.extract_shell_paths(cmd),
+            paths,
             "monitor",
             command=cmd,
             owner=owner,
             stopped=stopped,
+            unchecked=unchecked,
         )
     return None

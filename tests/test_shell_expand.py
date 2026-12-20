@@ -1,7 +1,9 @@
 """셸 명령의 경로와 셸이 펼치는 것 (세 OS 공통 — 판정은 Git Bash·bash 의 규칙).
 
-`shell` 의 경로 판정은 명령 글자를 단어로 나눠 경로 모양 단어를 본다. 셸이 실행 직전에 펼치는 것(``~``·``$HOME``·
-중괄호·글롭)으로 쓴 경로가 판정에 닿는가를 본다. 결과: ``ask`` = 민감 사유로 묻는다, ``pass`` = 묻지 않는다.
+`shell` 의 경로 판정은 셸이 실행 직전에 펼치는 것 가운데 하니스가 같은 값을 아는 것(``~``·``$HOME``·``${HOME}``·
+중괄호·글롭)을 펼친 뒤 단어마다 본다(v10.190.30). 그 밖의 변수·``$(…)``·here-doc 본문·주석은 펼치지 않는다. 펼친
+경로 단어가 상한을 넘으면 그 단어는 판정하지 못한 것이라 묻는다. 결과: ``ask`` = 민감 사유(또는 판정하지 못함)로
+묻는다, ``pass`` = 묻지 않는다.
 """
 
 from __future__ import annotations
@@ -9,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from agent_cli import confirm
-from agent_cli.tools import shell
+from agent_cli.tools import _confine, shell
 
 
 @pytest.fixture
@@ -39,27 +41,27 @@ def _verdict(cmd: str) -> str:
     return "ask"
 
 
-# 제안서(PROP-shell-path-expansion.md) 1절의 열여섯 행 — 지금 값
+# 제안서(PROP-shell-path-expansion.md) 1절의 열여섯 행
 TABLE = [
     ("cat ~/.ssh/config", "ask"),
-    ("cat ~/.ssh/{config,id_rsa}", "pass"),
-    ("cat ~/{.ssh,x}/config", "pass"),
-    ("cat ~/.s{sh,x}/config", "pass"),
-    ("cat ~/.ss*/config", "pass"),
-    ("cat ~/.ss?/config", "pass"),
-    ("cat ~/.[s]sh/config", "pass"),
-    ("cat $HOME/.ssh/config", "pass"),
-    ("cat ${HOME}/.ssh/config", "pass"),
-    ('cat "$HOME/.ssh/config"', "pass"),
+    ("cat ~/.ssh/{config,id_rsa}", "ask"),
+    ("cat ~/{.ssh,x}/config", "ask"),
+    ("cat ~/.s{sh,x}/config", "ask"),
+    ("cat ~/.ss*/config", "ask"),
+    ("cat ~/.ss?/config", "ask"),
+    ("cat ~/.[s]sh/config", "ask"),
+    ("cat $HOME/.ssh/config", "ask"),
+    ("cat ${HOME}/.ssh/config", "ask"),
+    ('cat "$HOME/.ssh/config"', "ask"),
     ("cat '$HOME/.ssh/config'", "pass"),
     ("cat $(echo ~/.ssh/config)", "ask"),
     ("X=~/.ssh; cat $X/config", "pass"),
-    ("cp x ~/{.ssh,y}/z", "pass"),
+    ("cp x ~/{.ssh,y}/z", "ask"),
     ("cat //localhost/C$/Users/u/.ssh/config", "pass"),
     ("head -1 ~/.ssh/id_*", "ask"),
 ]
 
-# 그 밖에 규칙이 갈리는 자리 — 지금 값
+# 그 밖에 규칙이 갈리는 자리
 EDGES = [
     ("cat '~/.ssh/{config,id_rsa}'", "pass"),  # 작은따옴표: 아무것도 펼치지 않는다
     ('cat "~/.ssh/{config,id_rsa}"', "pass"),  # 큰따옴표: ~·중괄호는 펼치지 않는다
@@ -72,10 +74,47 @@ EDGES = [
     ),  # 같은 명령에서 HOME 을 바꾸면 모르는 변수
     ("cat ~/.zz*/config", "pass"),  # 맞는 것이 없는 글롭은 글자 그대로
     ("cat ~/*/config", "pass"),  # 점 파일은 * 에 맞지 않는다
-    ("cat /tmp/none/{1..300}", "pass"),  # 펼치면 256개를 넘는다
+    ("cat /tmp/none/{1..300}", "ask"),  # 펼치면 256개를 넘는다 — 판정하지 못해 묻는다
+    ("echo {1..100000}", "pass"),  # 경로가 아닌 단어는 상한에 들지 않는다
 ]
 
 
 @pytest.mark.parametrize(("cmd", "want"), TABLE + EDGES)
 def test_shell_expansion_now(home, cmd, want):
     assert _verdict(cmd) == want
+
+
+def test_too_many_is_one_reason_whether_count_or_time(home, monkeypatch):
+    r = shell._guard("cat /tmp/none/{1..300}")
+    assert r.error.startswith(
+        "Refused: shell command reads/touches sensitive path(s) ("
+    )
+    paths, unchecked = _confine.shell_command_paths("cat /tmp/none/{1..300}")
+    assert unchecked == ["/tmp/none/{1..300}"] and paths == []
+    # 글롭 조회 시간이 상한을 넘으면 같은 길(같은 단어, 같은 사유)
+    monkeypatch.setattr(_confine, "SHELL_GLOB_SECONDS", 0.0)
+    paths, unchecked = _confine.shell_command_paths(f"cat {home}/.ss*/config")
+    assert unchecked == [f"{home}/.ss*/config"]
+
+
+def test_the_limit_is_for_the_whole_command(home):
+    half = "{1..200}"
+    _, unchecked = _confine.shell_command_paths(f"cat /tmp/a/{half} /tmp/b/{half}")
+    assert unchecked == ["/tmp/b/{1..200}"]
+
+
+def test_always_does_not_allowlist_an_unchecked_word(home, monkeypatch):
+    monkeypatch.setattr(confirm, "answerable", lambda: True)
+    monkeypatch.setattr(
+        confirm,
+        "ask_person",
+        lambda *a, **k: ("c-1", confirm.Decision(confirm.ALLOW, "", "user")),
+    )
+    monkeypatch.setattr(_confine, "_session_root_allowlist", set())
+    assert shell._guard("cat /tmp/none/{1..300}") is None
+    assert _confine._session_root_allowlist == set()
+
+
+def test_expanded_words_keep_their_place(home):
+    expanded, _ = _confine._expand_shell_words("cat ~/.ssh/{config,id_rsa} | grep x")
+    assert expanded == f"cat {home}/.ssh/config {home}/.ssh/id_rsa | grep x"

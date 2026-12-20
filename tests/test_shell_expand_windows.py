@@ -1,7 +1,8 @@
 """Windows: 셸 명령의 관리 공유 경로(``//localhost/C$/…``)와 민감 경로 사전.
 
 Git Bash 에서 ``//서버/공유/…`` 는 UNC 다. 관리 공유 이름 ``C$`` 의 ``$`` 는 뒤에 변수 이름이 오지 않아 셸이 글자로
-둔다. 관리 공유를 못 여는 기계(CI 러너 등)에서는 건너뛴다.
+둔다 — 판정도 그 단어를 버리지 않고 사전(UNC 는 정체로 비교)에 넣는다. 관리 공유를 못 여는 기계(CI 러너 등)에서는
+건너뛴다.
 """
 
 from __future__ import annotations
@@ -40,4 +41,8 @@ def test_an_admin_share_path_in_a_shell_command(cfg):
     if not os.path.exists(unc):
         pytest.skip("the admin share \\\\localhost\\C$ is not reachable here")
     word = f"//localhost/{drive[0]}$" + rest.replace("\\", "/")
-    assert shell._guard(f"cat {word}") is None
+    r = shell._guard(f"cat {word}")
+    assert r is not None
+    assert r.error.startswith(
+        "Refused: shell command reads/touches sensitive path(s) ("
+    )
