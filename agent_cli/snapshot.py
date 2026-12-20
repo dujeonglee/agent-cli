@@ -35,6 +35,7 @@ git 의 두 가지 성질이 설계를 정한다(실측):
 from __future__ import annotations
 
 import hashlib
+import locale
 import os
 import re
 import shutil
@@ -191,6 +192,11 @@ OFF_CAUSES: tuple[str, ...] = (
 )
 
 
+def _as_text(data: bytes, encoding: str) -> str:
+    """git 출력 바이트 → 글 — text 모드가 하던 그대로(그 인코딩, ``\\r\\n``·``\\r`` 을 ``\\n`` 으로)."""
+    return data.decode(encoding).replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _probe_git() -> tuple[str | None, str]:
     """``(cause, 문장)`` — 쓸 수 있으면 cause 가 None 이고 문장은 ``git --version``."""
     exe = shutil.which("git")
@@ -290,17 +296,44 @@ class GitSnapshot:
         env: dict[str, str] | None = None,
         input: str | None = None,
     ) -> subprocess.CompletedProcess:
-        """``env`` 는 덧붙일 변수(임시 색인 ``GIT_INDEX_FILE`` 등), ``input`` 은 표준 입력."""
-        return subprocess.run(
-            ["git", "-c", "safe.directory=*", "-c", "core.hooksPath=/dev/null", *args],
+        """``env`` 는 덧붙일 변수(임시 색인 ``GIT_INDEX_FILE`` 등), ``input`` 은 표준 입력.
+
+        표준 입력이 있는 호출은 바이트로 넘긴다 — text 모드의 표준 입력은 Windows 에서 ``\\n`` 을 ``\\r\\n`` 으로 바꿔
+        ``update-ref --stdin`` 이 ``\\r`` 을 값으로 읽고 거절했다(3-9 VM 실측). 인코딩은 text 모드가 쓰던 바로 그것
+        (``TEXT_ENCODING``, 없으면 로캘)이고 출력도 text 모드처럼 풀어(줄 끝을 ``\\n`` 으로) 돌려주므로, 줄바꿈을 바꾸지
+        않던 POSIX 에서는 넘어가는 바이트도 돌려받는 글도 같다."""
+        argv = [
+            "git",
+            "-c",
+            "safe.directory=*",
+            "-c",
+            "core.hooksPath=/dev/null",
+            *args,
+        ]
+        run_env = {**self._env(), **(env or {})}
+        if input is None:
+            return subprocess.run(
+                argv,
+                cwd=str(self.workspace),
+                env=run_env,
+                capture_output=True,
+                text=True,
+                encoding=osdep.TEXT_ENCODING,
+                timeout=timeout,
+                check=False,
+            )
+        enc = osdep.TEXT_ENCODING or locale.getpreferredencoding(False)
+        r = subprocess.run(
+            argv,
             cwd=str(self.workspace),
-            env={**self._env(), **(env or {})},
-            input=input,
+            env=run_env,
+            input=input.encode(enc),
             capture_output=True,
-            text=True,
-            encoding=osdep.TEXT_ENCODING,
             timeout=timeout,
             check=False,
+        )
+        return subprocess.CompletedProcess(
+            r.args, r.returncode, _as_text(r.stdout, enc), _as_text(r.stderr, enc)
         )
 
     def _pathspec(self) -> list[str]:

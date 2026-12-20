@@ -43,3 +43,5 @@ tests/test_stream_stop_quiet.py
 tests/test_unblock_socket_read.py
 # 3-8: 듣는 소켓·업로드 이름·폴더 지우기
 tests/test_names_ports_tree.py
+# 3-9a: git 표준 입력의 바이트·NUL 같은 이름·//이름 스위치·파일 도구의 장치 이름·상대 경로의 /
+tests/test_git_stdin_bytes.py

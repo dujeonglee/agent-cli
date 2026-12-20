@@ -41,3 +41,12 @@ def test_update_ref_from_stdin_takes_the_lines(store):
     r = store._git("update-ref", "--stdin", input=f"update refs/probe/x {head}\n")
     assert r.returncode == 0, r.stderr
     assert store._git("rev-parse", "refs/probe/x").stdout.strip() == head
+
+
+def test_clear_and_undo_move_the_baseline(store):
+    """Clear·Undo 는 ref 넷을 ``update-ref --stdin`` 한 트랜잭션으로 옮긴다 — Windows 에서 실패하던 길."""
+    (store.workspace / "a.txt").write_text("changed\n", encoding="utf-8")
+    done = store.clear()
+    assert done is not None
+    assert done[0][1] == "cleared"
+    assert store.undo_clear() is True
