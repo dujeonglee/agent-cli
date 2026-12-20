@@ -43,7 +43,7 @@ import subprocess
 import threading
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 from agent_cli import osdep
@@ -92,6 +92,9 @@ CHANGE_DIFF_MAX_LINES = 1000
 _UNBORN_ADD_RE = re.compile(
     r"^error: '(.+)/' does not have a commit checked out$", re.MULTILINE
 )
+#: ``add`` 가 이 OS 가 파일로 담을 수 없는 이름(Git Bash 의 ``> NUL`` 이 만든 ``NUL`` 파일 — Windows 는 그 이름을
+#: 장치로 풀어 stat 하지 못한다)에서 멈추는 줄. 그 이름도 한 번에 하나씩 — 같은 방식으로 빼고 다시 한다.
+_UNSTATABLE_ADD_RE = re.compile(r"^fatal: unable to stat '(.+)': ", re.MULTILINE)
 ADD_RETRY_MAX = 32
 #: 패널 안내 줄에 싣는 git 오류의 상한(문자)
 FAILURE_REASON_CHARS = 120
@@ -376,21 +379,31 @@ class GitSnapshot:
         out``)는 **그 호출에서만** pathspec 에서 빼고 다시 한다. 실패 메시지가 곧 목록이라 미리
         걷지 않는다(평소 비용 0). 반환 ``(실패 이유 또는 "", 뺀 경로)``."""
         unborn: list[str] = []
+        # 이 OS 가 파일로 담을 수 없는 이름(``osdep.file_name_problem``) — 실패한 그 호출에서만 빼고, 돌려주지 않는다
+        # (담을 수 없던 것이라 알릴 저장소가 아니다). POSIX 에서는 그런 이름이 없어 늘 비어 있다.
+        unholdable: list[str] = []
         for _ in range(ADD_RETRY_MAX + 1):
             r = self._git(
                 "add",
                 "-A",
                 "--force",
                 *self._pathspec(),
-                *(f":(exclude,literal){p}" for p in unborn),
+                *(f":(exclude,literal){p}" for p in unborn + unholdable),
                 env={**(env or {}), "LC_ALL": "C"},
             )
             if r.returncode == 0:
                 return "", unborn
             new = [p for p in _UNBORN_ADD_RE.findall(r.stderr) if p not in unborn]
-            if not new:
+            cannot = [
+                p
+                for p in _UNSTATABLE_ADD_RE.findall(r.stderr)
+                if p not in unholdable
+                and osdep.file_name_problem(PurePosixPath(p).name)
+            ]
+            if not new and not cannot:
                 break
             unborn += new
+            unholdable += cannot
         return git_error_line("git add", r), unborn
 
     def _note_checkpoint(self, failure: str) -> None:

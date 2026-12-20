@@ -579,11 +579,25 @@ def file_name_problem(name: str) -> str | None:
 def remove_tree(path: str | os.PathLike) -> None:
     """폴더를 통째로 지운다 — 읽기 전용 파일(Git for Windows 의 ``.git/objects``)은 Windows 에서 지울 수 없어(실측
     ``PermissionError``), 그때만 남은 트리의 읽기 전용 표시를 모두 지우고 한 번 더 지운다. ``rmtree`` 의 오류 처리
-    인자(``onerror`` 는 3.12 부터 권하지 않음, ``onexc`` 는 3.12 부터)에 기대지 않는 한 모양이다."""
+    인자(``onerror`` 는 3.12 부터 권하지 않음, ``onexc`` 는 3.12 부터)에 기대지 않는 한 모양이다.
+
+    경로는 ``\\\\?\\`` 접두로 연다 — 보통 경로로는 Git Bash 의 ``> NUL`` 이 만든 ``NUL`` 같은 파일이 장치로 풀려
+    지워지지 않는다(3-9 VM 실측: ``WinError 87``, 접두로는 지워짐)."""
+    target = _long_path(path)
     try:
-        shutil.rmtree(path)
+        shutil.rmtree(target)
     except PermissionError:
-        for root, dirs, files in os.walk(path):
+        for root, dirs, files in os.walk(target):
             for name in dirs + files:
                 os.chmod(os.path.join(root, name), stat.S_IREAD | stat.S_IWRITE)
-        shutil.rmtree(path)
+        shutil.rmtree(target)
+
+
+def _long_path(path: str | os.PathLike) -> str:
+    """``\\\\?\\`` 접두가 붙은 절대 경로 — 이름을 장치·끝의 점으로 풀지 않고 그대로 연다. UNC 는 ``\\\\?\\UNC\\``."""
+    full = os.path.abspath(path)
+    if full.startswith("\\\\?\\"):
+        return full
+    if full.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + full[2:]
+    return "\\\\?\\" + full
