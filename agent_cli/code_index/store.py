@@ -45,6 +45,11 @@ class IndexStore:
         self._all_syms: list | None = None
         self._all_refs: list | None = None
 
+    def close(self) -> None:
+        """연결을 닫는다 — 빌더가 새 색인을 바꿔 넣기 전에 옛 색인을 읽던 연결을 놓는다(Windows 는 열린 파일 위로
+        바꿔 넣지 못한다)."""
+        self._conn.close()
+
     # ----- row converters -----
 
     @staticmethod

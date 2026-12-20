@@ -164,6 +164,8 @@ def build(
                 invalidation_reason = "root path differs"
             else:
                 old_store = cand
+            if old_store is None:
+                cand.close()
         except Exception as e:
             invalidation_reason = f"could not read old index: {e}"
     elif force_full:
@@ -393,6 +395,10 @@ def build(
         resolve_files(conn, targets)
         resolved_counts["files"] = len(targets)
 
+    # 바꿔 넣기 전에 옛 색인을 읽던 연결을 닫는다 — Windows 는 열린 파일 위로 바꿔 넣지 못한다(``PermissionError``,
+    # 3-9 VM). 여기부터는 옛 색인을 파일 경로로만 읽는다(``copy_from`` 의 ATTACH).
+    if old_store is not None:
+        old_store.close()
     write_sqlite_index(
         out_path,
         out,
