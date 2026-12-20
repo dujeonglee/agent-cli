@@ -84,3 +84,5 @@ tests/code_index/test_unifdef.py
 tests/test_monitor_text_windows.py
 # 민감 경로: Windows 의 \\ 경로(UNC·\\?\)는 정체로 비교한다
 tests/test_sensitive_identity_windows.py
+# browser: 드라이브 경로는 로컬 파일
+tests/test_browser_windows.py
