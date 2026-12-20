@@ -22,7 +22,7 @@ v9.0.0 부터 각 설정은 **정확히 한 곳**에 산다 (docs/config-scopes/
 from __future__ import annotations
 
 import os
-from pathlib import Path
+from pathlib import Path, PurePath
 
 _DIR_NAME = ".agent-cli"
 _SESSIONS_ENV = "AGENT_CLI_SESSIONS_DIR"
@@ -86,6 +86,14 @@ def display_path(path: str | Path) -> str:
     fallback lives outside the working directory and correctly stays absolute.
     """
     try:
-        return str(Path(path).resolve().relative_to(Path.cwd().resolve()))
+        return path_text(Path(path).resolve().relative_to(Path.cwd().resolve()))
     except (ValueError, OSError):
         return str(path)
+
+
+def path_text(path: PurePath) -> str:
+    """보이고 기록되는 경로의 글자 — 상대 경로는 어느 OS 에서나 ``/``(``src/a.py``), 절대 경로는 이 OS 의 글자.
+
+    Windows 의 ``str(Path)`` 는 ``src\\a.py`` 라 같은 출력 안에서 ``/``(하니스가 고정으로 쓰는 곳)와 섞였고, 따옴표 없이
+    셸에 옮기면 bash 가 ``\\`` 를 먹었다. POSIX 에서는 ``str`` 과 같은 글자다."""
+    return str(path) if path.is_absolute() else path.as_posix()

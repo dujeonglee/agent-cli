@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from agent_cli import osdep
-from agent_cli.tools.base import RunContext, Tool
+from agent_cli.tools.base import RunContext, Tool, file_name_refusal
 from agent_cli.tools.result import ToolResult
 
 # Hashline constants: 16-char alphabet for CRC32-to-2-char hash encoding
@@ -265,6 +265,10 @@ def _read_one(
     # `line_start` 를 빼면 1 부터다(설명 "Omit to start at line 1.") — `line_end` 만 와도 범위.
     if line_end > 0 and line_start <= 0:
         line_start = 1
+
+    refusal = file_name_refusal("read_file", path)
+    if refusal:
+        return ToolResult(False, error=refusal)
 
     # 민감 경로 게이트 (v9.10.0) — read_file 은 **워크스페이스 봉쇄 대상이 아니다**
     # (밖 헤더·툴체인을 대량으로 읽으므로 프롬프트 폭풍이 된다). 하지만

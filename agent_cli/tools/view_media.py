@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 from agent_cli import media as _media
-from agent_cli.tools.base import RunContext, Tool
+from agent_cli.tools.base import RunContext, Tool, file_name_refusal
 from agent_cli.tools.result import ToolResult
 
 
@@ -46,6 +46,9 @@ class ViewMediaTool(Tool):
 
     def _run(self, args: dict, *, ctx: RunContext | None = None) -> ToolResult:
         path = args["path"]
+        refusal = file_name_refusal(self.name, path)
+        if refusal:
+            return ToolResult(False, error=refusal)
         # 민감 경로 게이트 — read_file 과 같은 축(자격증명 사전)만 건다.
         from agent_cli.tools._confine import guard as _path_guard
 

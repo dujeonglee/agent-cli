@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from agent_cli.tools._change_echo import render_change_echo
-from agent_cli.tools.base import Tool
+from agent_cli.tools.base import Tool, file_name_refusal
 from agent_cli.tools.read_file import format_hashlines, format_hashlines_range
 from agent_cli.tools.result import ToolResult
 
@@ -96,6 +96,9 @@ def tool_write_file(args: dict, *, owner: str = "main", stopped=None) -> ToolRes
     content = args.get("content", "")
     from agent_cli.tools import _confine
 
+    refusal = file_name_refusal("write_file", path)
+    if refusal:
+        return ToolResult(False, error=refusal)
     denial = _confine.guard([path], "write_file", owner=owner, stopped=stopped)
     if denial is not None:
         return denial

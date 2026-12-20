@@ -253,3 +253,8 @@ def file_name_problem(name: str) -> str | None:
 def remove_tree(path: str | os.PathLike) -> None:
     """폴더를 통째로 지운다. (옛 자리: ``web/server.py`` 의 작업 폴더 지우기의 ``shutil.rmtree``)"""
     shutil.rmtree(path)
+
+
+def is_switch_word(word: str) -> bool:
+    """셸 명령의 낱말이 경로가 아니라 프로그램의 스위치인가 — POSIX 에는 그런 표기가 없다(``//F`` 는 ``/F`` 라는 경로)."""
+    return False

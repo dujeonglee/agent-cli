@@ -69,7 +69,7 @@ agent_cli/
 ├── model_check.py           부팅 때 모델 이름 검증 — "없는 모델"(`ModelNotFound`)과 "확인할 수 없음"을 가른다
 ├── knobs.py                 세션 노브 선언 `KNOBS` 하나에서 env·CLI 플래그·web 칩 표면을 파생 (docs/knobs/DESIGN.md)
 ├── constants.py             공용 상수와 작은 판정 함수(`parse_duration`·`format_duration`·`open_debts`·env 노브 읽기)
-├── paths.py                 `.agent-cli` 경로의 단일 소스 — 프로젝트·유저·세션·그림 보관소·스크래치 디렉터리, 모델에게 보이는 경로 표기(`display_path`)
+├── paths.py                 `.agent-cli` 경로의 단일 소스 — 프로젝트·유저·세션·그림 보관소·스크래치 디렉터리, 모델에게 보이는 경로 표기(`display_path`·`path_text` — 상대 경로는 어느 OS 에서나 `/`)
 ├── fsio.py                  파일 저장 패턴 셋의 소유자 — 원자 교체(`atomic_write_*`)·가드 append(`append_line`) — 우리가 쓰는 글자는 어디서나 UTF-8·줄바꿈 `\n`(글자 모드 쓰기는 모두 `newline="\n"`)
 ├── resource_loader.py       여러 경로에서 frontmatter 있는 .md 를 우선순위로 찾는 `ResourceLoader` (스킬·에이전트·지시사항)
 ├── extras.py                선택 의존성(extra) 설치 안내 — 빠진 패키지 이름을 설치 메타데이터에서 읽어 직접 댄다
@@ -158,7 +158,7 @@ agent_cli/
 ├── osdep/                   OS 마다 다른 일의 한 자리 — 그 밖의 코드는 OS 를 묻지 않는다(OS 고유 모듈을 import 하지 않는다)
 │   ├── __init__.py          규칙(docstring), OS 에 따라 구현을 고르는 한 줄(OS 를 묻는 유일한 자리)과 이름 하나하나의 재수출
 │   ├── posix.py             POSIX 구현 — 잠금·바꿔 넣기, 셸, 프로세스 묶음, 경로 정책의 OS 값, 터미널 입력, 끝내라는 신호, 소켓(막힌 읽기 풀기·듣는 소켓), 파일 이름·폴더 지우기, 인코딩
-│   └── windows.py           Windows 구현 — 같은 이름·인자 모양(`tests/test_osdep_parity.py`): 셸(Git Bash)·경로(`/…` 는 Git Bash 의 뜻)·묶음(Job Object)·신호(Ctrl+Break)·소켓·파일 이름 등
+│   └── windows.py           Windows 구현 — 같은 이름·인자 모양(`tests/test_osdep_parity.py`): 셸(Git Bash)·경로(`/…` 는 Git Bash 의 뜻, `//F` 는 스위치)·묶음(Job Object)·신호(Ctrl+Break)·소켓·파일 이름 등
 ├── session/                 세션 디렉터리 저장소 — 맨 아래 층, 위로 아무것도 import 하지 않는다
 │   ├── __init__.py          패키지 표식(docstring) — 아무것도 내보내지 않는다
 │   ├── store.py             세션 디렉터리 배치·메타 `session.jsonl`·목록·resume
@@ -179,7 +179,7 @@ agent_cli/
 │   └── inventory.html       `inventory.py --html` 이 데이터를 끼워 넣는 HTML 틀
 ├── tools/                   도구 — `Tool` 하위 클래스 하나가 스키마·검증·실행을 소유
 │   ├── __init__.py          레지스트리 표면 재수출(`TOOLS`·`RunContext`·`ToolResult` …)
-│   ├── base.py              `Tool` 기반 클래스·`RunContext`·지연 로딩 뼈대·큰 출력 저장·경로 인자 번역(`path_args` → `osdep.native_path`) (docs/tool-help/DESIGN.md)
+│   ├── base.py              `Tool` 기반 클래스·`RunContext`·지연 로딩 뼈대·큰 출력 저장·경로 인자 번역(`path_args` → `osdep.native_path`)·이름 거절(`file_name_refusal`) (docs/tool-help/DESIGN.md)
 │   ├── registry.py          `TOOLS` 인스턴스화, 도구 설명 렌더, 입력 검증, 액션 추론, 기록에서 건드린 파일 뽑기
 │   ├── result.py            `ToolResult` 데이터클래스
 │   ├── virtual.py           루프가 가로채는 스키마 전용 도구 — `complete`·`say`·`wait`·`ask`·`message`·`reply`·`run_skill`

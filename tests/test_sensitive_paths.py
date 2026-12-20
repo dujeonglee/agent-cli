@@ -307,6 +307,10 @@ class TestLineCommentsAreNotPaths:
         resolved, inside = _confine.resolve_within("//etc/passwd")
         assert not inside and resolved == pathlib.Path("/etc/passwd").resolve()
 
+    @pytest.mark.skipif(
+        sys.platform == "win32",
+        reason="Windows 에서는 // 뒤 한 마디가 스위치 낱말이라 경로 후보가 아니다",
+    )
     def test_known_gap_is_documented(self):
         """``//주석`` 처럼 공백 없이 붙인 주석은 ``//etc`` 와 문자열로 구별되지
         않아 여전히 후보다 — 알고 남긴 틈이라 계약으로 고정한다(반대 방향,

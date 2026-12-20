@@ -1,7 +1,7 @@
 """Windows 구현 — 글자 입출력의 인코딩(`TEXT_ENCODING`)·표준 입출력(`utf8_stdio`),
 파일 잠금(`try_lock`)·위치 읽기(`read_at`)·바꿔 넣기(`replace`), 명령을 돌리는 셸(`bash_path`·`shell_args`·
 `startup_problem`), 경로 정책의 OS 값(`system_temp_dirs`·`is_device`·`strip_path_alias`·`fold_case`)과
-Git Bash 모양 경로의 번역(`native_path`), 터미널 입력(`stdin_ready`·`in_terminal_foreground`·
+Git Bash 모양 경로의 번역(`native_path`)·스위치 낱말(`is_switch_word`), 터미널 입력(`stdin_ready`·`in_terminal_foreground`·
 `drop_typeahead`), 프로세스 묶음(`group_popen_kwargs`·`track_group`·`signal_group`·`group_alive`·`group_size`·
 `group_stop_hint` — Job Object), 끝내라는 신호(`TERMINATE`·`on_terminate`·`terminate_default`·`thread_signaller`·
 `die_by_terminate` — Ctrl+Break, ``SIGBREAK``), 막힌 소켓 읽기 풀기(`unblock_socket_read`), 듣는 소켓·파일 이름·폴더
@@ -527,6 +527,16 @@ def native_path(path: str) -> str:
     return path
 
 
+#: ``//이름`` 한 조각 — Git Bash 가 Windows 프로그램의 스위치 ``/F`` 를 경로로 바꾸지 않게 쓰는 표기(``taskkill //F``)
+_SWITCH_WORD = re.compile(r"//[^/]+")
+
+
+def is_switch_word(word: str) -> bool:
+    """셸 명령의 낱말이 경로가 아니라 프로그램의 스위치인가 — 뒤에 ``/`` 가 더 없는 한 조각짜리 ``//이름``. UNC 경로는
+    ``//서버/공유`` 두 조각이 있어야 파일을 가리키므로 ``//F`` 는 파일이 아니다; ``//서버/공유/…`` 는 경로 그대로."""
+    return bool(_SWITCH_WORD.fullmatch(word))
+
+
 def is_device(written: str, resolved: Path) -> bool:
     """쓰기가 디스크 상태를 바꿀 수 없는 장치 의사파일인가 — **적힌 글자로만** 본다(Git Bash 의 ``/dev/*`` 와
     ``/dev/fd/N``, `native_path` 가 ``/dev/null`` 을 바꿔 준 ``\\\\.\\NUL``). ``resolved`` 는 보지 않는다 — 옛 Windows
@@ -579,11 +589,25 @@ def file_name_problem(name: str) -> str | None:
 def remove_tree(path: str | os.PathLike) -> None:
     """폴더를 통째로 지운다 — 읽기 전용 파일(Git for Windows 의 ``.git/objects``)은 Windows 에서 지울 수 없어(실측
     ``PermissionError``), 그때만 남은 트리의 읽기 전용 표시를 모두 지우고 한 번 더 지운다. ``rmtree`` 의 오류 처리
-    인자(``onerror`` 는 3.12 부터 권하지 않음, ``onexc`` 는 3.12 부터)에 기대지 않는 한 모양이다."""
+    인자(``onerror`` 는 3.12 부터 권하지 않음, ``onexc`` 는 3.12 부터)에 기대지 않는 한 모양이다.
+
+    경로는 ``\\\\?\\`` 접두로 연다 — 보통 경로로는 Git Bash 의 ``> NUL`` 이 만든 ``NUL`` 같은 파일이 장치로 풀려
+    지워지지 않는다(3-9 VM 실측: ``WinError 87``, 접두로는 지워짐)."""
+    target = _long_path(path)
     try:
-        shutil.rmtree(path)
+        shutil.rmtree(target)
     except PermissionError:
-        for root, dirs, files in os.walk(path):
+        for root, dirs, files in os.walk(target):
             for name in dirs + files:
                 os.chmod(os.path.join(root, name), stat.S_IREAD | stat.S_IWRITE)
-        shutil.rmtree(path)
+        shutil.rmtree(target)
+
+
+def _long_path(path: str | os.PathLike) -> str:
+    """``\\\\?\\`` 접두가 붙은 절대 경로 — 이름을 장치·끝의 점으로 풀지 않고 그대로 연다. UNC 는 ``\\\\?\\UNC\\``."""
+    full = os.path.abspath(path)
+    if full.startswith("\\\\?\\"):
+        return full
+    if full.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + full[2:]
+    return "\\\\?\\" + full

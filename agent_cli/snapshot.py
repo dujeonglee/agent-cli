@@ -35,6 +35,7 @@ git 의 두 가지 성질이 설계를 정한다(실측):
 from __future__ import annotations
 
 import hashlib
+import locale
 import os
 import re
 import shutil
@@ -42,10 +43,11 @@ import subprocess
 import threading
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePath, PurePosixPath
 from typing import NamedTuple
 
 from agent_cli import osdep
+from agent_cli.paths import path_text
 from agent_cli.snapshot_nested import (
     Manifest,
     NestedRepos,
@@ -91,6 +93,9 @@ CHANGE_DIFF_MAX_LINES = 1000
 _UNBORN_ADD_RE = re.compile(
     r"^error: '(.+)/' does not have a commit checked out$", re.MULTILINE
 )
+#: ``add`` 가 이 OS 가 파일로 담을 수 없는 이름(Git Bash 의 ``> NUL`` 이 만든 ``NUL`` 파일 — Windows 는 그 이름을
+#: 장치로 풀어 stat 하지 못한다)에서 멈추는 줄. 그 이름도 한 번에 하나씩 — 같은 방식으로 빼고 다시 한다.
+_UNSTATABLE_ADD_RE = re.compile(r"^fatal: unable to stat '(.+)': ", re.MULTILINE)
 ADD_RETRY_MAX = 32
 #: 패널 안내 줄에 싣는 git 오류의 상한(문자)
 FAILURE_REASON_CHARS = 120
@@ -189,6 +194,11 @@ OFF_CAUSES: tuple[str, ...] = (
     "init_failed",
     "unreadable",
 )
+
+
+def _as_text(data: bytes, encoding: str) -> str:
+    """git 출력 바이트 → 글 — text 모드가 하던 그대로(그 인코딩, ``\\r\\n``·``\\r`` 을 ``\\n`` 으로)."""
+    return data.decode(encoding).replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _probe_git() -> tuple[str | None, str]:
@@ -290,17 +300,44 @@ class GitSnapshot:
         env: dict[str, str] | None = None,
         input: str | None = None,
     ) -> subprocess.CompletedProcess:
-        """``env`` 는 덧붙일 변수(임시 색인 ``GIT_INDEX_FILE`` 등), ``input`` 은 표준 입력."""
-        return subprocess.run(
-            ["git", "-c", "safe.directory=*", "-c", "core.hooksPath=/dev/null", *args],
+        """``env`` 는 덧붙일 변수(임시 색인 ``GIT_INDEX_FILE`` 등), ``input`` 은 표준 입력.
+
+        표준 입력이 있는 호출은 바이트로 넘긴다 — text 모드의 표준 입력은 Windows 에서 ``\\n`` 을 ``\\r\\n`` 으로 바꿔
+        ``update-ref --stdin`` 이 ``\\r`` 을 값으로 읽고 거절했다(3-9 VM 실측). 인코딩은 text 모드가 쓰던 바로 그것
+        (``TEXT_ENCODING``, 없으면 로캘)이고 출력도 text 모드처럼 풀어(줄 끝을 ``\\n`` 으로) 돌려주므로, 줄바꿈을 바꾸지
+        않던 POSIX 에서는 넘어가는 바이트도 돌려받는 글도 같다."""
+        argv = [
+            "git",
+            "-c",
+            "safe.directory=*",
+            "-c",
+            "core.hooksPath=/dev/null",
+            *args,
+        ]
+        run_env = {**self._env(), **(env or {})}
+        if input is None:
+            return subprocess.run(
+                argv,
+                cwd=str(self.workspace),
+                env=run_env,
+                capture_output=True,
+                text=True,
+                encoding=osdep.TEXT_ENCODING,
+                timeout=timeout,
+                check=False,
+            )
+        enc = osdep.TEXT_ENCODING or locale.getpreferredencoding(False)
+        r = subprocess.run(
+            argv,
             cwd=str(self.workspace),
-            env={**self._env(), **(env or {})},
-            input=input,
+            env=run_env,
+            input=input.encode(enc),
             capture_output=True,
-            text=True,
-            encoding=osdep.TEXT_ENCODING,
             timeout=timeout,
             check=False,
+        )
+        return subprocess.CompletedProcess(
+            r.args, r.returncode, _as_text(r.stdout, enc), _as_text(r.stderr, enc)
         )
 
     def _pathspec(self) -> list[str]:
@@ -343,21 +380,31 @@ class GitSnapshot:
         out``)는 **그 호출에서만** pathspec 에서 빼고 다시 한다. 실패 메시지가 곧 목록이라 미리
         걷지 않는다(평소 비용 0). 반환 ``(실패 이유 또는 "", 뺀 경로)``."""
         unborn: list[str] = []
+        # 이 OS 가 파일로 담을 수 없는 이름(``osdep.file_name_problem``) — 실패한 그 호출에서만 빼고, 돌려주지 않는다
+        # (담을 수 없던 것이라 알릴 저장소가 아니다). POSIX 에서는 그런 이름이 없어 늘 비어 있다.
+        unholdable: list[str] = []
         for _ in range(ADD_RETRY_MAX + 1):
             r = self._git(
                 "add",
                 "-A",
                 "--force",
                 *self._pathspec(),
-                *(f":(exclude,literal){p}" for p in unborn),
+                *(f":(exclude,literal){p}" for p in unborn + unholdable),
                 env={**(env or {}), "LC_ALL": "C"},
             )
             if r.returncode == 0:
                 return "", unborn
             new = [p for p in _UNBORN_ADD_RE.findall(r.stderr) if p not in unborn]
-            if not new:
+            cannot = [
+                p
+                for p in _UNSTATABLE_ADD_RE.findall(r.stderr)
+                if p not in unholdable
+                and osdep.file_name_problem(PurePosixPath(p).name)
+            ]
+            if not new and not cannot:
                 break
             unborn += new
+            unholdable += cannot
         return git_error_line("git add", r), unborn
 
     def _note_checkpoint(self, failure: str) -> None:
@@ -538,7 +585,7 @@ class GitSnapshot:
                     f"{raw!r} is outside the working directory {self.workspace}",
                 )
             raw = str(rel)
-        norm = os.path.normpath(raw)
+        norm = path_text(PurePath(os.path.normpath(raw)))
         if norm == "." or norm == "" or norm.startswith(".."):
             return None, f"{path.strip()!r} is not a path inside the working directory"
         return norm, ""
