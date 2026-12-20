@@ -19,8 +19,9 @@ from pathlib import Path
 
 import pytest
 
-from agent_cli.code_index import build, load_index
+from agent_cli.code_index import build
 from agent_cli.code_index import preproc as P
+from tests.code_index.helpers import close_handed, handed_index
 
 DRV_C = """\
 #include <linux/version.h>
@@ -89,8 +90,9 @@ def _index(root: Path, defconfig: str | None = None):
         defs.parent.mkdir(parents=True, exist_ok=True)
         defs.write_text(defconfig)
     db = root / ".agent-cli" / "code_index.db"
+    close_handed(db)
     build(root, db, defs_path=defs, verbose=False)
-    return load_index(db)
+    return handed_index(db)
 
 
 def _defs(store) -> dict[str, list[tuple[int, int, bool]]]:

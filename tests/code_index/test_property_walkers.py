@@ -23,6 +23,7 @@ from hypothesis import strategies as st
 from agent_cli.code_index import build, load_index
 from agent_cli.code_index.languages import LANGUAGES
 from agent_cli.code_index.schema import NAME_KINDS, REF_KINDS
+from tests.code_index.helpers import close_handed, handed_index
 
 # ----- shared strategies ----------------------------------------------------
 
@@ -97,8 +98,9 @@ def _build_one(tmp_path: Path, source: str, ext: str):
     src_file = tmp_path / f"sample{ext}"
     src_file.write_text(source)
     out = tmp_path / ".db"
+    close_handed(out)
     build(tmp_path, out, defs_path=None, verbose=False, force_full=True)
-    store = load_index(out)
+    store = handed_index(out)
     return store, store.all_symbols(), store.all_refs()
 
 

@@ -18,6 +18,7 @@ from hypothesis import strategies as st
 
 from agent_cli.code_index import build, load_index
 from agent_cli.code_index.schema import NAME_KINDS, REF_KINDS
+from tests.code_index.helpers import close_handed, handed_index
 
 _IDENT_START = string.ascii_letters + "_"
 _IDENT_CONT = string.ascii_letters + string.digits + "_"
@@ -89,8 +90,9 @@ py_source_st = st.lists(_py_unit_st, min_size=1, max_size=6).map("".join)
 def _build_and_load(tmp_path: Path, source: str) -> object:
     (tmp_path / "sample.py").write_text(source)
     out = tmp_path / ".db"
+    close_handed(out)
     build(tmp_path, out, defs_path=None, verbose=False, force_full=True)
-    return load_index(out)
+    return handed_index(out)
 
 
 class TestRoundTripInvariants:
