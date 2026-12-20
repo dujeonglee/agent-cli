@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 from agent_cli.session_slots import get_monitor_registry
+from agent_cli.tools import _confine
 from agent_cli.tools.base import Tool, file_name_refusal
 from agent_cli.tools.result import ToolResult
 
@@ -254,6 +255,19 @@ class MonitorTool(Tool):
         )
         if gate is not None:
             return gate
+        # `file` 조건은 그 파일을 읽는다 — 등록은 꼬리에서 패턴에 맞는 마지막 줄을, 발화는 새 줄을 싣는다. 그래서 등록 때
+        # 한 번 `read_file` 과 같은 문을 지난다: 민감 경로 사전만(작업 폴더 밖은 열린다), 같은 함수·같은 문장. `idle` 은
+        # 내용을 싣지 않지만 규칙은 하나다 — 파일 조건이면 같은 검사.
+        if cond.type != "command":
+            denied = _confine.guard(
+                [cond.file],
+                "monitor",
+                check_workspace=False,
+                owner=getattr(ctx, "owner", None) or "main",
+                stopped=getattr(ctx, "stopped", None),
+            )
+            if denied is not None:
+                return denied
         # `command` 는 셸 권한이다 — `shell` 이 없는 루프(감사자처럼 읽기 전용
         # 프로파일)에선 파일 조건만 된다 (v10.42.0). 종전엔 monitor 를 가진
         # 프로파일이 전부 shell 도 가져 가정으로만 지켜졌다.
@@ -320,7 +334,6 @@ def _gate_command(cond, *, owner: str = "main", stopped=None) -> ToolResult | No
 
     if not isinstance(cond, CommandCondition):
         return None
-    from agent_cli.tools import _confine
     from agent_cli.tools.shell import confirm_dangerous
 
     cmd = cond.command
