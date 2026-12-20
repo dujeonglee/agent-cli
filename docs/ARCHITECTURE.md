@@ -179,7 +179,7 @@ agent_cli/
 │   └── inventory.html       `inventory.py --html` 이 데이터를 끼워 넣는 HTML 틀
 ├── tools/                   도구 — `Tool` 하위 클래스 하나가 스키마·검증·실행을 소유
 │   ├── __init__.py          레지스트리 표면 재수출(`TOOLS`·`RunContext`·`ToolResult` …)
-│   ├── base.py              `Tool` 기반 클래스·`RunContext`·지연 로딩 뼈대·큰 출력 저장·경로 인자 번역(`path_args` → `osdep.native_path`)·이름 거절(`file_name_refusal`) (docs/tool-help/DESIGN.md)
+│   ├── base.py              `Tool` 기반 클래스·`RunContext`·지연 로딩 뼈대·큰 출력 저장·경로 인자 번역(`path_args` → `osdep.native_path`)·이름 거절(`file_name_refusal`)·사용 중 파일(`in_use_refusal`) (docs/tool-help/DESIGN.md)
 │   ├── registry.py          `TOOLS` 인스턴스화, 도구 설명 렌더, 입력 검증, 액션 추론, 기록에서 건드린 파일 뽑기
 │   ├── result.py            `ToolResult` 데이터클래스
 │   ├── virtual.py           루프가 가로채는 스키마 전용 도구 — `complete`·`say`·`wait`·`ask`·`message`·`reply`·`run_skill`
