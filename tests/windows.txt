@@ -88,3 +88,9 @@ tests/test_sensitive_identity_windows.py
 tests/test_browser_windows.py
 # 색인: 민감 폴더 건너뛰기 — \\ 뿌리·정션
 tests/test_code_index_sensitive_skip_windows.py
+tests/test_sensitive_identity.py
+tests/test_sensitive_path_tools.py
+tests/test_monitor_sensitive.py
+tests/test_path_tools_sensitive_guard.py
+tests/test_code_index_sensitive_skip.py
+tests/test_browser_tool.py
