@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 from agent_cli import osdep
@@ -180,6 +181,29 @@ def sensitive_reason(path: str | Path) -> str | None:
     if osdep.identity_compared(resolved):
         return _identity_reason(resolved)
     return None
+
+
+def may_hold_sensitive(root: str | Path) -> bool:
+    """``root`` 아래의 어떤 자리가 사전에 걸릴 수 있는가 — 판정이 아니라 "판정해 볼 까닭이 있는가". 사전의 폴더·파일이
+    그 아래에 있거나, 이름으로는 같은 자리인지 알 수 없는 뿌리(`osdep.identity_compared`)면 참. 이름 패턴(``id_rsa``
+    등)은 자리와 무관해 여기서 보지 않는다 — 쓰는 쪽(색인)의 몫이다."""
+    r = canonical(root)
+    if osdep.identity_compared(r):
+        return True
+    return any(_under(canonical(e), r) for e in (*_DIRS, *_FILES))
+
+
+def walk_filter(root: str | Path) -> Callable[[str, bool], bool]:
+    """``root`` 를 걷는 쪽(색인)이 항목을 뺄지 — ``(경로, 링크인가)`` → 뺀다. 판정은 `sensitive_reason` 하나다.
+    뿌리가 사전에 걸리면 전부 뺀다. 뿌리 아래에 사전 자리가 있을 수 있으면(`may_hold_sensitive`) 항목마다,
+    아니면 링크인 항목만(그 아래가 아닌 자리를 가리킬 수 있다) 판정한다 — 보통의 프로젝트 폴더에서 판정은 뿌리의
+    한 번뿐이다. 이름 패턴은 색인하는 확장자와 겹치지 않아(가드 시험) 보통 파일에서 걸릴 것이 없다."""
+    if sensitive_reason(root):
+        return lambda path, is_link: True
+    scan = may_hold_sensitive(root)
+    return lambda path, is_link: (
+        (scan or is_link) and sensitive_reason(path) is not None
+    )
 
 
 def _file_reason(f: str) -> str:

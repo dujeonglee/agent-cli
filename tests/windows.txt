@@ -86,3 +86,5 @@ tests/test_monitor_text_windows.py
 tests/test_sensitive_identity_windows.py
 # browser: 드라이브 경로는 로컬 파일
 tests/test_browser_windows.py
+# 색인: 민감 폴더 건너뛰기 — \\ 뿌리·정션
+tests/test_code_index_sensitive_skip_windows.py

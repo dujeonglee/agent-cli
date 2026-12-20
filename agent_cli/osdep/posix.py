@@ -72,6 +72,12 @@ def strip_path_alias(s: str) -> str:
     return s
 
 
+def is_link_entry(entry: os.DirEntry) -> bool:
+    """걸음의 항목이 다른 자리를 가리키는 링크인가 — POSIX 는 심볼릭 링크. 항목이 이미 가진 정보라 stat 이 더 들지
+    않는다."""
+    return entry.is_symlink()
+
+
 def identity_compared(resolved: Path) -> bool:
     """민감 경로 사전이 이 경로를 이름이 아니라 정체(볼륨·파일 id)로도 봐야 하는가 — POSIX 는 아니다(같은 파일의
     다른 이름은 ``resolve()`` 와 `strip_path_alias` 가 접는다)."""

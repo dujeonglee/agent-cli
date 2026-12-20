@@ -219,6 +219,17 @@ def strip_path_alias(s: str) -> str:
     return s
 
 
+def is_link_entry(entry: os.DirEntry) -> bool:
+    """걸음의 항목이 다른 자리를 가리키는 링크인가 — 재분석 지점(심볼릭 링크·정션·마운트 지점). ``scandir`` 가 이미 가진
+    속성이라 stat 이 더 들지 않고, ``DirEntry.is_junction`` 이 없는 3.10·3.11 에서도 정션을 본다. 속성을 못 읽으면
+    링크로 친다(부르는 쪽이 사전 판정을 한 번 더 할 뿐이다)."""
+    try:
+        attrs = entry.stat(follow_symlinks=False).st_file_attributes
+    except OSError:
+        return True
+    return bool(attrs & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def identity_compared(resolved: Path) -> bool:
     """민감 경로 사전이 이 경로를 이름이 아니라 정체(볼륨·파일 id)로도 봐야 하는가 — ``\\\\`` 로 시작하는 경로(UNC·
     ``\\\\?\\``). ``resolve()`` 는 ``\\\\?\\C:\\…`` 의 접두를 남기고 자기 자신의 공유(``\\\\localhost\\C$\\…``·
