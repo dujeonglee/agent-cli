@@ -219,6 +219,12 @@
 > byte on line N). Only UTF-8 files can be read or edited.` 사용자 파일은 UTF-8 만 읽고 고칩니다. agent-board 는 바뀌지
 > 않습니다.
 
+> **v10.190.25 — Windows 의 code_index (Windows 지원 3단계 3-9c).** ① 색인이 저장하고 보여 주는 상대 경로가 어느 OS
+> 에서나 `/` 입니다 — Windows 에서 `src\a.c` 로 저장돼 `path` 를 `src/a.c` 로 주면 찾지 못하던 것. ② 증분 갱신이 Windows 에서 새 색인을 바꿔
+> 넣지 못하던 것(`PermissionError`) — 옛 색인을 읽던 연결을 바꿔 넣기 전에 닫습니다. ③ `path` 를 받는 모드(`list`·
+> `fetch`·`file`)도 다른 도구와 같은 문장으로 장치 이름(`CON` 등)을 거절합니다. Linux·macOS 의 동작과 글자는 같습니다.
+> agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야
