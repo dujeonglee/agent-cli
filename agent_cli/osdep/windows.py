@@ -1,7 +1,7 @@
 """Windows 구현 — 글자 입출력의 인코딩(`TEXT_ENCODING`)·표준 입출력(`utf8_stdio`),
 파일 잠금(`try_lock`)·위치 읽기(`read_at`)·바꿔 넣기(`replace`), 명령을 돌리는 셸(`bash_path`·`shell_args`·
 `startup_problem`), 경로 정책의 OS 값(`system_temp_dirs`·`is_device`·`strip_path_alias`·`fold_case`)과
-Git Bash 모양 경로의 번역(`native_path`), 터미널 입력(`stdin_ready`·`in_terminal_foreground`·
+Git Bash 모양 경로의 번역(`native_path`)·스위치 낱말(`is_switch_word`), 터미널 입력(`stdin_ready`·`in_terminal_foreground`·
 `drop_typeahead`), 프로세스 묶음(`group_popen_kwargs`·`track_group`·`signal_group`·`group_alive`·`group_size`·
 `group_stop_hint` — Job Object), 끝내라는 신호(`TERMINATE`·`on_terminate`·`terminate_default`·`thread_signaller`·
 `die_by_terminate` — Ctrl+Break, ``SIGBREAK``), 막힌 소켓 읽기 풀기(`unblock_socket_read`), 듣는 소켓·파일 이름·폴더
