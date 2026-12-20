@@ -7,12 +7,15 @@ Windows 는 열린 파일 위로 바꿔 넣지 못해 ``PermissionError [WinErro
 
 from __future__ import annotations
 
+import gc
+
 import pytest
 
 from agent_cli import osdep
 from agent_cli.code_index import build
 from agent_cli.code_index import builder as builder_mod
 from agent_cli.code_index._sqlite import sqlite3
+from agent_cli.tools.registry import TOOLS
 
 
 @pytest.fixture
@@ -57,3 +60,49 @@ def test_a_rebuild_of_an_outdated_index_closes_it_first(ws, monkeypatch):
     monkeypatch.setattr(builder_mod, "SCHEMA_VERSION", -1)
     stats = build(ws, ws / ".db", verbose=False, defs_path=None)
     assert opened and stats["reused"] == 0
+
+
+@pytest.fixture
+def nogc():
+    gc.disable()
+    yield
+    gc.enable()
+
+
+def _opened_by_build(monkeypatch) -> list:
+    """빌더가 연 옛 색인들(바꿔 넣는 순간을 보지 않는다 — 나간 뒤의 상태를 본다)."""
+    opened: list = []
+    real_load = builder_mod.load_index
+
+    def load(path):
+        store = real_load(path)
+        opened.append(store)
+        return store
+
+    monkeypatch.setattr(builder_mod, "load_index", load)
+    return opened
+
+
+def _open(store) -> bool:
+    try:
+        store._conn.execute("SELECT 1")
+        return True
+    except sqlite3.ProgrammingError:
+        return False
+
+
+def test_an_unchanged_build_leaves_the_old_index_open(ws, monkeypatch, nogc):
+    """바뀐 것이 없는 빌드는 일찍 돌아간다 — 그 길에서 연 옛 색인이 열린 채 남는다(지금 값)."""
+    build(ws, ws / ".db", verbose=False, defs_path=None)
+    opened = _opened_by_build(monkeypatch)
+    stats = build(ws, ws / ".db", verbose=False, defs_path=None)
+    assert stats["unchanged"] is True
+    assert len(opened) == 1 and _open(opened[0])
+
+
+def test_three_tool_calls_leave_index_connections_open(ws, monkeypatch, nogc):
+    monkeypatch.chdir(ws)
+    opened = _opened_by_build(monkeypatch)
+    for _ in range(3):
+        assert TOOLS["code_index"].run({"mode": "lookup", "name": "alpha"}).success
+    assert sum(_open(s) for s in opened) == 2
