@@ -158,7 +158,7 @@ agent_cli/
 ├── osdep/                   OS 마다 다른 일의 한 자리 — 그 밖의 코드는 OS 를 묻지 않는다(OS 고유 모듈을 import 하지 않는다)
 │   ├── __init__.py          규칙(docstring), OS 에 따라 구현을 고르는 한 줄(OS 를 묻는 유일한 자리)과 이름 하나하나의 재수출
 │   ├── posix.py             POSIX 구현 — 잠금·바꿔 넣기, 셸, 프로세스 묶음, 경로 정책의 OS 값, 터미널 입력, 끝내라는 신호, 소켓(막힌 읽기 풀기·듣는 소켓), 파일 이름·폴더 지우기, 인코딩·출력 풀기
-│   └── windows.py           Windows 구현 — 같은 이름·인자 모양(`tests/test_osdep_parity.py`): 셸(Git Bash)·경로(`/…` 는 Git Bash 의 뜻, `//F` 는 스위치)·출력 풀기(`decode_output`)·묶음(Job Object)·신호·소켓·파일 이름 등
+│   └── windows.py           Windows 구현 — 같은 이름·인자 모양(`tests/test_osdep_parity.py`): 셸(Git Bash)·경로(`/…` 는 Git Bash 의 뜻, `//F` 는 스위치)·출력 풀기(`decode_output`·`text_split`)·묶음(Job Object)·신호·소켓·파일 이름 등
 ├── session/                 세션 디렉터리 저장소 — 맨 아래 층, 위로 아무것도 import 하지 않는다
 │   ├── __init__.py          패키지 표식(docstring) — 아무것도 내보내지 않는다
 │   ├── store.py             세션 디렉터리 배치·메타 `session.jsonl`·목록·resume

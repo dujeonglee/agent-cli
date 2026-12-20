@@ -229,6 +229,15 @@
 > 500·화면 "diff failed"; Windows 는 지금도 "git diff failed"). ①~③ 은 Linux·macOS 의 동작과 글자가 같습니다.
 > agent-board 는 바뀌지 않습니다.
 
+> **v10.190.26 — monitor 의 파일 조건은 글만 지켜본다 (Windows 지원 3단계 3-9d).** `monitor` 의 `file` + `pattern` 이
+> 새로 읽은 바이트에 NUL 이 있거나(바이너리) 글로 풀 수 없는 줄이 있으면(Linux·macOS 는 UTF-8 이 아닌 줄, Windows 는 UTF-8 도
+> OEM 코드 페이지도 아닌 줄) `monitor: build.log is not UTF-8 text (at byte 120345) — it cannot be watched for a pattern.` 한
+> 문장으로 알리고 물러납니다(그 줄 앞의 적중은 함께 실림). 등록 때 꼬리가 이미 그러면 등록을 거절합니다. 종전엔 그런 바이트를
+> 대체 문자로 풀어 맞춰, 한글 패턴은 조용히 놓치고 ASCII 패턴은 `�` 가 든 줄로 적중했습니다. 쓰는 쪽이 글자 가운데에서 끊은
+> 여러 바이트 글자는 다음 읽기로 넘겨 놓치지 않습니다. Windows 의 cp949 줄은 글로 풀려 한글 패턴이 맞습니다. `copytruncate`
+> 로 잘린 로그·UTF-16 로그는 이 조건으로는 끝나며 `command` 조건으로 다시 걸 수 있습니다. `command` 조건은 그대로입니다.
+> agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야
