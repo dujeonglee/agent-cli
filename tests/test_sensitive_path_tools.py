@@ -96,10 +96,28 @@ def _key_in_snapshot(home):
 
 
 @needs_git
-def test_snapshot_lists_and_restores_a_secret_key_file(home, nobody):
+@pytest.mark.parametrize("mode", ["list", "restore"])
+def test_snapshot_path_of_a_secret_key_file_is_refused(home, nobody, mode):
     key = _key_in_snapshot(home)
-    r = TOOLS["snapshot"].run({"mode": "list", "path": "id_rsa"})
-    assert r.success, r.error
+    r = TOOLS["snapshot"].run({"mode": mode, "path": "id_rsa"})
+    read = TOOLS["read_file"].run({"path": "id_rsa"})
+    assert not r.success
+    assert r.error == read.error.replace("read_file", "snapshot")
+    assert key.read_text(encoding="utf-8") == "KEY-2\n"
+
+
+@needs_git
+def test_snapshot_approved_restores(home, monkeypatch):
+    key = _key_in_snapshot(home)
+    asked = _approve(monkeypatch)
     r = TOOLS["snapshot"].run({"mode": "restore", "path": "id_rsa"})
     assert r.success, r.error
     assert key.read_text(encoding="utf-8") == "KEY-1\n"
+    assert len(asked) == 1 and "secret-key filename pattern `id_rsa`" in asked[0]
+
+
+@needs_git
+def test_snapshot_path_outside_the_workspace_keeps_its_own_refusal(home, nobody):
+    _key_in_snapshot(home)
+    r = TOOLS["snapshot"].run({"mode": "list", "path": str(home / ".ssh" / "x")})
+    assert not r.success and "is outside the working directory" in r.error
