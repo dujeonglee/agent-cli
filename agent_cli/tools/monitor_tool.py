@@ -272,7 +272,11 @@ class MonitorTool(Tool):
         # conditions.MatchCondition.register). `observed_at` 은 모델이 마지막
         # 도구 결과를 받은 시각 — "그 뒤에 수정됐다" 가 "모델이 못 본 내용" 이다.
         observed_at = ctx.observed_at() if ctx is not None and ctx.observed_at else None
-        state, note = cond.register(observed_at=observed_at)
+        try:
+            state, note = cond.register(observed_at=observed_at)
+        except ValueError as exc:
+            # 지켜볼 파일이 이미 글이 아니다(꼬리 미리보기) — 감시를 만들지 않고 그 문장을 그대로
+            return ToolResult(False, error=str(exc))
         try:
             mon = reg.add(
                 cond,

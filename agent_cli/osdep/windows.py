@@ -492,10 +492,69 @@ def decode_output(data: bytes) -> str:
 
 
 def _decode_line(line: bytes) -> str:
+    text = _line_text(line)
+    return text if text is not None else line.decode(_oem_codec(), errors="replace")
+
+
+def _line_text(line: bytes) -> str | None:
+    """한 줄을 글로 — UTF-8, 아니면 OEM 코드 페이지(둘 다 strict). 어느 쪽으로도 안 풀리면 None. `decode_output` 과
+    `text_split` 이 같은 규칙을 쓰는 한 자리."""
     try:
         return line.decode("utf-8")
     except UnicodeDecodeError:
-        return line.decode(_oem_codec(), errors="replace")
+        pass
+    try:
+        return line.decode(_oem_codec())
+    except UnicodeDecodeError:
+        return None
+
+
+#: 끝에서 뒤 바이트가 아직 안 와 덜 끝난 여러 바이트 글자의 오류 사유 — UTF-8 과 CJK 코드 페이지
+_INCOMPLETE = ("unexpected end of data", "incomplete multibyte sequence")
+
+
+def text_split(data: bytes) -> tuple[int, int | None]:
+    """다른 프로그램이 낸 바이트가 글인가 — ``(글로 끝난 길이, 처음으로 글이 아닌 바이트의 위치 | None)``. 규칙은
+    `decode_output` 과 같다 — 줄마다 UTF-8, 아니면 OEM 코드 페이지(`_line_text`). 마지막 줄 끝의 덜 끝난 여러 바이트
+    글자(UTF-8 이든 코드 페이지든)는 글이 아닌 것이 아니라 길이에서만 빠진다. 위치는 그 줄에서 처음으로 UTF-8 이 아닌
+    바이트."""
+    try:
+        data.decode("utf-8")
+        return len(data), None
+    except UnicodeDecodeError:
+        pass
+    lines = data.split(b"\n")
+    pos = 0
+    for i, line in enumerate(lines):
+        if i == len(lines) - 1:
+            # UTF-8 먼저 — 끝의 덜 끝난 UTF-8 글자만 빼면 올바른 UTF-8 이면 코드 페이지를 묻기 전에 꼬리다. 묻고 나면
+            # 갈린 한글의 앞 두 바이트가 cp949 한자로 풀려(EA B0 → 媛) 삼켜졌다(3-9d VM: 22,344 경우 중 4,992).
+            try:
+                line.decode("utf-8")
+            except UnicodeDecodeError as e:
+                if e.reason == "unexpected end of data" and e.end == len(line):
+                    return pos + e.start, None
+        if _line_text(line) is not None:
+            pos += len(line) + 1
+            continue
+        errors = []
+        for codec in ("utf-8", _oem_codec()):
+            try:
+                line.decode(codec)
+            except UnicodeDecodeError as e:
+                errors.append(e)
+        if i == len(lines) - 1:
+            for err in errors:
+                # 끝의 덜 끝난 글자이고 그 앞까지가 글이면 꼬리일 뿐이다
+                if (
+                    err.reason in _INCOMPLETE
+                    and err.end == len(line)
+                    and _line_text(line[: err.start]) is not None
+                ):
+                    return pos + err.start, None
+        bad = pos + errors[0].start
+        return bad, bad
+    return len(data), None
 
 
 @functools.cache

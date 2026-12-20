@@ -79,3 +79,5 @@ tests/code_index/test_tool_flat.py
 tests/code_index/test_tool_hashline.py
 tests/code_index/test_tool_on_demand.py
 tests/code_index/test_unifdef.py
+# 3-9d: monitor 파일 조건은 글만 지켜본다
+tests/test_monitor_text_windows.py
