@@ -82,6 +82,7 @@ from agent_cli.confirm import ACTION_OF, answer_command
 from agent_cli.constants import EMPTY_WORDS, is_blank_words
 from agent_cli.knobs import web_states
 from agent_cli.main_input import EmptyWords, MainInput, human_addr
+from agent_cli.paths import path_text
 from agent_cli.providers.capabilities import binding_knows_kind
 from agent_cli.render.web import WebRenderer
 from agent_cli.render.web_hub import WebConnection
@@ -1368,7 +1369,7 @@ def create_app(server: WebServer) -> FastAPI:
                     else:
                         errors.append({"path": rel, "error": "not found"})
                         continue
-                    deleted.append(str(target.relative_to(server.workspace)))
+                    deleted.append(path_text(target.relative_to(server.workspace)))
                 except OSError as e:
                     errors.append({"path": rel, "error": str(e)})
             return deleted, errors
@@ -1426,7 +1427,7 @@ def create_app(server: WebServer) -> FastAPI:
         return JSONResponse(
             {
                 "name": segments[-1],
-                "rel": str(dest.resolve().relative_to(server.workspace)),
+                "rel": path_text(dest.resolve().relative_to(server.workspace)),
                 "size": size,
                 "overwritten": overwritten,
             }

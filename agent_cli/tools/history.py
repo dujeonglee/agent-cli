@@ -40,7 +40,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar
 
-from agent_cli.paths import sessions_dir
+from agent_cli.paths import path_text, sessions_dir
 from agent_cli.session.records import _classify_record
 from agent_cli.session.store import (
     conversation_history_files,
@@ -201,7 +201,7 @@ def _load_rows(
         session_id = sdir.name
         # 배치는 session.store 가 안다 — 하니스 작업의 기록은 대화가 아니다.
         for hp in conversation_history_files(sdir):
-            rel = hp.relative_to(sdir)
+            rel = path_text(hp.relative_to(sdir))
             try:
                 with open(hp, encoding="utf-8") as f:
                     for lineno, raw in enumerate(f, 1):

@@ -4,6 +4,7 @@
   폴더도 지운다.
 - ``//이름`` 한 조각은 프로그램의 스위치라 경로 후보가 아니다 — 하니스의 멈추는 법 ``taskkill //F //PID …`` 가 봉쇄에
   막히지 않는다. ``//서버/공유/…`` 는 지금처럼 밖의 경로.
+- 보이고 기록되는 상대 경로는 ``/`` — 스냅샷이 하위 폴더 파일을 되살린다(``<커밋>:<경로>`` 는 ``\\`` 를 받지 않는다).
 
 POSIX 의 지금 값은 ``test_win39_now.py``.
 """
@@ -17,6 +18,7 @@ import sys
 import pytest
 
 from agent_cli import osdep
+from agent_cli.paths import display_path
 from agent_cli.snapshot import GitSnapshot
 from agent_cli.tools._confine import extract_shell_paths
 from agent_cli.tools.registry import TOOLS
@@ -69,3 +71,20 @@ class TestSwitchWords:
         monkeypatch.chdir(ws)
         r = TOOLS["shell"].run({"command": "taskkill //F //PID 999999"})
         assert "Refused" not in (r.error or "") + (r.output or "")
+
+
+class TestSlashPaths:
+    def test_display_path_uses_slashes(self, ws, monkeypatch):
+        monkeypatch.chdir(ws)
+        assert display_path(ws / "a" / "b.txt") == "a/b.txt"
+
+    def test_snapshot_restores_a_file_in_a_subfolder(self, ws):
+        (ws / "sub").mkdir()
+        (ws / "sub" / "b.txt").write_text("one\n", encoding="utf-8")
+        s = GitSnapshot(ws, min_interval_s=0)
+        assert s.init("s-1"), s.reason
+        assert s.relative("sub\\b.txt") == ("sub/b.txt", "")
+        (ws / "sub" / "b.txt").write_text("two\n", encoding="utf-8")
+        ok, msg = s.restore("sub\\b.txt")
+        assert ok, msg
+        assert (ws / "sub" / "b.txt").read_text(encoding="utf-8") == "one\n"

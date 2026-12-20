@@ -43,10 +43,11 @@ import subprocess
 import threading
 import time
 from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePath, PurePosixPath
 from typing import NamedTuple
 
 from agent_cli import osdep
+from agent_cli.paths import path_text
 from agent_cli.snapshot_nested import (
     Manifest,
     NestedRepos,
@@ -584,7 +585,7 @@ class GitSnapshot:
                     f"{raw!r} is outside the working directory {self.workspace}",
                 )
             raw = str(rel)
-        norm = os.path.normpath(raw)
+        norm = path_text(PurePath(os.path.normpath(raw)))
         if norm == "." or norm == "" or norm.startswith(".."):
             return None, f"{path.strip()!r} is not a path inside the working directory"
         return norm, ""
