@@ -494,7 +494,9 @@ class TestConfineHighlight:
 
         seen = {}
 
-        def fake_guard(paths, action, *, command=None, owner="main", stopped=None):
+        def fake_guard(
+            paths, action, *, command=None, owner="main", stopped=None, unchecked=()
+        ):
             seen["command"] = command
             return ToolResult(False, error="denied for test")
 
