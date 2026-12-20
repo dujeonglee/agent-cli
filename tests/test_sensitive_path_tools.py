@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pytest
 
+from agent_cli import confirm
 from agent_cli.snapshot import reset_snapshot
 from agent_cli.tools import TOOLS
 
@@ -30,9 +31,51 @@ def home(tmp_path, monkeypatch):
     reset_snapshot()
 
 
-def test_code_index_lists_a_file_in_a_credential_directory(home):
+@pytest.fixture
+def nobody(monkeypatch):
+    """답할 사람이 없다 — guard 는 묻지 않고 거절한다."""
+    monkeypatch.setattr(confirm, "answerable", lambda: False)
+
+
+def _approve(monkeypatch):
+    asked = []
+
+    def ask_person(title, detail, choices, **_kw):
+        asked.append(detail)
+        return "c-1", confirm.Decision(confirm.APPROVE, "", "user")
+
+    monkeypatch.setattr(confirm, "answerable", lambda: True)
+    monkeypatch.setattr(confirm, "ask_person", ask_person)
+    return asked
+
+
+@pytest.mark.parametrize("mode", ["list", "file", "fetch", "lookup"])
+def test_code_index_path_in_a_credential_directory_is_refused(home, nobody, mode):
     f = home / ".ssh" / "helper.py"
     f.write_text("def secret_fn():\n    pass\n", encoding="utf-8")
+    query = {"mode": mode, "path": str(f)}
+    if mode in ("fetch", "lookup"):
+        query["name"] = "secret_fn"
+    r = TOOLS["code_index"].run(query)
+    read = TOOLS["read_file"].run({"path": str(f)})
+    assert not r.success
+    assert r.error == read.error.replace("read_file", "code_index")
+    assert "secret_fn" not in r.error
+
+
+def test_code_index_approved_lists_the_file(home, monkeypatch):
+    f = home / ".ssh" / "helper.py"
+    f.write_text("def secret_fn():\n    pass\n", encoding="utf-8")
+    asked = _approve(monkeypatch)
     r = TOOLS["code_index"].run({"mode": "list", "path": str(f)})
     assert r.success, r.error
     assert "secret_fn" in r.output
+    assert len(asked) == 1 and "credential directory ~/.ssh" in asked[0]
+
+
+def test_code_index_path_that_is_not_sensitive_is_not_asked(home, nobody):
+    f = home / "tool.py"
+    f.write_text("def plain_fn():\n    pass\n", encoding="utf-8")
+    r = TOOLS["code_index"].run({"mode": "list", "path": str(f)})
+    assert r.success, r.error
+    assert "plain_fn" in r.output
