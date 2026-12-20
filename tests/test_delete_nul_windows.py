@@ -1,7 +1,8 @@
 """웹 📁 서랍의 지우기와 Windows 의 ``NUL`` 파일.
 
 Git Bash 의 ``> NUL`` 은 작업 폴더에 진짜 파일 ``NUL`` 을 남긴다. 보통 경로로는 그 이름이 NUL 장치로 풀려 지워지지
-않는다(``WinError 87``) — ``\\\\?\\`` 접두로만 그 파일을 연다.
+않는다(``WinError 87``) — ``\\\\?\\`` 접두로만 그 파일을 연다. 낱개 파일 지우기도 폴더 지우기(`osdep.remove_tree`)와
+같은 경로 풀이로 지운다(`osdep.remove_file`, v10.190.31).
 """
 
 from __future__ import annotations
@@ -30,7 +31,5 @@ def test_a_nul_file_alone(client, tmp_path):
         f.write("x\\n")
     r = client.post("/api/workspace/delete?token=testtoken", json={"paths": ["NUL"]})
     assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["deleted"] == []
-    assert body["errors"][0]["path"] == "NUL" and "87" in body["errors"][0]["error"]
-    assert os.path.exists(nul)
+    assert r.json() == {"deleted": ["NUL"], "errors": []}
+    assert not os.path.exists(nul)

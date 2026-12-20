@@ -1365,7 +1365,9 @@ def create_app(server: WebServer) -> FastAPI:
                     if target.is_dir():
                         osdep.remove_tree(target)
                     elif target.exists():
-                        target.unlink()
+                        osdep.remove_file(
+                            target
+                        )  # Windows 의 진짜 파일 NUL 도(`\\?\` 경로)
                     else:
                         errors.append({"path": rel, "error": "not found"})
                         continue

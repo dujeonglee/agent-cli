@@ -272,6 +272,11 @@ def remove_tree(path: str | os.PathLike) -> None:
     shutil.rmtree(path)
 
 
+def remove_file(path: str | os.PathLike) -> None:
+    """파일 하나를 지운다(폴더는 `remove_tree`). POSIX 는 이름 그대로 지운다."""
+    os.unlink(path)
+
+
 def is_switch_word(word: str) -> bool:
     """셸 명령의 낱말이 경로가 아니라 프로그램의 스위치인가 — POSIX 에는 그런 표기가 없다(``//F`` 는 ``/F`` 라는 경로)."""
     return False

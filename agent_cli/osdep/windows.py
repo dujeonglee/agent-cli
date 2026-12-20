@@ -725,6 +725,12 @@ def remove_tree(path: str | os.PathLike) -> None:
         shutil.rmtree(target)
 
 
+def remove_file(path: str | os.PathLike) -> None:
+    """파일 하나를 지운다(폴더는 `remove_tree`) — `remove_tree` 와 같은 ``\\\\?\\`` 경로로 연다. 보통 경로로는 Git Bash 의
+    ``> NUL`` 이 만든 ``NUL`` 파일이 장치로 풀려 지워지지 않는다(``WinError 87``, 3-9 VM 실측)."""
+    os.remove(_long_path(path))
+
+
 def _long_path(path: str | os.PathLike) -> str:
     """``\\\\?\\`` 접두가 붙은 절대 경로 — 이름을 장치·끝의 점으로 풀지 않고 그대로 연다. UNC 는 ``\\\\?\\UNC\\``."""
     full = os.path.abspath(path)
