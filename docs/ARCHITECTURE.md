@@ -203,7 +203,7 @@ agent_cli/
 │   ├── agent_tool.py        `agent` — 스키마·의미 검증(실행은 `subagent/agent_modes.py`)
 │   ├── history.py           `history` — 세션 기록을 SQL 로 조회
 │   ├── memory_tool.py       `memory` — 세션 메모리 add·get·update·delete
-│   ├── code_index.py        `code_index` — `agent_cli.code_index` 패키지의 도구 표면
+│   ├── code_index.py        `code_index` — `agent_cli.code_index` 패키지의 도구 표면, 색인 DB 는 `with _ensure_index()` 로만 열고 블록을 나오면 닫는다
 │   └── tool_help.py         `tool_help` — 지연 도구 하나의 전문을 관찰로
 ├── monitor/                 조건 → 보고 감시 (docs/monitor/DESIGN.md)
 │   ├── __init__.py          패키지 표식(docstring)
