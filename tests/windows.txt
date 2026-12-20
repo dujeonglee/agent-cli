@@ -94,3 +94,5 @@ tests/test_monitor_sensitive.py
 tests/test_path_tools_sensitive_guard.py
 tests/test_code_index_sensitive_skip.py
 tests/test_browser_tool.py
+
+tests/test_sensitive_cache.py

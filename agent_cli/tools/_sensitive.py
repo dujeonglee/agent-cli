@@ -44,6 +44,7 @@
 from __future__ import annotations
 
 import fnmatch
+import functools
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -146,6 +147,61 @@ def canonical(path: str | Path) -> Path:
         return p
 
 
+#: 사전의 폴더·파일 항목(글자 그대로) — 풀어 둔 값은 `_dictionary` 가 지문으로 지킨다
+_ENTRIES: tuple[str, ...] = (*_DIRS, *_FILES)
+
+#: (지문, {항목: canonical}) — 통째로 바꿔 끼운다(여러 스레드가 판정한다; 반쯤 바뀐 사전은 없다)
+_dictionary_cache: tuple[tuple, dict[str, Path]] | None = None
+
+
+@functools.lru_cache(maxsize=8)
+def _ancestor_dirs(home: str) -> tuple[str, ...]:
+    """사전 항목들의 글자 그대로 경로(``~`` 를 ``home`` 으로)의 조상 폴더 — 글자만으로 정한다(파일 시스템을 보지 않음)."""
+    found: set[str] = set()
+    for e in _ENTRIES:
+        lexical = Path(home + e[1:]) if e.startswith("~") else Path(e)
+        found.update(str(a) for a in lexical.parents)
+    return tuple(sorted(found))
+
+
+def _stat_key(p: str, *, with_mtime: bool) -> tuple[int, ...] | None:
+    try:
+        st = os.stat(p)
+    except OSError:
+        return None
+    return (
+        (st.st_dev, st.st_ino, st.st_mtime_ns) if with_mtime else (st.st_dev, st.st_ino)
+    )
+
+
+def _fingerprint(home: str) -> tuple:
+    """사전 canonical 이 기대는 것의 지문 — HOME, 조상 폴더마다 (dev, ino, mtime_ns), 항목마다 (dev, ino). stat 은 링크를
+    따라간다. 링크를 만들거나 지우거나 바꿔 끼우면 그 링크를 담은 폴더의 mtime 이, 항목이 가리키는 실제 자리가 바뀌면
+    (대상 쪽 중간 링크를 바꿔도) 그 항목의 정체가 바뀐다."""
+    return (
+        home,
+        tuple(_stat_key(d, with_mtime=True) for d in _ancestor_dirs(home)),
+        tuple(
+            _stat_key(home + e[1:] if e.startswith("~") else e, with_mtime=False)
+            for e in _ENTRIES
+        ),
+    )
+
+
+def _dictionary() -> dict[str, Path]:
+    """사전 항목마다 canonical — 지문이 지난번과 같으면 지난 값, 다르면 전부 다시 푼다. 캐시를 지키는 조건은 지문
+    하나다. 한계: 폴더 수정 시각을 갱신하지 않는 파일 시스템에 홈이 있으면 실행 중 바뀐 링크를 못 볼 수 있다."""
+    global _dictionary_cache
+    home = os.path.expanduser("~")
+    fp = _fingerprint(home)
+    cached = _dictionary_cache
+    if cached is not None and cached[0] == fp:
+        return cached[1]
+    fresh = {e: canonical(e) for e in _ENTRIES}
+    _dictionary_cache = (fp, fresh)
+    return fresh
+
+
 def _under(child: Path, parent: Path) -> bool:
     c, p = osdep.fold_case(str(child)), osdep.fold_case(str(parent))
     return c == p or c.startswith(p.rstrip("/") + "/")
@@ -161,12 +217,13 @@ def sensitive_reason(path: str | Path) -> str | None:
     if not path:
         return None
     resolved = canonical(path)
+    dictionary = _dictionary()
 
     for d in _DIRS:
-        if _under(resolved, canonical(d)):
+        if _under(resolved, dictionary[d]):
             return f"credential directory {d}"
     for f in _FILES:
-        if osdep.fold_case(str(resolved)) == osdep.fold_case(str(canonical(f))):
+        if osdep.fold_case(str(resolved)) == osdep.fold_case(str(dictionary[f])):
             return _file_reason(f)
 
     name = osdep.fold_case(resolved.name)
@@ -179,7 +236,7 @@ def sensitive_reason(path: str | Path) -> str | None:
         if tail.endswith("/" + osdep.fold_case(rel)):
             return f"agent-cli's own config `{rel}` {_AGENT_CLI_CONFIG_HOLDS}"
     if osdep.identity_compared(resolved):
-        return _identity_reason(resolved)
+        return _identity_reason(resolved, dictionary)
     return None
 
 
@@ -190,7 +247,7 @@ def may_hold_sensitive(root: str | Path) -> bool:
     r = canonical(root)
     if osdep.identity_compared(r):
         return True
-    return any(_under(canonical(e), r) for e in (*_DIRS, *_FILES))
+    return any(_under(c, r) for c in _dictionary().values())
 
 
 def walk_filter(root: str | Path) -> Callable[[str, bool], bool]:
@@ -229,21 +286,22 @@ def _identity(p: Path) -> tuple[int, int] | None:
     return (st.st_dev, st.st_ino) if st.st_ino else ()
 
 
-def _identity_reason(resolved: Path) -> str | None:
+def _identity_reason(resolved: Path, dictionary: dict[str, Path]) -> str | None:
     """이름으로는 같은 파일인지 알 수 없는 경로(`osdep.identity_compared`) — 경로 자신과 조상들의 정체를 사전의
     폴더(이 아래 전부)·파일(자신만)의 정체와 비교한다. 사전 쪽은 있는 것만. 이유는 이름 규칙과 같은 문장이다.
     맞는 것이 없는데 자신이나 조상 가운데 하나라도 정체를 못 얻었으면 묻는다(`_IDENTITY_UNKNOWN`) — 못 얻은
     그 자리가 자격증명 폴더일 수 있다. 아무것도 없는 자리(닿지 않는 서버·없는 경로)는 정체를 못 얻은 것이 아니다:
-    읽을 것도 쓸 자리도 없어 도구가 어차피 실패한다. 캐시는 두지 않는다 — 사전 폴더는 나중에 생길 수 있다."""
+    읽을 것도 쓸 자리도 없어 도구가 어차피 실패한다. 사전 쪽 정체는 판정마다 stat 한다(캐시는 canonical 글자만) —
+    사전 폴더는 나중에 생길 수 있다."""
     chain = [_identity(p) for p in (resolved, *resolved.parents)]
     known = {k for k in chain if k}
     if known:
         for d in _DIRS:
-            if _identity(canonical(d)) in known:
+            if _identity(dictionary[d]) in known:
                 return f"credential directory {d}"
         if chain[0]:
             for f in _FILES:
-                if _identity(canonical(f)) == chain[0]:
+                if _identity(dictionary[f]) == chain[0]:
                     return _file_reason(f)
     if () in chain:
         return _IDENTITY_UNKNOWN
