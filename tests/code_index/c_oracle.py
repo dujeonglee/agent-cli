@@ -69,7 +69,8 @@ def answers(root: Path) -> dict:
 
         def rel(f):
             try:
-                return str(Path(f).resolve().relative_to(root))
+                # 색인의 경로처럼 어느 OS 에서나 /
+                return Path(f).resolve().relative_to(root).as_posix()
             except (TypeError, ValueError):
                 return None
 

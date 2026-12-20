@@ -58,6 +58,7 @@ tests/test_code_index_access.py
 # 시험의 clang 대조가 경로를 `\` 로 내어 어긋난다 — 제품은 `/`)
 tests/code_index/test_atomic_write.py
 tests/code_index/test_c.py
+tests/code_index/test_c_resolution.py
 tests/code_index/test_callgraph.py
 tests/code_index/test_cpp.py
 tests/code_index/test_go.py
