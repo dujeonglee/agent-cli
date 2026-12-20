@@ -54,10 +54,10 @@ tests/test_changes_not_utf8_windows.py
 tests/test_code_index_swap.py
 tests/test_code_index_access.py
 # 3-9c: Windows VM 에서 통과하는 기존 code_index 시험(test_builder·test_property_invariants·test_resolution·test_store 는
-# 시험 본문이 색인을 닫지 않고 다시 만들거나 로캘로 읽어 아직 못 넣는다)
+# 시험 본문이 색인을 닫지 않고 다시 만들거나 로캘로 읽어 아직 못 넣는다. test_c_resolution 은 clang 이 있는 러너에서
+# 시험의 clang 대조가 경로를 `\` 로 내어 어긋난다 — 제품은 `/`)
 tests/code_index/test_atomic_write.py
 tests/code_index/test_c.py
-tests/code_index/test_c_resolution.py
 tests/code_index/test_callgraph.py
 tests/code_index/test_cpp.py
 tests/code_index/test_go.py
