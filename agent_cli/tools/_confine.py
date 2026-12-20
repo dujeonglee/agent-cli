@@ -802,10 +802,11 @@ def extract_shell_paths(cmd: str) -> list[str]:
 
 def _extract_paths(cmd: str) -> list[str]:
     """Best-effort: pull absolute paths and ``../`` escapes out of a shell
-    command so :func:`guard` can check them. Deliberately narrow — it sees only
-    literal path tokens, NOT paths inside ``$(...)``, ``python -c "..."``,
-    variables, or globs. Those are a documented blind spot (they need an OS
-    sandbox, not a string matcher); the gate is a speed bump, not a jail.
+    command (already expanded by `_expand_shell_words`) so :func:`guard` can check
+    them. Deliberately narrow — it sees only literal path tokens, NOT paths inside
+    ``$(...)``, ``python -c "..."``, or variables other than ``$HOME``. Those are
+    a documented blind spot (they need an OS sandbox, not a string matcher); the
+    gate is a speed bump, not a jail.
 
     **2단계 (v9.10.0)**: ① 세그먼트가 파일을 바꿀 수 있는지 먼저 보고
     ② 바꿀 수 있는 것에서만 경로를 뽑는다. 종전엔 ②만 있어 ``sed -n
