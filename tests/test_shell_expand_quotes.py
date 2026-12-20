@@ -1,15 +1,21 @@
 """셸 펼침과 따옴표가 섞인 단어 (세 OS 공통).
 
 셸 단어는 따옴표 종류가 다른 구간들의 이어 붙임이다(``~/".ssh"/con*``·``"$HOME"/.ssh/config``). 구간마다 셸의 규칙이
-다르다 — 밖은 전부 펼치고, 큰따옴표 안은 ``$HOME`` 만, 작은따옴표·역슬래시는 글자.
+다르다 — 밖은 전부 펼치고, 큰따옴표 안은 ``$HOME`` 만, 작은따옴표·역슬래시는 글자. 하니스의 펼침을 진짜 bash 의
+펼침과 맞춰 보고(구현과 독립인 오라클), 펼침이 판정을 잃게 하지 않는다는 불변식(펼치기 전 단어로 묻던 것은 펼친
+뒤에도 묻는다)을 구간 조합마다 확인한다.
 """
 
 from __future__ import annotations
 
+import itertools
+import shutil
+import subprocess
+
 import pytest
 
 from agent_cli import confirm
-from agent_cli.tools import shell
+from agent_cli.tools import _confine, shell
 
 
 @pytest.fixture
@@ -41,12 +47,75 @@ def _verdict(cmd: str) -> str:
 @pytest.mark.parametrize(
     ("cmd", "want"),
     [
-        ('cat ~/".ssh"/con*', "pass"),
-        ('cat "$HOME"/.ssh/config', "pass"),
-        ('cat "$HOME"/".ssh"/config', "pass"),
+        ('cat ~/".ssh"/con*', "ask"),
+        ('cat "$HOME"/.ssh/config', "ask"),
+        ('cat "$HOME"/".ssh"/config', "ask"),
         ('cat "${HOME}/.ssh/"config', "ask"),
         ("cat ${HOME}/'.ssh'/{config,id_rsa}", "ask"),
     ],
 )
-def test_words_of_mixed_quotes_now(home, cmd, want):
+def test_words_of_mixed_quotes(home, cmd, want):
     assert _verdict(cmd) == want
+
+
+def _wrap(text: str, kind: str) -> str:
+    if kind == "dq":
+        return f'"{text}"'
+    if kind == "sq":
+        return f"'{text}'"
+    if kind == "bs":
+        return "".join("\\" + c for c in text)
+    return text
+
+
+KINDS = ("plain", "dq", "sq", "bs")
+WORDS = [
+    _wrap(a, ka) + _wrap(b, kb) + _wrap(c, kc)
+    for a, b, c in itertools.product(
+        ("~", "$HOME", "${HOME}"),
+        ("/.ssh/", "/.ss*/", "/.s{sh,x}/"),
+        ("config", "con*", "{config,id_rsa}"),
+    )
+    for ka, kb, kc in itertools.product(KINDS, repeat=3)
+]
+
+
+def _bash_words(home, words: list[str]) -> list[list[str]]:
+    """진짜 bash 가 각 단어를 펼친 결과(``printf '%s\\n'``) — 임시 HOME 에서."""
+    script = "".join(f"printf '%s\\n' {w}; echo __END__\n" for w in words)
+    out = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-c", script],
+        capture_output=True,
+        text=True,
+        env={"HOME": str(home), "PATH": "/usr/bin:/bin"},
+        cwd=str(home),
+        check=True,
+    ).stdout
+    chunks = out.split("__END__\n")[: len(words)]
+    return [c.splitlines() for c in chunks]
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash as the oracle")
+def test_expansion_matches_bash(home):
+    want = _bash_words(home, WORDS)
+    for word, expected in zip(WORDS, want):
+        got, _ = _confine._expand_word(
+            word, _confine._quote_kinds(word), str(home), True, _confine._Budget()
+        )
+        assert got == expected, word
+
+
+def test_expansion_never_loses_a_judgement(home, monkeypatch):
+    """펼치기 전 단어(v10.190.29 의 판정 — 펼치지 않고, ``$`` 든 단어는 버림)로 묻던 명령은 펼친 뒤에도 묻는다."""
+    for word in WORDS:
+        cmd = f"cat {word}"
+        with monkeypatch.context() as m:
+            m.setattr(_confine, "_IMPLAUSIBLE_IN_PATH", _confine._IMPLAUSIBLE_IN_TEXT)
+            m.setattr(
+                _confine,
+                "shell_command_paths",
+                lambda c: (_confine._extract_paths(c), []),
+            )
+            before = _verdict(cmd)
+        if before == "ask":
+            assert _verdict(cmd) == "ask", word

@@ -349,7 +349,7 @@ def _quote_kinds(cmd: str) -> list[str]:
                 quote = ""
                 kinds.append("q")
             elif ch == "\\" and quote == '"' and i + 1 < len(cmd):
-                kinds += ["\\", "\\"]
+                kinds += ['"\\', '"\\']
                 i += 1
             else:
                 kinds.append(quote)
@@ -620,7 +620,8 @@ def _expand_home(
     펼쳤나)``. ``~`` 만이면 판정이 지금처럼 `expanduser` 로 본다."""
     out: list[tuple[str, str]] = []
     used = False
-    if chars and chars[0] == ("~", "") and (len(chars) == 1 or chars[1][0] == "/"):
+    # bash: 맨 앞 ``~`` 부터 첫 따옴표 밖 ``/`` 까지가 물결 접두 — 그 사이가 따옴표 안이면(``~"/x"``) 펼치지 않는다
+    if chars and chars[0] == ("~", "") and (len(chars) == 1 or chars[1] == ("/", "")):
         out += [(c, "") for c in home]
         chars = chars[1:]
     i = 0
@@ -732,6 +733,68 @@ def _glob_pattern(chars: list[tuple[str, str]]) -> str | None:
     return "".join(out)
 
 
+#: 쌍따옴표 안에서 역슬래시가 가리는 글자(bash) — 그 밖의 글자 앞의 역슬래시는 글자로 남는다
+_DQ_ESCAPABLE = frozenset('$`"\\\n')
+
+
+def _unquote(word: str, kinds: list[str]) -> list[tuple[str, str]]:
+    """셸 단어를 ``(글자, 구간 종류)`` 들로 — 따옴표 글자와 가리는 역슬래시를 떼고(셸의 따옴표 제거), 남은 글자마다
+    그것이 있던 구간의 종류(``""`` 밖·``'"'`` 큰따옴표·``"'"`` 작은따옴표·``"\\\\"`` 역슬래시로 가린 글자)를 단다.
+    펼침의 규칙은 구간마다다 — 밖은 전부, 큰따옴표 안은 ``$HOME`` 만, 나머지는 글자."""
+    out: list[tuple[str, str]] = []
+    i = 0
+    while i < len(word):
+        ch, kind = word[i], kinds[i]
+        if kind == "q":
+            i += 1
+        elif kind in ("\\", '"\\') and ch == "\\" and i + 1 < len(word):
+            nxt = word[i + 1]
+            if kind == "\\" or nxt in _DQ_ESCAPABLE:
+                out.append((nxt, "\\"))
+            else:
+                out += [(ch, '"'), (nxt, '"')]
+            i += 2
+        else:
+            out.append((ch, kind))
+            i += 1
+    return out
+
+
+def _expand_word(
+    word: str, kinds: list[str], home: str, home_known: bool, budget: _Budget
+) -> tuple[list[str] | None, bool]:
+    """셸 단어 하나를 셸처럼 펼친 결과 — ``(펼친 단어들 | 상한을 넘어 None, 펼친 것이 있나)``. 따옴표를 뗀 구간들의
+    이어 붙임에(`_unquote`) ``~``·``$HOME`` → 중괄호 → 글롭 순으로. 글롭·중괄호 글자는 따옴표 밖 구간의 것만 뜻을
+    가진다. 경로 모양이 아닌 결과는 세지도 조회하지도 않는다. "펼친 것이 없다" 는 ``~`` 만인 경우를 포함한다 — 그
+    단어는 판정이 지금처럼 원래 글자로 본다."""
+    chars, home_used = _expand_home(_unquote(word, kinds), home, home_known)
+    braced = _expand_braces(chars)
+    if braced is None:
+        return None, True
+    changed = home_used or len(braced) > 1 or any(_glob_pattern(b) for b in braced)
+    if not changed:
+        return ["".join(c for c, _ in braced[0])], False  # 상한에 세지 않는다
+    results: list[str] = []
+    for b in braced:
+        text = "".join(c for c, _ in b)
+        pattern = _glob_pattern(b)
+        if _path_candidate(text) is None:
+            results.append(text)
+            continue
+        if pattern is None:
+            if not budget.take():
+                return None, True
+            results.append(text)
+            continue
+        hits = []
+        for hit in glob.iglob(pattern):
+            if not budget.take():
+                return None, True
+            hits.append(hit)
+        results += sorted(hits) or [text]
+    return results, True
+
+
 def _expand_shell_words(cmd: str) -> tuple[str, list[str]]:
     """셸이 실행 전에 펼치는 것 가운데 하니스가 같은 값을 아는 것만 펼친 명령과, 상한을 넘어 판정하지 못한 단어들.
 
@@ -749,38 +812,13 @@ def _expand_shell_words(cmd: str) -> tuple[str, list[str]]:
     last = 0
     for start, end, kinds in _shell_words(cmd)[0]:
         word = cmd[start:end]
-        chars, home_used = _expand_home(list(zip(word, kinds)), home, home_known)
-        braced = _expand_braces(chars)
-        if braced is None:
+        results, changed = _expand_word(word, kinds, home, home_known, budget)
+        if results is None:
             if "/" in word or word.startswith("~"):
                 unchecked.append(word)
             continue
-        if len(braced) == 1 and _glob_pattern(braced[0]) is None and not home_used:
-            continue  # 펼칠 것이 없다(``~`` 만이면 판정이 지금처럼 본다)
-        results: list[str] = []
-        over = False
-        for b in braced:
-            text = "".join(c for c, _ in b)
-            pattern = _glob_pattern(b)
-            if _path_candidate(text) is None:
-                results.append(text)  # 경로 모양이 아니다 — 세지도 조회하지도 않는다
-                continue
-            if pattern is None:
-                over = over or not budget.take()
-                results.append(text)
-                continue
-            hits = []
-            for hit in glob.iglob(pattern):
-                if not budget.take():
-                    over = True
-                    break
-                hits.append(hit)
-            if over:
-                break
-            results += sorted(hits) or [text]
-        if over:
-            unchecked.append(word)
-            continue
+        if not changed:
+            continue  # 펼칠 것이 없다 — 판정이 원래 글자로 본다(``~`` 만이면 `expanduser`)
         pieces.append(cmd[last:start])
         pieces.append(" ".join(shlex.quote(r) for r in results))
         last = end
