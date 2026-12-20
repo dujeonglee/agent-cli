@@ -48,6 +48,7 @@ from agent_cli.code_index.preproc import compute_preproc
 from agent_cli.code_index.resolve import function_scopes, resolve_files
 from agent_cli.code_index.schema import CODE_NAME_KINDS, SCHEMA_VERSION
 from agent_cli.code_index.store import IndexStore, load_index
+from agent_cli.paths import path_text
 
 _PARSER_CACHE: dict[str, object] = {}
 
@@ -144,280 +145,301 @@ def build(
         root, defs_path, undef_unknown_configs, verbose
     )
 
-    # Try to load existing index for reuse
-    old_store: IndexStore | None = None
-    invalidation_reason = None
-    if not force_full and out_path.is_file():
-        try:
-            cand = load_index(out_path)
-            if cand.meta.get("schema_version") != SCHEMA_VERSION:
-                invalidation_reason = (
-                    f"schema_version {cand.meta.get('schema_version')} → "
-                    f"{SCHEMA_VERSION}"
-                )
-            elif cand.meta.get("preproc_fingerprint") != fp:
-                invalidation_reason = (
-                    "preproc fingerprint changed (defs/auto-undef differs)"
-                )
-            elif cand.meta.get("root") != str(root.resolve()):
-                invalidation_reason = "root path differs"
-            else:
-                old_store = cand
-        except Exception as e:
-            invalidation_reason = f"could not read old index: {e}"
-    elif force_full:
-        invalidation_reason = "--full requested"
+    # 이 빌드가 연 옛 색인(`cand`, 재사용하면 `old_store` 와 같은 것)은 빌드가 어떻게 나가든 닫는다 — 바뀐 것이 없어
+    # 일찍 돌아가는 길·정상 끝·도중 예외 모두(Windows 는 열린 파일 위로 다음 갱신의 새 색인을 바꿔 넣지 못한다, 3-9c).
+    # 바꿔 넣기 전의 닫기(아래 `old_store.close()`)는 그대로 — 두 번 닫아도 된다.
+    cand: IndexStore | None = None
+    try:
+        # Try to load existing index for reuse
+        old_store: IndexStore | None = None
+        invalidation_reason = None
+        if not force_full and out_path.is_file():
+            try:
+                cand = load_index(out_path)
+                if cand.meta.get("schema_version") != SCHEMA_VERSION:
+                    invalidation_reason = (
+                        f"schema_version {cand.meta.get('schema_version')} → "
+                        f"{SCHEMA_VERSION}"
+                    )
+                elif cand.meta.get("preproc_fingerprint") != fp:
+                    invalidation_reason = (
+                        "preproc fingerprint changed (defs/auto-undef differs)"
+                    )
+                elif cand.meta.get("root") != str(root.resolve()):
+                    invalidation_reason = "root path differs"
+                else:
+                    old_store = cand
+                if old_store is None:
+                    cand.close()
+            except Exception as e:
+                invalidation_reason = f"could not read old index: {e}"
+        elif force_full:
+            invalidation_reason = "--full requested"
 
-    old_files_meta = {f["path"]: f for f in (old_store.files if old_store else [])}
+        old_files_meta = {f["path"]: f for f in (old_store.files if old_store else [])}
 
-    # stat 선행: (rel, path, size, mtime_ns, lang) — 아직 아무 파일도 읽지 않았다.
-    stats: list[tuple[str, Path, int, int, str]] = []
-    for p in iter_source_files(root):
-        lang = language_of(p)
-        if lang is None:
-            continue
-        st = p.stat()
-        stats.append((str(p.relative_to(root)), p, st.st_size, st.st_mtime_ns, lang))
-
-    def _same_stat(old: dict | None, size: int, mtime_ns: int) -> bool:
-        return (
-            old is not None
-            and old.get("size") == size
-            and old.get("mtime_ns") == mtime_ns
-            and old.get("identifiers") is not None
-        )
-
-    if (
-        old_store is not None
-        and len(stats) == len(old_files_meta)
-        and all(
-            _same_stat(old_files_meta.get(rel), size, mtime)
-            for rel, _, size, mtime, _ in stats
-        )
-    ):
-        if verbose:
-            print(f"  [unchanged: {len(stats)} files]", file=sys.stderr)
-        return {
-            "unchanged": True,
-            "reused": len(stats),
-            "changed": 0,
-            "affected": 0,
-            "removed": 0,
-        }
-
-    # Walk files, classify as reused vs changed. A file whose size·mtime match
-    # is reused without being read; otherwise its sha1 decides.
-    raws: dict[str, bytes] = {}
-
-    def raw_of(rel: str, path: Path) -> bytes:
-        if rel not in raws:
-            raws[rel] = path.read_bytes()
-        return raws[rel]
-
-    file_records: list[tuple[str, Path, str, bool, str, int, int]] = []
-    n_bytes = 0
-    for rel, path, size, mtime, lang in stats:
-        old = old_files_meta.get(rel)
-        if _same_stat(old, size, mtime):
-            file_records.append((rel, path, old["sha1"], True, lang, size, mtime))
-            continue
-        raw = raw_of(rel, path)
-        n_bytes += len(raw)
-        h = hashlib.sha1(raw).hexdigest()
-        reused = bool(
-            old is not None
-            and old.get("sha1") == h
-            and old.get("identifiers") is not None
-        )
-        file_records.append((rel, path, h, reused, lang, size, mtime))
-
-    # Per-file data (everything as plain dicts for uniformity)
-    syms_by_file: dict[str, list] = {}
-    idents_by_file: dict[str, list] = {}
-    meta_by_file: dict[str, dict] = {}
-    trees: dict[str, tuple] = {}  # rel → (cleaned bytes, tree)
-
-    # Pre-populate reused files — meta only (their rows are copied by SQL);
-    # a touched-but-identical file takes the new size·mtime.
-    for rel, _, _, reused, _, size, mtime in file_records:
-        if reused:
-            old = old_files_meta[rel]
-            idents_by_file[rel] = old.get("identifiers") or []
-            meta_by_file[rel] = {**old, "size": size, "mtime_ns": mtime}
-
-    def parse(rel: str, path: Path, lang: str):
-        if rel not in trees:
-            raw = raw_of(rel, path)
-            spec = LANGUAGES[lang]
-            cleaned = spec.preprocess(raw, unifdef_flags) if spec.preprocess else raw
-            trees[rel] = (cleaned, get_parser(lang).parse(cleaned))
-        return trees[rel]
-
-    def pass1(rel: str, path: Path, lang: str) -> list:
-        cleaned, tree = parse(rel, path, lang)
-        syms: list = []
-        LANGUAGES[lang].walk_definitions(tree.root_node, cleaned, rel, syms)
-        syms_by_file[rel] = [asdict(s) for s in syms]
-        return syms
-
-    # Pass 1 (defs) for changed files
-    for rel, path, h, reused, lang, size, mtime in file_records:
-        if reused:
-            continue
-        raw = raw_of(rel, path)
-        syms = pass1(rel, path, lang)
-        meta_by_file[rel] = {
-            "path": rel,
-            "size": size,
-            "mtime_ns": mtime,
-            "lines": raw.count(b"\n") + 1,
-            "sha1": h,
-            "has_error": trees[rel][1].root_node.has_error,
-            "n_symbols": len(syms),
-            "language": lang,
-        }
-
-    # Names newly defined since the prior index — only the changed files can
-    # add one; the old names come from the DB (no full symbol load).
-    new_defined = {
-        s["name"]
-        for syms in syms_by_file.values()
-        for s in syms
-        if s["kind"] in CODE_NAME_KINDS
-    }
-    old_defined: set[str] = old_store.code_names() if old_store else set()
-    added_names = new_defined - old_defined
-
-    # Find unchanged files whose ref set could be affected by newly-added names
-    # (Option B from the design: only re-Pass2 files that actually mention the
-    # new identifier somewhere in their source.)
-    affected: set[str] = set()
-    if added_names and old_store is not None:
-        for rel, _, _, reused, _, _, _ in file_records:
-            if not reused:
+        # stat 선행: (rel, path, size, mtime_ns, lang) — 아직 아무 파일도 읽지 않았다.
+        stats: list[tuple[str, Path, int, int, str]] = []
+        for p in iter_source_files(root):
+            lang = language_of(p)
+            if lang is None:
                 continue
-            ids = idents_by_file.get(rel)
-            if ids and added_names.intersection(ids):
-                affected.add(rel)
-
-    # Affected files are re-walked whole (their symbols keep their ids — see
-    # `_assign_symbol_ids`); the rest of the reused files are copied by SQL.
-    for rel, path, _, _, lang, _, _ in file_records:
-        if rel in affected:
-            pass1(rel, path, lang)
-    parsed = [r for r in file_records if not r[3] or r[0] in affected]
-    parsed_set = {r[0] for r in parsed}
-    if old_store is not None:
-        defined_all = new_defined | old_defined
-    else:
-        defined_all = new_defined
-
-    ids = _IdAllocator(old_store._conn if old_store is not None else None)
-    rows = {"symbols": [], "refs": [], "scopes": [], "bindings": []}
-    for rel, path, _, _, lang, _, _ in parsed:
-        cleaned, tree = trees[rel]
-        spec = LANGUAGES[lang]
-        syms = syms_by_file[rel]
-        ids.assign_symbols(rel, syms)
-        idents: set[str] = set()
-        if spec.walk_scopes is not None:
-            scopes, binds, new_refs = spec.walk_scopes(
-                tree.root_node, cleaned, rel, defined_all, idents
+            st = p.stat()
+            # 색인에 저장되는 상대 경로는 어느 OS 에서나 `/` (`paths.path_text`) — 읽는 쪽은 바꾸지 않는다
+            stats.append(
+                (path_text(p.relative_to(root)), p, st.st_size, st.st_mtime_ns, lang)
             )
-            ref_dicts = [asdict(r) for r in new_refs]
+
+        def _same_stat(old: dict | None, size: int, mtime_ns: int) -> bool:
+            return (
+                old is not None
+                and old.get("size") == size
+                and old.get("mtime_ns") == mtime_ns
+                and old.get("identifiers") is not None
+            )
+
+        if (
+            old_store is not None
+            and len(stats) == len(old_files_meta)
+            and all(
+                _same_stat(old_files_meta.get(rel), size, mtime)
+                for rel, _, size, mtime, _ in stats
+            )
+        ):
+            if verbose:
+                print(f"  [unchanged: {len(stats)} files]", file=sys.stderr)
+            return {
+                "unchanged": True,
+                "reused": len(stats),
+                "changed": 0,
+                "affected": 0,
+                "removed": 0,
+            }
+
+        # Walk files, classify as reused vs changed. A file whose size·mtime match
+        # is reused without being read; otherwise its sha1 decides.
+        raws: dict[str, bytes] = {}
+
+        def raw_of(rel: str, path: Path) -> bytes:
+            if rel not in raws:
+                raws[rel] = path.read_bytes()
+            return raws[rel]
+
+        file_records: list[tuple[str, Path, str, bool, str, int, int]] = []
+        n_bytes = 0
+        for rel, path, size, mtime, lang in stats:
+            old = old_files_meta.get(rel)
+            if _same_stat(old, size, mtime):
+                file_records.append((rel, path, old["sha1"], True, lang, size, mtime))
+                continue
+            raw = raw_of(rel, path)
+            n_bytes += len(raw)
+            h = hashlib.sha1(raw).hexdigest()
+            reused = bool(
+                old is not None
+                and old.get("sha1") == h
+                and old.get("identifiers") is not None
+            )
+            file_records.append((rel, path, h, reused, lang, size, mtime))
+
+        # Per-file data (everything as plain dicts for uniformity)
+        syms_by_file: dict[str, list] = {}
+        idents_by_file: dict[str, list] = {}
+        meta_by_file: dict[str, dict] = {}
+        trees: dict[str, tuple] = {}  # rel → (cleaned bytes, tree)
+
+        # Pre-populate reused files — meta only (their rows are copied by SQL);
+        # a touched-but-identical file takes the new size·mtime.
+        for rel, _, _, reused, _, size, mtime in file_records:
+            if reused:
+                old = old_files_meta[rel]
+                idents_by_file[rel] = old.get("identifiers") or []
+                meta_by_file[rel] = {**old, "size": size, "mtime_ns": mtime}
+
+        def parse(rel: str, path: Path, lang: str):
+            if rel not in trees:
+                raw = raw_of(rel, path)
+                spec = LANGUAGES[lang]
+                cleaned = (
+                    spec.preprocess(raw, unifdef_flags) if spec.preprocess else raw
+                )
+                trees[rel] = (cleaned, get_parser(lang).parse(cleaned))
+            return trees[rel]
+
+        def pass1(rel: str, path: Path, lang: str) -> list:
+            cleaned, tree = parse(rel, path, lang)
+            syms: list = []
+            LANGUAGES[lang].walk_definitions(tree.root_node, cleaned, rel, syms)
+            syms_by_file[rel] = [asdict(s) for s in syms]
+            return syms
+
+        # Pass 1 (defs) for changed files
+        for rel, path, h, reused, lang, size, mtime in file_records:
+            if reused:
+                continue
+            raw = raw_of(rel, path)
+            syms = pass1(rel, path, lang)
+            meta_by_file[rel] = {
+                "path": rel,
+                "size": size,
+                "mtime_ns": mtime,
+                "lines": raw.count(b"\n") + 1,
+                "sha1": h,
+                "has_error": trees[rel][1].root_node.has_error,
+                "n_symbols": len(syms),
+                "language": lang,
+            }
+
+        # Names newly defined since the prior index — only the changed files can
+        # add one; the old names come from the DB (no full symbol load).
+        new_defined = {
+            s["name"]
+            for syms in syms_by_file.values()
+            for s in syms
+            if s["kind"] in CODE_NAME_KINDS
+        }
+        old_defined: set[str] = old_store.code_names() if old_store else set()
+        added_names = new_defined - old_defined
+
+        # Find unchanged files whose ref set could be affected by newly-added names
+        # (Option B from the design: only re-Pass2 files that actually mention the
+        # new identifier somewhere in their source.)
+        affected: set[str] = set()
+        if added_names and old_store is not None:
+            for rel, _, _, reused, _, _, _ in file_records:
+                if not reused:
+                    continue
+                ids = idents_by_file.get(rel)
+                if ids and added_names.intersection(ids):
+                    affected.add(rel)
+
+        # Affected files are re-walked whole (their symbols keep their ids — see
+        # `_assign_symbol_ids`); the rest of the reused files are copied by SQL.
+        for rel, path, _, _, lang, _, _ in file_records:
+            if rel in affected:
+                pass1(rel, path, lang)
+        parsed = [r for r in file_records if not r[3] or r[0] in affected]
+        parsed_set = {r[0] for r in parsed}
+        if old_store is not None:
+            defined_all = new_defined | old_defined
         else:
-            new_refs = []
-            spec.walk_refs(tree.root_node, cleaned, rel, new_refs, defined_all, idents)
-            ref_dicts = [asdict(r) for r in new_refs]
-            scopes, binds = function_scopes(
-                syms, ref_dicts, tree.root_node.end_point[0] + 1
-            )
-        _link_rows(rel, syms, scopes, binds, ref_dicts, ids, rows)
-        idents_by_file[rel] = sorted(idents)
-        meta_by_file[rel]["identifiers"] = idents_by_file[rel]
+            defined_all = new_defined
 
-    # Assemble final ordered lists (deterministic, sorted by file path). Only
-    # parsed rows are here; reused files' rows come from the old DB.
-    files_meta_list = [meta_by_file[r[0]] for r in file_records]
-    copied = [r[0] for r in file_records if r[0] not in parsed_set]
-    present = {r[0] for r in file_records}
-    removed = sorted(set(old_files_meta) - present)
-    n_removed = len(removed)
+        ids = _IdAllocator(old_store._conn if old_store is not None else None)
+        rows = {"symbols": [], "refs": [], "scopes": [], "bindings": []}
+        for rel, path, _, _, lang, _, _ in parsed:
+            cleaned, tree = trees[rel]
+            spec = LANGUAGES[lang]
+            syms = syms_by_file[rel]
+            ids.assign_symbols(rel, syms)
+            idents: set[str] = set()
+            if spec.walk_scopes is not None:
+                scopes, binds, new_refs = spec.walk_scopes(
+                    tree.root_node, cleaned, rel, defined_all, idents
+                )
+                ref_dicts = [asdict(r) for r in new_refs]
+            else:
+                new_refs = []
+                spec.walk_refs(
+                    tree.root_node, cleaned, rel, new_refs, defined_all, idents
+                )
+                ref_dicts = [asdict(r) for r in new_refs]
+                scopes, binds = function_scopes(
+                    syms, ref_dicts, tree.root_node.end_point[0] + 1
+                )
+            _link_rows(rel, syms, scopes, binds, ref_dicts, ids, rows)
+            idents_by_file[rel] = sorted(idents)
+            meta_by_file[rel]["identifiers"] = idents_by_file[rel]
 
-    n_files = len(file_records)
-    n_reused = sum(1 for r in file_records if r[3])
-    n_changed = n_files - n_reused
-    elapsed = time.time() - t0
+        # Assemble final ordered lists (deterministic, sorted by file path). Only
+        # parsed rows are here; reused files' rows come from the old DB.
+        files_meta_list = [meta_by_file[r[0]] for r in file_records]
+        copied = [r[0] for r in file_records if r[0] not in parsed_set]
+        present = {r[0] for r in file_records}
+        removed = sorted(set(old_files_meta) - present)
+        n_removed = len(removed)
 
-    if verbose:
-        if old_store is None:
-            mode = (
-                f"full rebuild ({invalidation_reason})"
-                if invalidation_reason
-                else "full rebuild (no prior index)"
-            )
-        else:
-            mode = (
-                f"incremental: reused {n_reused}, changed {n_changed}, "
-                f"affected {len(affected)}, removed {n_removed}"
-            )
-        print(f"  [{mode}]", file=sys.stderr)
+        n_files = len(file_records)
+        n_reused = sum(1 for r in file_records if r[3])
+        n_changed = n_files - n_reused
+        elapsed = time.time() - t0
 
-    out = {
-        "schema_version": SCHEMA_VERSION,
-        "root": str(root.resolve()),
-        "built_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "elapsed_seconds": round(elapsed, 3),
-        "preprocessing": preproc_info,
-        "preproc_fingerprint": fp,
-        "files": files_meta_list,
-        "next_ids": ids.next,
-        **rows,
-    }
-    resolved_counts: dict[str, int] = {}
+        if verbose:
+            if old_store is None:
+                mode = (
+                    f"full rebuild ({invalidation_reason})"
+                    if invalidation_reason
+                    else "full rebuild (no prior index)"
+                )
+            else:
+                mode = (
+                    f"incremental: reused {n_reused}, changed {n_changed}, "
+                    f"affected {len(affected)}, removed {n_removed}"
+                )
+            print(f"  [{mode}]", file=sys.stderr)
 
-    def resolve(conn) -> None:
-        if old_store is None:
-            targets = [r[0] for r in file_records]
-        else:
-            targets = _resolve_targets(
-                conn,
-                sorted(parsed_set),
-                removed,
-                _python_files(file_records, old_files_meta),
-            )
-        resolve_files(conn, targets)
-        resolved_counts["files"] = len(targets)
+        out = {
+            "schema_version": SCHEMA_VERSION,
+            "root": str(root.resolve()),
+            "built_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "elapsed_seconds": round(elapsed, 3),
+            "preprocessing": preproc_info,
+            "preproc_fingerprint": fp,
+            "files": files_meta_list,
+            "next_ids": ids.next,
+            **rows,
+        }
+        resolved_counts: dict[str, int] = {}
 
-    write_sqlite_index(
-        out_path,
-        out,
-        copy_from=out_path if old_store is not None else None,
-        copy_files=copied,
-        resolve=resolve,
-    )
-    if verbose:
-        print(
-            f"\nIndexed {n_files} files ({n_bytes / 1024:.1f} KiB read) in {elapsed:.2f}s",
-            file=sys.stderr,
+        def resolve(conn) -> None:
+            if old_store is None:
+                targets = [r[0] for r in file_records]
+            else:
+                targets = _resolve_targets(
+                    conn,
+                    sorted(parsed_set),
+                    removed,
+                    _python_files(file_records, old_files_meta),
+                )
+            resolve_files(conn, targets)
+            resolved_counts["files"] = len(targets)
+
+        # 바꿔 넣기 전에 옛 색인을 읽던 연결을 닫는다 — Windows 는 열린 파일 위로 바꿔 넣지 못한다(``PermissionError``,
+        # 3-9 VM). 여기부터는 옛 색인을 파일 경로로만 읽는다(``copy_from`` 의 ATTACH).
+        if old_store is not None:
+            old_store.close()
+        write_sqlite_index(
+            out_path,
+            out,
+            copy_from=out_path if old_store is not None else None,
+            copy_files=copied,
+            resolve=resolve,
         )
-        print(
-            f"  {len(rows['symbols'])} symbols, {len(rows['refs'])} refs parsed; "
-            f"{len(copied)} files copied, {resolved_counts.get('files', 0)} resolved",
-            file=sys.stderr,
-        )
-        print(
-            f"  wrote {out_path}  ({out_path.stat().st_size / 1024:.1f} KiB)",
-            file=sys.stderr,
-        )
-    return {
-        "unchanged": False,
-        "reused": n_reused,
-        "changed": n_changed,
-        "affected": len(affected),
-        "removed": n_removed,
-        "resolved": resolved_counts.get("files", 0),
-    }
+        if verbose:
+            print(
+                f"\nIndexed {n_files} files ({n_bytes / 1024:.1f} KiB read) in {elapsed:.2f}s",
+                file=sys.stderr,
+            )
+            print(
+                f"  {len(rows['symbols'])} symbols, {len(rows['refs'])} refs parsed; "
+                f"{len(copied)} files copied, {resolved_counts.get('files', 0)} resolved",
+                file=sys.stderr,
+            )
+            print(
+                f"  wrote {out_path}  ({out_path.stat().st_size / 1024:.1f} KiB)",
+                file=sys.stderr,
+            )
+        return {
+            "unchanged": False,
+            "reused": n_reused,
+            "changed": n_changed,
+            "affected": len(affected),
+            "removed": n_removed,
+            "resolved": resolved_counts.get("files", 0),
+        }
+    finally:
+        if cand is not None:
+            cand.close()
 
 
 def _python_files(file_records, old_files_meta) -> tuple[set[str], set[str]]:

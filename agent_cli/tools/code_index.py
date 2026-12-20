@@ -31,6 +31,8 @@ from __future__ import annotations
 
 import re
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import ClassVar
@@ -51,7 +53,8 @@ from agent_cli.code_index.languages import (
 )
 from agent_cli.code_index.preproc import with_default_version
 from agent_cli.code_index.schema import NAME_KINDS, REF_KINDS
-from agent_cli.tools.base import Tool
+from agent_cli.paths import path_text
+from agent_cli.tools.base import Tool, file_name_refusal
 from agent_cli.tools.read_file import format_hashlines_range
 from agent_cli.tools.result import ToolResult
 
@@ -135,21 +138,27 @@ def _resolve_defs_path(root: Path) -> Path | None:
     return defs if defs.is_file() else None
 
 
-def _ensure_index() -> tuple[IndexStore, Path]:
-    """Run ``build()`` (lazy-creates the DB if missing, incrementally
-    refreshes otherwise) and return ``(store, root)``.
+@contextmanager
+def _ensure_index() -> Iterator[tuple[IndexStore, Path]]:
+    """색인 DB 에 닿는 유일한 길 — ``with _ensure_index() as (store, root):``. ``build()`` (DB 가 없으면 만들고,
+    있으면 증분 갱신) 뒤 ``load_index`` 로 연 store 를 내어 주고, 블록을 나올 때(예외 포함) 닫는다.
 
-    Holds ``_BUILD_LOCK`` for the duration of the build so concurrent
-    callers (typically parallel delegate workers each invoking a
-    ``code_index`` mode) don't race on a redundant rebuild. The lock
-    is *not* held during ``load_index`` — that's a read-only open of
-    the just-written file, safe to overlap freely.
+    계약: 도구 쪽의 색인 조회는 이 블록 안에서만 한다 — store 를 블록 밖으로 들고 나가지 않는다. sqlite3 연결은
+    자기 구문 캐시와 순환 참조를 이뤄 놓아도 순환 수거 전까지 파일을 쥐고, Windows 는 그 파일 위로 다음 갱신의 새
+    색인을 바꿔 넣지 못했다(3-9c VM). 가드: ``tests/test_code_index_access.py``.
+
+    ``_BUILD_LOCK`` 은 빌드 동안만 쥔다 — 병렬 위임 작업자들이 각자 ``code_index`` 를 불러도 다시 만들기가 겹치지
+    않게. 읽기 전용 열기(``load_index``)는 잠금 밖이다.
     """
     root = _resolve_index_root()
     db = _resolve_db_path()
     with _BUILD_LOCK:
         build(root, db, defs_path=_resolve_defs_path(root), verbose=False)
-    return load_index(db), root
+    store = load_index(db)
+    try:
+        yield store, root
+    finally:
+        store.close()
 
 
 def _path_in_root(p: Path, root: Path) -> bool:
@@ -397,29 +406,29 @@ def _do_list(action_input: dict) -> ToolResult:
             ),
         )
 
-    store, root = _ensure_index()
-    if _path_in_root(path_abs, root):
-        rel = str(path_abs.resolve().relative_to(root.resolve()))
-        syms = store.find_symbols(file=rel)
-    else:
-        # Out-of-root: parse on the spot, no DB write.
-        syms = _on_demand_symbols(path_abs) or []
+    with _ensure_index() as (store, root):
+        if _path_in_root(path_abs, root):
+            rel = path_text(path_abs.resolve().relative_to(root.resolve()))
+            syms = store.find_symbols(file=rel)
+        else:
+            # Out-of-root: parse on the spot, no DB write.
+            syms = _on_demand_symbols(path_abs) or []
 
-    search = action_input.get("search")
-    if search:
-        try:
-            regex = re.compile(search)
-        except re.error as e:
-            return ToolResult(False, error=f"invalid search pattern: {e}")
-        syms = [s for s in syms if regex.search(s["name"])]
+        search = action_input.get("search")
+        if search:
+            try:
+                regex = re.compile(search)
+            except re.error as e:
+                return ToolResult(False, error=f"invalid search pattern: {e}")
+            syms = [s for s in syms if regex.search(s["name"])]
 
-    if not syms:
-        return ToolResult(True, output="(no symbols found)")
+        if not syms:
+            return ToolResult(True, output="(no symbols found)")
 
-    syms_sorted = sorted(syms, key=lambda s: (s["line"], s["name"]))
-    return ToolResult(
-        True, output="\n".join(_format_symbol_line(s) for s in syms_sorted)
-    )
+        syms_sorted = sorted(syms, key=lambda s: (s["line"], s["name"]))
+        return ToolResult(
+            True, output="\n".join(_format_symbol_line(s) for s in syms_sorted)
+        )
 
 
 def _do_fetch(action_input: dict) -> ToolResult:
@@ -434,109 +443,109 @@ def _do_fetch(action_input: dict) -> ToolResult:
             error=f"unsupported file extension: {path_abs.suffix}",
         )
 
-    store, root = _ensure_index()
-    target_name = _normalize_markdown_name(name)
-    if _path_in_root(path_abs, root):
-        rel = str(path_abs.resolve().relative_to(root.resolve()))
-        candidates = _resolve_symbol(store, target_name, file=rel)
-    else:
-        # On-demand path: walker produces dicts with `qualified_name`
-        # populated (PR-3 v2 schema) — try the same dual lookup in
-        # memory.
-        all_syms = _on_demand_symbols(path_abs) or []
-        candidates = [s for s in all_syms if s.get("qualified_name") == target_name]
+    with _ensure_index() as (store, root):
+        target_name = _normalize_markdown_name(name)
+        if _path_in_root(path_abs, root):
+            rel = path_text(path_abs.resolve().relative_to(root.resolve()))
+            candidates = _resolve_symbol(store, target_name, file=rel)
+        else:
+            # On-demand path: walker produces dicts with `qualified_name`
+            # populated (PR-3 v2 schema) — try the same dual lookup in
+            # memory.
+            all_syms = _on_demand_symbols(path_abs) or []
+            candidates = [s for s in all_syms if s.get("qualified_name") == target_name]
+            if not candidates:
+                candidates = [s for s in all_syms if s["name"] == target_name]
+
         if not candidates:
-            candidates = [s for s in all_syms if s["name"] == target_name]
+            return ToolResult(False, error=f"symbol not found: {name}")
+        chosen = _pick_definition(candidates)
 
-    if not candidates:
-        return ToolResult(False, error=f"symbol not found: {name}")
-    chosen = _pick_definition(candidates)
-
-    try:
-        body = _fetch_body_hashline(path_abs, chosen["line"], chosen["end_line"])
-    except OSError as e:
-        return ToolResult(False, error=f"read error: {e}")
-    decl = "" if chosen.get("is_definition") else " [declaration]"
-    display = chosen.get("qualified_name") or chosen["name"]
-    header = (
-        f"# {display} ({chosen['kind']}) :{chosen['line']}-{chosen['end_line']}{decl}"
-    )
-    hint = _defconfig_hint([{**chosen, "file": str(path_abs)}], root)
-    return ToolResult(True, output=header + "\n" + body + hint)
+        try:
+            body = _fetch_body_hashline(path_abs, chosen["line"], chosen["end_line"])
+        except OSError as e:
+            return ToolResult(False, error=f"read error: {e}")
+        decl = "" if chosen.get("is_definition") else " [declaration]"
+        display = chosen.get("qualified_name") or chosen["name"]
+        header = f"# {display} ({chosen['kind']}) :{chosen['line']}-{chosen['end_line']}{decl}"
+        hint = _defconfig_hint([{**chosen, "file": str(path_abs)}], root)
+        return ToolResult(True, output=header + "\n" + body + hint)
 
 
 def _do_lookup(action_input: dict) -> ToolResult:
     name = action_input.get("name")
     symbol_kind = action_input.get("symbol_kind")
 
-    store, _ = _ensure_index()
-    # Dual lookup: try qualified_name first, fall back to bare name.
-    # If symbol_kind filter is supplied, apply it to BOTH paths so the
-    # caller still gets a kind-narrow result regardless of which match
-    # path hits.
-    syms = _resolve_symbol(store, name)
-    if symbol_kind is not None:
-        syms = [s for s in syms if s["kind"] == symbol_kind]
-    if not syms:
-        what = (
-            f'No "{symbol_kind}" named "{name}"'
-            if symbol_kind
-            else f'No symbol named "{name}"'
+    with _ensure_index() as (store, _):
+        # Dual lookup: try qualified_name first, fall back to bare name.
+        # If symbol_kind filter is supplied, apply it to BOTH paths so the
+        # caller still gets a kind-narrow result regardless of which match
+        # path hits.
+        syms = _resolve_symbol(store, name)
+        if symbol_kind is not None:
+            syms = [s for s in syms if s["kind"] == symbol_kind]
+        if not syms:
+            what = (
+                f'No "{symbol_kind}" named "{name}"'
+                if symbol_kind
+                else f'No symbol named "{name}"'
+            )
+            return ToolResult(
+                True, output=_no_match(store, _resolve_index_root(), what)
+            )
+        syms_sorted = sorted(syms, key=lambda s: (s["file"], s["line"]))
+        hint = _defconfig_hint(syms_sorted, _resolve_index_root())
+        return ToolResult(
+            True, output="\n".join(_format_symbol_line(s) for s in syms_sorted) + hint
         )
-        return ToolResult(True, output=_no_match(store, _resolve_index_root(), what))
-    syms_sorted = sorted(syms, key=lambda s: (s["file"], s["line"]))
-    hint = _defconfig_hint(syms_sorted, _resolve_index_root())
-    return ToolResult(
-        True, output="\n".join(_format_symbol_line(s) for s in syms_sorted) + hint
-    )
 
 
 def _do_kind(action_input: dict) -> ToolResult:
     symbol_kind = action_input.get("symbol_kind")
 
-    store, root = _ensure_index()
-    syms = store.find_symbols(kind=symbol_kind)
+    with _ensure_index() as (store, root):
+        syms = store.find_symbols(kind=symbol_kind)
 
-    search = action_input.get("search")
-    if search:
-        try:
-            regex = re.compile(search)
-        except re.error as e:
-            return ToolResult(False, error=f"invalid search pattern: {e}")
-        syms = [s for s in syms if regex.search(s["name"])]
-
-    if not syms:
-        what = f'No "{symbol_kind}" symbol'
+        search = action_input.get("search")
         if search:
-            what += f' whose name matches "{search}"'
-        return ToolResult(True, output=_no_match(store, root, what))
-    syms_sorted = sorted(syms, key=lambda s: (s["file"], s["line"]))
-    return ToolResult(
-        True, output="\n".join(_format_symbol_line(s) for s in syms_sorted)
-    )
+            try:
+                regex = re.compile(search)
+            except re.error as e:
+                return ToolResult(False, error=f"invalid search pattern: {e}")
+            syms = [s for s in syms if regex.search(s["name"])]
+
+        if not syms:
+            what = f'No "{symbol_kind}" symbol'
+            if search:
+                what += f' whose name matches "{search}"'
+            return ToolResult(True, output=_no_match(store, root, what))
+        syms_sorted = sorted(syms, key=lambda s: (s["file"], s["line"]))
+        return ToolResult(
+            True, output="\n".join(_format_symbol_line(s) for s in syms_sorted)
+        )
 
 
 def _do_file(action_input: dict) -> ToolResult:
     path_str = action_input.get("path")
     path_abs = Path(path_str).resolve()
 
-    store, root = _ensure_index()
-    if not _path_in_root(path_abs, root):
+    with _ensure_index() as (store, root):
+        if not _path_in_root(path_abs, root):
+            return ToolResult(
+                False,
+                error=(
+                    f'"file" sees only files under {root}; {path_str} is outside it '
+                    '— "list" reads a file anywhere.'
+                ),
+            )
+        rel = path_text(path_abs.resolve().relative_to(root.resolve()))
+        syms = store.find_symbols(file=rel)
+        if not syms:
+            return ToolResult(True, output=f"No symbols in {rel}.")
+        syms_sorted = sorted(syms, key=lambda s: (s["line"], s["name"]))
         return ToolResult(
-            False,
-            error=(
-                f'"file" sees only files under {root}; {path_str} is outside it '
-                '— "list" reads a file anywhere.'
-            ),
+            True, output="\n".join(_format_symbol_line(s) for s in syms_sorted)
         )
-    rel = str(path_abs.resolve().relative_to(root.resolve()))
-    syms = store.find_symbols(file=rel)
-    if not syms:
-        return ToolResult(True, output=f"No symbols in {rel}.")
-    syms_sorted = sorted(syms, key=lambda s: (s["line"], s["name"]))
-    return ToolResult(
-        True, output="\n".join(_format_symbol_line(s) for s in syms_sorted)
-    )
 
 
 def _definitions_for(
@@ -628,90 +637,94 @@ def _do_refs(action_input: dict) -> ToolResult:
     name = action_input.get("name")
     ref_kind = action_input.get("ref_kind")
     path = action_input.get("path")
-    store, root = _ensure_index()
-    target = _normalize_markdown_name(name)
-    picked = bool(path) or "." in target or "::" in target
-    note = ""
-    if picked:
-        defs, err = _definitions_for(store, name, path, functions=False)
-        if err:
-            return ToolResult(False, error=err)
-        if not path:
-            defs = store.definitions(target, functions=False, fallback=False)
-        scoped = [d for d in defs if d["language"] in SCOPE_RESOLVED_LANGUAGES]
-        if scoped:
-            refs = store.refs_resolved_to([d["id"] for d in scoped], ref_kind)
-            leaf = scoped[0]["name"]
-            # 맨 이름의 `refs` 가 `?` 로 보여 줄 줄 가운데 고른 정의에 닿을 수 있는 것을
-            # 센다(모듈 최상위 포함) — C 의 맨 이름 `?` 는 정의가 밖에서 보이고 이름공간이
-            # 같을 때만(callers 와 같은 조건)
-            langs = {d["language"] for d in scoped}
-            n_unknown = sum(
-                1
-                for r in store.find_refs(name=leaf, kind=ref_kind)
-                if r["resolution"] == "candidates"
-                and r["language"] in langs
-                and (not _shared(r) or _reachable(r, scoped))
-            )
-            if n_unknown:
-                note = (
-                    f'? {n_unknown} more uses of "{leaf}" that could not be pinned to '
-                    'one definition may reach it — "refs" with the bare name lists them.'
+    with _ensure_index() as (store, root):
+        target = _normalize_markdown_name(name)
+        picked = bool(path) or "." in target or "::" in target
+        note = ""
+        if picked:
+            defs, err = _definitions_for(store, name, path, functions=False)
+            if err:
+                return ToolResult(False, error=err)
+            if not path:
+                defs = store.definitions(target, functions=False, fallback=False)
+            scoped = [d for d in defs if d["language"] in SCOPE_RESOLVED_LANGUAGES]
+            if scoped:
+                refs = store.refs_resolved_to([d["id"] for d in scoped], ref_kind)
+                leaf = scoped[0]["name"]
+                # 맨 이름의 `refs` 가 `?` 로 보여 줄 줄 가운데 고른 정의에 닿을 수 있는 것을
+                # 센다(모듈 최상위 포함) — C 의 맨 이름 `?` 는 정의가 밖에서 보이고 이름공간이
+                # 같을 때만(callers 와 같은 조건)
+                langs = {d["language"] for d in scoped}
+                n_unknown = sum(
+                    1
+                    for r in store.find_refs(name=leaf, kind=ref_kind)
+                    if r["resolution"] == "candidates"
+                    and r["language"] in langs
+                    and (not _shared(r) or _reachable(r, scoped))
                 )
+                if n_unknown:
+                    note = (
+                        f'? {n_unknown} more uses of "{leaf}" that could not be pinned to '
+                        'one definition may reach it — "refs" with the bare name lists them.'
+                    )
+            else:
+                leaf = (
+                    defs[0]["name"]
+                    if defs
+                    else target.replace("::", ".").rsplit(".", 1)[-1]
+                )
+                # 규칙 없는 언어 — 그 이름의 참조 전부, 다만 고른 정의의 언어 안에서
+                langs = {d["language"] for d in defs}
+                refs = [
+                    r
+                    for r in store.find_refs(name=leaf, kind=ref_kind)
+                    if not langs or r["language"] in langs
+                ]
         else:
-            leaf = (
-                defs[0]["name"]
-                if defs
-                else target.replace("::", ".").rsplit(".", 1)[-1]
+            refs = store.find_refs(name=target, kind=ref_kind)
+        if not refs:
+            what = (
+                f'No "{ref_kind}" use of "{name}"'
+                if ref_kind
+                else f'No use of "{name}"'
             )
-            # 규칙 없는 언어 — 그 이름의 참조 전부, 다만 고른 정의의 언어 안에서
-            langs = {d["language"] for d in defs}
-            refs = [
-                r
-                for r in store.find_refs(name=leaf, kind=ref_kind)
-                if not langs or r["language"] in langs
-            ]
-    else:
-        refs = store.find_refs(name=target, kind=ref_kind)
-    if not refs:
-        what = f'No "{ref_kind}" use of "{name}"' if ref_kind else f'No use of "{name}"'
-        out = _no_match(store, root, what)
-        return ToolResult(True, output=out + ("\n" + note if note else ""))
-    refs_sorted = sorted(refs, key=lambda r: (r["file"], r["line"], r["col"]))
-    info = store.symbols_by_id(
-        {r["target_id"] for r in refs_sorted if r["resolution"] == "resolved"}
-    )
-    dup = store.qualified_name_counts(qn for qn, _n, _f in info.values())
-    labels = {
-        i: (f"{qn}  @{f}" if dup.get(qn, 1) > 1 else qn)
-        for i, (qn, _n, f) in info.items()
-    }
-    lines = [f"{_format_ref_line(r)} → {_ref_tag(r, labels)}" for r in refs_sorted]
-    for nm, lang, roles in sorted(
-        {
-            (r["name"], r["language"], _ref_roles(r) if _shared(r) else ())
-            for r in refs_sorted
-            if r["resolution"] == "candidates"
+            out = _no_match(store, root, what)
+            return ToolResult(True, output=out + ("\n" + note if note else ""))
+        refs_sorted = sorted(refs, key=lambda r: (r["file"], r["line"], r["col"]))
+        info = store.symbols_by_id(
+            {r["target_id"] for r in refs_sorted if r["resolution"] == "resolved"}
+        )
+        dup = store.qualified_name_counts(qn for qn, _n, _f in info.values())
+        labels = {
+            i: (f"{qn}  @{f}" if dup.get(qn, 1) > 1 else qn)
+            for i, (qn, _n, f) in info.items()
         }
-    ):
-        if lang not in SCOPE_RESOLVED_LANGUAGES:
-            lines.append(
-                f'? = "{nm}" matched by name only ({lang} is not scope-resolved) — '
-                f"any of {store.definition_count(nm, lang)} definitions"
-            )
-        elif roles:
-            lines.append(
-                f'? = "{nm}" is defined in several places (includes are not followed) '
-                f"— any of {store.visible_count(nm, _global(roles))} definitions"
-            )
-        else:
-            lines.append(
-                f'? = "{nm}" on an object of unknown type — any of '
-                f"{store.definition_count(nm, lang)} definitions"
-            )
-    if note:
-        lines.append(note)
-    return ToolResult(True, output="\n".join(lines))
+        lines = [f"{_format_ref_line(r)} → {_ref_tag(r, labels)}" for r in refs_sorted]
+        for nm, lang, roles in sorted(
+            {
+                (r["name"], r["language"], _ref_roles(r) if _shared(r) else ())
+                for r in refs_sorted
+                if r["resolution"] == "candidates"
+            }
+        ):
+            if lang not in SCOPE_RESOLVED_LANGUAGES:
+                lines.append(
+                    f'? = "{nm}" matched by name only ({lang} is not scope-resolved) — '
+                    f"any of {store.definition_count(nm, lang)} definitions"
+                )
+            elif roles:
+                lines.append(
+                    f'? = "{nm}" is defined in several places (includes are not followed) '
+                    f"— any of {store.visible_count(nm, _global(roles))} definitions"
+                )
+            else:
+                lines.append(
+                    f'? = "{nm}" on an object of unknown type — any of '
+                    f"{store.definition_count(nm, lang)} definitions"
+                )
+        if note:
+            lines.append(note)
+        return ToolResult(True, output="\n".join(lines))
 
 
 #: 정의가 여럿인 이름에서 보여 주는 정의 수.
@@ -825,57 +838,59 @@ def _edges_text(store, defs: list[dict], query) -> tuple[str, bool]:
 
 def _do_callers(action_input: dict) -> ToolResult:
     name = action_input.get("name")
-    store, root = _ensure_index()
-    defs, err = _definitions_for(store, name, action_input.get("path"))
-    if err:
-        return ToolResult(False, error=err)
-    text, any_edge = _edges_text(store, defs, callers_of) if defs else ("", False)
-    if not any_edge:
-        return ToolResult(
-            True, output=_no_match(store, root, f'No indexed function calls "{name}"')
-        )
-    return ToolResult(True, output=text)
+    with _ensure_index() as (store, root):
+        defs, err = _definitions_for(store, name, action_input.get("path"))
+        if err:
+            return ToolResult(False, error=err)
+        text, any_edge = _edges_text(store, defs, callers_of) if defs else ("", False)
+        if not any_edge:
+            return ToolResult(
+                True,
+                output=_no_match(store, root, f'No indexed function calls "{name}"'),
+            )
+        return ToolResult(True, output=text)
 
 
 def _do_callees(action_input: dict) -> ToolResult:
     name = action_input.get("name")
-    store, root = _ensure_index()
-    defs, err = _definitions_for(store, name, action_input.get("path"))
-    if err:
-        return ToolResult(False, error=err)
-    text, any_edge = _edges_text(store, defs, callees_of) if defs else ("", False)
-    if not any_edge:
-        return ToolResult(
-            True, output=_no_match(store, root, f'"{name}" calls no indexed function')
-        )
-    return ToolResult(True, output=text)
+    with _ensure_index() as (store, root):
+        defs, err = _definitions_for(store, name, action_input.get("path"))
+        if err:
+            return ToolResult(False, error=err)
+        text, any_edge = _edges_text(store, defs, callees_of) if defs else ("", False)
+        if not any_edge:
+            return ToolResult(
+                True,
+                output=_no_match(store, root, f'"{name}" calls no indexed function'),
+            )
+        return ToolResult(True, output=text)
 
 
 def _do_slice(action_input: dict) -> ToolResult:
     name = action_input.get("name")
-    store, _ = _ensure_index()
-    # v10.97.0: 정의를 여기서 고른다 — 한정·모듈로 한정한 이름, `path`. 함수 정의가
-    # 먼저, 없으면 다른 정의(타입·상수)
-    path = action_input.get("path")
-    defs, err = _definitions_for(store, name, path)
-    if not defs:
-        # 함수가 없으면 다른 정의(클래스·상수) — 오류도 그쪽의 것(둘 다 없을 때만)
-        defs, err = _definitions_for(store, name, path, functions=False)
-    if err:
-        return ToolResult(False, error=err)
-    text = cmd_slice(
-        store,
-        _normalize_markdown_name(name),
-        target=defs[0] if defs else None,
-        n_definitions=len(defs),
-        with_callees=bool(action_input.get("with_callees", False)),
-        with_callers=bool(action_input.get("with_callers", False)),
-        with_types=bool(action_input.get("with_types", False)),
-        with_macros=bool(action_input.get("with_macros", False)),
-        depth=int(action_input.get("depth", 1)),
-        max_bytes=int(action_input.get("max_bytes", 0)),
-    )
-    return ToolResult(True, output=text)
+    with _ensure_index() as (store, _):
+        # v10.97.0: 정의를 여기서 고른다 — 한정·모듈로 한정한 이름, `path`. 함수 정의가
+        # 먼저, 없으면 다른 정의(타입·상수)
+        path = action_input.get("path")
+        defs, err = _definitions_for(store, name, path)
+        if not defs:
+            # 함수가 없으면 다른 정의(클래스·상수) — 오류도 그쪽의 것(둘 다 없을 때만)
+            defs, err = _definitions_for(store, name, path, functions=False)
+        if err:
+            return ToolResult(False, error=err)
+        text = cmd_slice(
+            store,
+            _normalize_markdown_name(name),
+            target=defs[0] if defs else None,
+            n_definitions=len(defs),
+            with_callees=bool(action_input.get("with_callees", False)),
+            with_callers=bool(action_input.get("with_callers", False)),
+            with_types=bool(action_input.get("with_types", False)),
+            with_macros=bool(action_input.get("with_macros", False)),
+            depth=int(action_input.get("depth", 1)),
+            max_bytes=int(action_input.get("max_bytes", 0)),
+        )
+        return ToolResult(True, output=text)
 
 
 _MODES = {
@@ -911,6 +926,12 @@ def _dispatch_one(query: dict) -> ToolResult:
     err = _validate_semantics(query)
     if err:
         return ToolResult(False, error=err)
+    # 모델이 준 파일 경로(``list``·``fetch``·``file`` 의 ``path``)는 열기 전에 이름부터 — 파일 도구와 같은 판정·같은 문장
+    path = query.get("path")
+    if isinstance(path, str) and path:
+        refusal = file_name_refusal("code_index", path)
+        if refusal:
+            return ToolResult(False, error=refusal)
     return _MODES[query["mode"]](query)
 
 

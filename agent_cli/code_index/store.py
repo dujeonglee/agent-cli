@@ -20,6 +20,7 @@ import json
 from pathlib import Path
 
 from agent_cli.code_index._sqlite import sqlite3
+from agent_cli.paths import path_text
 
 #: 정의 사이 간선이 되는 참조 종류 — 부르기, 이름으로 가리키기(콜백), 이니셜라이저로
 #: 등록하기(C, v10.98.0).
@@ -43,6 +44,11 @@ class IndexStore:
         self._files_cache: list | None = None
         self._all_syms: list | None = None
         self._all_refs: list | None = None
+
+    def close(self) -> None:
+        """연결을 닫는다 — 빌더가 새 색인을 바꿔 넣기 전에 옛 색인을 읽던 연결을 놓는다(Windows 는 열린 파일 위로
+        바꿔 넣지 못한다)."""
+        self._conn.close()
 
     # ----- row converters -----
 
@@ -162,7 +168,7 @@ class IndexStore:
             try:
                 p = Path(path)
                 if p.is_absolute():
-                    rel = str(p.resolve().relative_to(Path(root_str).resolve()))
+                    rel = path_text(p.resolve().relative_to(Path(root_str).resolve()))
                     if rel in self._file_set:
                         return rel
             except (ValueError, OSError):

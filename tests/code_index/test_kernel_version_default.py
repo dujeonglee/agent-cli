@@ -19,8 +19,9 @@ from pathlib import Path
 
 import pytest
 
-from agent_cli.code_index import build, load_index
+from agent_cli.code_index import build
 from agent_cli.code_index import preproc as P
+from tests.code_index.helpers import close_handed, handed_index
 
 DRV_C = """\
 #include <linux/version.h>
@@ -89,8 +90,9 @@ def _index(root: Path, defconfig: str | None = None):
         defs.parent.mkdir(parents=True, exist_ok=True)
         defs.write_text(defconfig)
     db = root / ".agent-cli" / "code_index.db"
+    close_handed(db)
     build(root, db, defs_path=defs, verbose=False)
-    return load_index(db)
+    return handed_index(db)
 
 
 def _defs(store) -> dict[str, list[tuple[int, int, bool]]]:
@@ -205,8 +207,8 @@ class TestTheToolSurfacesIt:
         선언만 잡힌 관찰의 defconfig 힌트가 같은 사실을 말한다."""
         from agent_cli.tools.code_index import _ensure_index
 
-        store, _ = _ensure_index()
-        pp = store.meta["preprocessing"]
+        with _ensure_index() as (store, _):
+            pp = store.meta["preprocessing"]
         assert pp["linux_version_code_source"] == "default"
         assert pp["linux_version_code"] == "0xffffff"
 
@@ -217,8 +219,8 @@ class TestTheToolSurfacesIt:
         (proj / ".agent-cli" / "defconfig").write_text(
             "#define LINUX_VERSION_CODE KERNEL_VERSION(6, 1, 0)\n"
         )
-        store, _ = _ensure_index()
-        pp = store.meta["preprocessing"]
+        with _ensure_index() as (store, _):
+            pp = store.meta["preprocessing"]
         assert str(pp["linux_version_code"]) == "393472"
         assert pp["linux_version_code_source"] != "default"
 

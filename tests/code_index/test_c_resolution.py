@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 import random
 import shutil
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -32,14 +33,14 @@ FIXTURE = FIXTURES / "c_scoping"
 
 def _answers(db: Path) -> dict:
     """``{(file, line, name): (kind, resolution, "file:line:name" | None, object)}``."""
-    store = load_index(db)
-    out = {}
-    for f, line, name, kind, res, tf, tl, tn, obj in store._conn.execute(
-        "SELECT r.file, r.line, r.name, r.kind, r.resolution, s.file, s.line, s.name, "
-        "r.object FROM refs r LEFT JOIN symbols s ON s.id = r.target_id"
-    ):
-        out[(f, line, name)] = (kind, res, f"{tf}:{tl}:{tn}" if tf else None, obj)
-    return out
+    with closing(load_index(db)) as store:
+        out = {}
+        for f, line, name, kind, res, tf, tl, tn, obj in store._conn.execute(
+            "SELECT r.file, r.line, r.name, r.kind, r.resolution, s.file, s.line, s.name, "
+            "r.object FROM refs r LEFT JOIN symbols s ON s.id = r.target_id"
+        ):
+            out[(f, line, name)] = (kind, res, f"{tf}:{tl}:{tn}" if tf else None, obj)
+        return out
 
 
 @pytest.fixture(scope="module")

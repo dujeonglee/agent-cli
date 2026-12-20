@@ -17,6 +17,7 @@ Three kinds of evidence:
 from __future__ import annotations
 
 import shutil
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -25,12 +26,13 @@ from hypothesis import strategies as st
 
 from agent_cli.code_index import build, load_index
 from tests.code_index import py_oracle
-from tests.code_index.helpers import FIXTURES
+from tests.code_index.helpers import FIXTURES, close_handed, handed_index
 
 
 def _index(root: Path, db: Path):
+    close_handed(db)
     build(root, db, defs_path=None, verbose=False, force_full=True)
-    return load_index(db)
+    return handed_index(db)
 
 
 def _resolved(store) -> dict:
@@ -232,26 +234,26 @@ def _snapshot(db: Path) -> dict:
     맨 식별자 참조(``name``)는 색인 어딘가에 그 이름의 정의가 있을 때만 생긴다. 정의가
     사라진 이름의 ``name`` 참조는 그 파일을 다시 파싱할 때까지 남는다 — 다시 해석돼
     ``unresolved`` 가 되니 간선은 아니다(v10.96.0 이전부터의 동작). 비교에서 뺀다."""
-    store = load_index(db)
-    defined = {
-        r[0]
-        for r in store._conn.execute(
-            "SELECT DISTINCT name FROM symbols WHERE kind != 'section'"
-        )
-    }
-    key = {
-        r[0]: (r[1], r[2], r[3])
-        for r in store._conn.execute(
-            "SELECT id, file, qualified_name, line FROM symbols"
-        )
-    }
-    return {
-        (f, line, col, name): (res, key.get(t), kind, obj)
-        for f, line, col, name, kind, res, t, obj in store._conn.execute(
-            "SELECT file, line, col, name, kind, resolution, target_id, object FROM refs"
-        )
-        if kind not in ("name", "registration") or name in defined
-    }
+    with closing(load_index(db)) as store:
+        defined = {
+            r[0]
+            for r in store._conn.execute(
+                "SELECT DISTINCT name FROM symbols WHERE kind != 'section'"
+            )
+        }
+        key = {
+            r[0]: (r[1], r[2], r[3])
+            for r in store._conn.execute(
+                "SELECT id, file, qualified_name, line FROM symbols"
+            )
+        }
+        return {
+            (f, line, col, name): (res, key.get(t), kind, obj)
+            for f, line, col, name, kind, res, t, obj in store._conn.execute(
+                "SELECT file, line, col, name, kind, resolution, target_id, object FROM refs"
+            )
+            if kind not in ("name", "registration") or name in defined
+        }
 
 
 EDITS = {
