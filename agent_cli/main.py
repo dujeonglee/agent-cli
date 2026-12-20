@@ -70,6 +70,15 @@ app = typer.Typer(
 )
 
 
+def main() -> None:
+    """프로그램의 진입점 — 콘솔 스크립트 ``agent-cli`` 와 ``python -m agent_cli`` 가 같이 지난다. 어떤 명령·도움말·
+    사용법 오류보다 먼저 표준 입출력을 맞춘다(Windows 는 UTF-8, POSIX 는 아무것도 하지 않는다): 맨 위 ``--help``·
+    하위 명령 없는 호출·모르는 옵션·모르는 명령은 click 이 앱 콜백 **전에** 그려, 콜백에서 맞추면 늦었다(Windows
+    cp949 파이프에서 ``—``·``╭`` 가 ``UnicodeEncodeError``)."""
+    osdep.utf8_stdio()
+    app()
+
+
 def _version_callback(value: bool) -> None:
     if value:
         from agent_cli import __version__
@@ -91,8 +100,6 @@ def _main(
     ),
 ) -> None:
     """AI agent CLI with ReAct pattern."""
-    # 모든 명령이 지나는 자리 — Windows 는 표준 입출력을 UTF-8 로(POSIX 는 아무것도 하지 않는다)
-    osdep.utf8_stdio()
     # 시작할 수 없는 까닭(Windows 에서 Git Bash 를 못 찾음)은 한 문장으로 알리고 설정 문제의 종료 코드 2 로 끝낸다.
     # 하위 명령의 ``--help`` 는 이 콜백 뒤에 읽히므로 명령줄을 보고 지나간다(``--help``·``--version`` 은 그대로 된다)
     problem = osdep.startup_problem()

@@ -95,7 +95,7 @@ web = [
 ]
 
 [project.scripts]
-agent-cli = "agent_cli.main:app"
+agent-cli = "agent_cli.main:main"
 
 [tool.setuptools.dynamic]
 version = { attr = "agent_cli.__version__" }

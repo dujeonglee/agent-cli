@@ -1,4 +1,4 @@
-"""도움말·사용법 오류를 파이프로 받을 때 (Linux·macOS — 지금과 같다)."""
+"""도움말·사용법 오류를 파이프로 받을 때 (Linux·macOS — 지금과 같다) · 콘솔 스크립트의 진입점."""
 
 from __future__ import annotations
 
@@ -39,4 +39,4 @@ def test_help_and_usage_errors_through_a_pipe():
 
 def test_the_console_script():
     text = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text("utf-8")
-    assert 'agent-cli = "agent_cli.main:app"' in text.splitlines()
+    assert 'agent-cli = "agent_cli.main:main"' in text.splitlines()
