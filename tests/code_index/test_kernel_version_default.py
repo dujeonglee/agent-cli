@@ -205,8 +205,8 @@ class TestTheToolSurfacesIt:
         선언만 잡힌 관찰의 defconfig 힌트가 같은 사실을 말한다."""
         from agent_cli.tools.code_index import _ensure_index
 
-        store, _ = _ensure_index()
-        pp = store.meta["preprocessing"]
+        with _ensure_index() as (store, _):
+            pp = store.meta["preprocessing"]
         assert pp["linux_version_code_source"] == "default"
         assert pp["linux_version_code"] == "0xffffff"
 
@@ -217,8 +217,8 @@ class TestTheToolSurfacesIt:
         (proj / ".agent-cli" / "defconfig").write_text(
             "#define LINUX_VERSION_CODE KERNEL_VERSION(6, 1, 0)\n"
         )
-        store, _ = _ensure_index()
-        pp = store.meta["preprocessing"]
+        with _ensure_index() as (store, _):
+            pp = store.meta["preprocessing"]
         assert str(pp["linux_version_code"]) == "393472"
         assert pp["linux_version_code_source"] != "default"
 

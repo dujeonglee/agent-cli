@@ -2,6 +2,8 @@
 
 - 색인에 저장되고 보이는 상대 경로는 ``/`` — 종전엔 ``sub\\b.py`` 로 저장돼 ``normalize_file_path("sub/b.py")`` 가 None
   이었고 출력도 ``\\`` 였다.
+- 같은 프로세스에서 조회 → 파일 수정(셸·``edit_file``·``write_file``) → 조회 가 예외 없이 된다 — 종전엔 앞 조회가 연
+  연결이 순환 수거 전까지 남아 바꿔 넣기가 ``PermissionError`` 였다(VM ``v25_reindex.py``).
 - 증분 빌드가 새 색인을 바꿔 넣는다 — 종전엔 옛 색인을 읽던 이 프로세스의 연결이 열린 채라
   ``PermissionError [WinError 5]`` 였다.
 - ``path`` 를 받는 모드(``list``·``fetch``·``file``)는 이 OS 가 파일 이름으로 쓸 수 없는 조각을 열기 전에 거절한다 —
@@ -13,11 +15,13 @@ POSIX 의 지금 값은 ``test_code_index_win_now.py``.
 from __future__ import annotations
 
 import sys
+import time
 
 import pytest
 
 from agent_cli.code_index import build, load_index
 from agent_cli.tools import code_index as code_index_tool
+from agent_cli.tools.read_file import compute_line_hash
 from agent_cli.tools.registry import TOOLS
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows 의 값")
@@ -72,3 +76,33 @@ def test_a_device_name_is_refused_before_anything(ws, monkeypatch, mode):
         'code_index: "CON" cannot be used — the name "CON" is a reserved device '
         "name on this system."
     )
+
+
+def test_query_edit_query_three_times(ws):
+    assert TOOLS["code_index"].run({"mode": "lookup", "name": "alpha"}).success
+    for i in range(3):
+        time.sleep(1.1)
+        with (ws / "a.py").open("a", encoding="utf-8", newline="\n") as f:
+            f.write(f"def bar{i}():\n    pass\n")
+        r = TOOLS["code_index"].run({"mode": "lookup", "name": f"bar{i}"})
+        assert r.success and f"bar{i}" in r.output
+
+
+def test_edit_and_write_refresh_the_index_then_query(ws):
+    assert TOOLS["code_index"].run({"mode": "lookup", "name": "alpha"}).success
+    first = (ws / "a.py").read_text(encoding="utf-8").split("\n")[0]
+    r = TOOLS["edit_file"].run(
+        {
+            "path": "a.py",
+            "op": "replace",
+            "pos": f"1#{compute_line_hash(1, first)}",
+            "lines": ["def gamma():"],
+        }
+    )
+    assert r.success, r.error
+    out = TOOLS["code_index"].run({"mode": "lookup", "name": "gamma"})
+    assert out.success and "a.py" in out.output
+    r = TOOLS["write_file"].run({"path": "c.py", "content": "def delta():\n    pass\n"})
+    assert r.success, r.error
+    out = TOOLS["code_index"].run({"mode": "lookup", "name": "delta"})
+    assert out.success and "c.py" in out.output

@@ -425,8 +425,8 @@ class TestPickingReviewCases:
     def test_cpp_qualified_suffix(self, tree):
         from agent_cli.tools.code_index import _ensure_index
 
-        store, _ = _ensure_index()
-        picked = store.definitions("ns::f", fallback=False)
+        with _ensure_index() as (store, _):
+            picked = store.definitions("ns::f", fallback=False)
         assert [d["qualified_name"] for d in picked] == ["outer::ns::f"]
 
     def test_path_with_a_missing_qualified_name_is_an_error(self, tree):
