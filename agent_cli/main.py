@@ -74,7 +74,7 @@ def main() -> None:
     """프로그램의 진입점 — 콘솔 스크립트 ``agent-cli`` 와 ``python -m agent_cli`` 가 같이 지난다. 어떤 명령·도움말·
     사용법 오류보다 먼저 표준 입출력을 맞춘다(Windows 는 UTF-8, POSIX 는 아무것도 하지 않는다): 맨 위 ``--help``·
     하위 명령 없는 호출·모르는 옵션·모르는 명령은 click 이 앱 콜백 **전에** 그려, 콜백에서 맞추면 늦었다(Windows
-    cp949 파이프에서 ``—``·``╭`` 가 ``UnicodeEncodeError``)."""
+    cp949 파이프에서 ``—`` 가 ``UnicodeEncodeError``)."""
     osdep.utf8_stdio()
     app()
 
