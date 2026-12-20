@@ -258,3 +258,9 @@ def remove_tree(path: str | os.PathLike) -> None:
 def is_switch_word(word: str) -> bool:
     """셸 명령의 낱말이 경로가 아니라 프로그램의 스위치인가 — POSIX 에는 그런 표기가 없다(``//F`` 는 ``/F`` 라는 경로)."""
     return False
+
+
+def decode_output(data: bytes) -> str:
+    """다른 프로그램이 낸 바이트(셸 출력·작업 로그·훅·monitor) → 글 — POSIX 는 UTF-8, 아닌 바이트는 대체 문자. (옛 자리:
+    그 자리마다의 ``data.decode("utf-8", errors="replace")``)"""
+    return data.decode("utf-8", errors="replace")

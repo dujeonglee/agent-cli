@@ -12,6 +12,7 @@ import time
 
 import pytest
 
+from agent_cli import osdep
 from agent_cli.hooks.shell import HookEntry, _execute_hook_command
 from agent_cli.jobs import JobRegistry
 from agent_cli.monitor import build
@@ -73,3 +74,20 @@ def test_a_monitor_file_reads_the_same_text(tmp_path):
         cond._last_matching_line(log, log.stat().st_size, 4096)
         == (WANT.splitlines()[-1])
     )
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"",
+        b"ascii\n",
+        "한글\r\n".encode(),
+        CP949,
+        b"\xed\x95",
+        b"a\x00b",
+        b"\xff\xfe\n",
+    ],
+)
+def test_decode_output_is_utf8_with_replacement(data):
+    """한 이름(`osdep.decode_output`)의 POSIX 값 — 그 자리들이 쓰던 식과 글자까지 같다."""
+    assert osdep.decode_output(data) == data.decode("utf-8", errors="replace")

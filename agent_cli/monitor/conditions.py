@@ -314,7 +314,7 @@ class MatchCondition(Condition):
                 chunk = f.read()
         except OSError:
             return None
-        lines = chunk.decode("utf-8", errors="replace").splitlines()
+        lines = osdep.decode_output(chunk).splitlines()
         if size > tail_bytes and lines:
             lines = lines[1:]  # 잘린 첫 줄은 버린다
         for ln in reversed(lines):
@@ -370,7 +370,7 @@ class MatchCondition(Condition):
                 st["offset"] = f.tell()
         except OSError:
             return None
-        text = chunk.decode("utf-8", errors="replace")
+        text = osdep.decode_output(chunk)
         hits = [ln for ln in text.splitlines() if self._re.search(ln)]
         return Match(hits) if hits else None
 
@@ -481,5 +481,5 @@ class CommandCondition(Condition):
             return Match([COMMAND_TIMEOUT.format(seconds=COMMAND_TIMEOUT_S)], count=1)
         if proc.returncode != 0:
             return None
-        out = proc.stdout.decode("utf-8", errors="replace").strip()
+        out = osdep.decode_output(proc.stdout).strip()
         return Match(out.splitlines() if out else [COMMAND_NO_OUTPUT], count=1)

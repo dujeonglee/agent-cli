@@ -281,8 +281,8 @@ def _execute_hook_command(
         return HookResult(allowed=True, stderr="Hook timed out")
     if why == STOPPED:
         return HookResult(allowed=True)
-    stdout = raw_out.decode("utf-8", errors="replace")
-    stderr = raw_err.decode("utf-8", errors="replace")
+    stdout = osdep.decode_output(raw_out)
+    stderr = osdep.decode_output(raw_err)
 
     if proc.returncode == 2:
         return HookResult(allowed=False, stderr=stderr.strip())

@@ -363,8 +363,8 @@ def tool_shell(
             return ToolResult(
                 False, error=_run_stopped_message(ran, raw_out, raw_err), stopped=True
             )
-        out = raw_out.decode("utf-8", errors="replace").strip()
-        err = raw_err.decode("utf-8", errors="replace").strip()
+        out = osdep.decode_output(raw_out).strip()
+        err = osdep.decode_output(raw_err).strip()
         parts = []
         if out:
             parts.append(out)
@@ -442,8 +442,8 @@ def _output_so_far(head: str, raw_out: bytes, raw_err: bytes) -> str:
     text = "\n".join(
         t
         for t in (
-            raw_out.decode("utf-8", errors="replace").strip(),
-            raw_err.decode("utf-8", errors="replace").strip(),
+            osdep.decode_output(raw_out).strip(),
+            osdep.decode_output(raw_err).strip(),
         )
         if t
     )

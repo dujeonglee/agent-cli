@@ -132,14 +132,14 @@ def _run_shell_inline(cmd: str) -> int:
         )
         if result.stdout:
             console.print(
-                result.stdout.decode("utf-8", errors="replace"),
+                osdep.decode_output(result.stdout),
                 end="",
                 markup=False,
                 highlight=False,
             )
         if result.stderr:
             console.print(
-                result.stderr.decode("utf-8", errors="replace"),
+                osdep.decode_output(result.stderr),
                 end="",
                 style=C["error"],
                 markup=False,
