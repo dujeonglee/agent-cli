@@ -128,10 +128,21 @@ def _leaf_error(e: BaseException) -> str:
     _walk(e)
     parts = []
     for leaf in leaves:
-        text = str(leaf).strip() or type(leaf).__name__
+        text = _leaf_text(leaf)
         if text not in parts:
             parts.append(text)
     return "; ".join(parts) if parts else type(e).__name__
+
+
+def _leaf_text(leaf: BaseException) -> str:
+    """잎 예외 하나의 문장. 실행 파일이 없으면(``FileNotFoundError``) 예외의 종류로 한 모양 —
+    ``[Errno 2] No such file or directory: '<이름>'`` — 을 만든다: Windows 의 같은 예외는 ``[WinError 2]`` 에 현지어
+    문장이 붙어 `humanize_error` 가 글자로 알아보지 못했다(VM 실측). Linux·macOS 에서는 ``str(leaf)`` 와 글자가 같다
+    (OS 가 낸 오류의 ``strerror`` 는 ``os.strerror(errno)`` 다)."""
+    if isinstance(leaf, FileNotFoundError) and leaf.errno is not None:
+        text = f"[Errno {leaf.errno}] {os.strerror(leaf.errno)}"
+        return text if leaf.filename is None else f"{text}: {leaf.filename!r}"
+    return str(leaf).strip() or type(leaf).__name__
 
 
 def humanize_error(msg: str, cfg: McpServerConfig | None = None) -> str:
