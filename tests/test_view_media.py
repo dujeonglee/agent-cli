@@ -105,7 +105,7 @@ class TestRerouteVideo:
         op = Op(action="read_file", action_input={"path": "demo.mp4"})
         assert reroute([op], ["read_file", "view_image"]) == []
         r = TOOLS["read_file"].run({"path": "demo.mp4"})
-        assert r.error == "read_file: demo.mp4 is not a text file"
+        assert r.error == "read_file: demo.mp4 is a binary file."
 
 
 @pytest.fixture(autouse=True)

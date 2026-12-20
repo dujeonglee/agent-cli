@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from agent_cli.tools._change_echo import render_change_echo
-from agent_cli.tools.base import Tool, file_name_refusal
+from agent_cli.tools.base import Tool, file_name_refusal, not_utf8_refusal
 from agent_cli.tools.read_file import _verify_ref, format_hashlines_range
 from agent_cli.tools.result import ToolResult
 
@@ -272,6 +272,8 @@ def apply_edits_batch_parts(
         ]
     try:
         original_text = Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return _all(not_utf8_refusal("edit_file", path))
     except Exception as e:
         return _all(f'edit_file: cannot read "{path}": {e}')
     file_lines = original_text.split("\n")

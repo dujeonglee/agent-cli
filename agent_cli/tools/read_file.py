@@ -11,7 +11,12 @@ from pathlib import Path
 from typing import ClassVar
 
 from agent_cli import osdep
-from agent_cli.tools.base import RunContext, Tool, file_name_refusal
+from agent_cli.tools.base import (
+    RunContext,
+    Tool,
+    file_name_refusal,
+    not_utf8_refusal,
+)
 from agent_cli.tools.result import ToolResult
 
 # Hashline constants: 16-char alphabet for CRC32-to-2-char hash encoding
@@ -289,7 +294,7 @@ def _read_one(
     try:
         text = Path(path).read_text(encoding="utf-8")
     except UnicodeDecodeError:
-        return ToolResult(False, error=f"read_file: {path} is not a text file")
+        return ToolResult(False, error=not_utf8_refusal("read_file", path))
     except Exception as e:
         return ToolResult(False, error=f"read_file failed: {e}")
 
