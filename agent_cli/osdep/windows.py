@@ -755,11 +755,34 @@ def remove_tree(path: str | os.PathLike) -> None:
         shutil.rmtree(target)
 
 
+#: 링크로 치는 재분석 지점 — 심볼릭 링크(파일·폴더)와 정션(마운트 지점). OneDrive 자리표시자·중복 제거 같은 다른
+#: 재분석 지점은 링크가 아니다(그 자리에 파일이 있다)
+_LINK_TAGS = frozenset(
+    {0xA000000C, 0xA0000003}
+)  # IO_REPARSE_TAG_SYMLINK, IO_REPARSE_TAG_MOUNT_POINT
+
+
+def is_link(path: str | os.PathLike) -> bool:
+    """``path`` 자신이 다른 자리를 가리키는 링크인가 — 심볼릭 링크(파일·폴더)와 정션. 재분석 지점의 꼬리표로 가린다
+    (`is_link_entry` 의 재분석 표시보다 좁다 — 자리표시자를 링크로 지우지 않게). 가리키는 곳은 보지 않는다."""
+    try:
+        st = os.lstat(_long_path(path))
+    except OSError:
+        return False
+    return st.st_reparse_tag in _LINK_TAGS
+
+
 def remove_file(path: str | os.PathLike) -> None:
-    """보통 경로로 폴더로 보이지 않은 자리를 지운다(폴더는 `remove_tree`) — `remove_tree` 와 같은 ``\\\\?\\`` 경로로 연다.
+    """보통 경로로 폴더로 보이지 않은 자리와 링크를 지운다(폴더는 `remove_tree`) — 링크면 링크만(가리키는 곳은 그대로).
+    `remove_tree` 와 같은 ``\\\\?\\`` 경로로 연다.
     보통 경로로는 Git Bash 의 ``> NUL`` 이 만든 ``NUL`` 파일이 장치로 풀려 지워지지 않는다(``WinError 87``, 3-9 VM 실측).
     장치 이름 폴더(``NUL``·``aux``)도 보통 경로로는 폴더로 보이지 않아 여기로 온다 — 접두 경로로 폴더면 폴더째."""
     target = _long_path(path)
+    if is_link(path):
+        # 링크만 — 폴더를 가리키는 링크(정션·폴더 심볼릭 링크)는 rmdir, 파일 심볼릭 링크는 remove
+        folder = os.lstat(target).st_file_attributes & stat.FILE_ATTRIBUTE_DIRECTORY
+        (os.rmdir if folder else os.remove)(target)
+        return
     if os.path.isdir(target):
         remove_tree(path)
         return
