@@ -340,7 +340,14 @@ class MonitorRegistry:
                 continue
             if hit is None:
                 continue
-            if hit.retire:  # 조용함 한도 (v10.47.0) — 발화가 아니라 물러남
+            if (
+                hit.retire
+            ):  # 조용함 한도 (v10.47.0)·글이 아닌 파일 — 발화가 아니라 물러남
+                # 물러나기 전에 같은 읽기에서 적중한 줄이 있으면 그 보고에 싣는다(글이 아닌 줄 앞의 줄)
+                if hit.lines:
+                    mon.matches += hit.hits
+                    mon._buf.extend(hit.lines)
+                    mon._buf_hits += hit.hits
                 self._retire(mon, hit.retire, now)
                 continue
             mon.matches += hit.hits or 1

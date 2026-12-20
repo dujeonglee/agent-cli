@@ -420,6 +420,8 @@ agent-cli run "task" -m gpt-4o-mini
 
 > **`match` 의 조용함 한도 (v10.47.0)**: 파일이 `silent`(기본 10분, `monitor add` 의 인자, `0` = 끔) 동안 안 바뀌면(등록 뒤 생기지 않은 채로도) 보고를 남기고 물러납니다 — "writer 가 죽은 로그를 2시간 기다리다 run 이 멈춤" 이 깨우기로 바뀝니다. `file + idle`(그 자체가 조건)과는 별개입니다.
 
+> **`file` + `pattern` 은 글만 지켜봅니다 (v10.190.26)**: 새로 읽은 바이트에 NUL 이 있거나(바이너리) 글로 풀 수 없는 줄이 있으면(Linux·macOS 는 UTF-8 이 아닌 줄, Windows 는 UTF-8 도 OEM 코드 페이지도 아닌 줄) `monitor: build.log is not UTF-8 text (at byte 120345) — it cannot be watched for a pattern.`(바이너리는 `is a binary file`) 한 문장으로 알리고 물러납니다 — 그 줄 앞의 적중은 그 보고에 함께 실립니다. 등록 때 파일 꼬리가 이미 그러면 등록을 같은 문장으로 거절합니다. 쓰는 쪽이 글자 가운데에서 끊은 여러 바이트 글자는 오류가 아니라 다음 읽기로 넘깁니다(줄바꿈 없는 마지막 줄은 지금처럼 바로 봅니다). 그래서 logrotate `copytruncate` 로 잘려 앞이 NUL 로 채워진 로그, UTF-16 으로 쓴 로그(PowerShell 5 의 `>`), latin-1 로그는 이 조건으로는 끝납니다 — 그런 파일은 `command` + `every` 조건(예: `grep -a`)으로 다시 걸 수 있습니다. `command` 조건은 종료 코드로 발화하므로 이 규칙 밖입니다.
+
 ```
 shell("./build.sh", background=true)                       # 🧵 작업 — 끝나면 통지
 monitor(add, file=".agent-cli/tmp/jobs/1.log", pattern="ERROR|FAILED")

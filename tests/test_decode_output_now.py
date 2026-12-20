@@ -69,11 +69,15 @@ def test_a_monitor_file_reads_the_same_text(tmp_path):
     with log.open("ab") as f:
         f.write(RAW)
     match = cond.check(st, now=time.time())
-    assert match is not None and match.lines == WANT.splitlines()
-    assert (
-        cond._last_matching_line(log, log.stat().st_size, 4096)
-        == (WANT.splitlines()[-1])
+    # 3-9d: monitor 의 파일 조건은 글만 지켜본다 — UTF-8 줄의 적중을 싣고, cp949 줄에서 물러난다(사용자 승인 2026-12-20)
+    sentence = (
+        f"monitor: {log} is not UTF-8 text (at byte {RAW.index(CP949)}) — it cannot "
+        "be watched for a pattern."
     )
+    assert match is not None and match.lines == WANT.splitlines()[:1]
+    assert match.retire == sentence
+    with pytest.raises(ValueError, match="is not UTF-8 text"):
+        cond._last_matching_line(log, log.stat().st_size, 4096)
 
 
 @pytest.mark.parametrize(
