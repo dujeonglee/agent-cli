@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 
 from agent_cli import confirm
-from agent_cli.snapshot import reset_snapshot
+from agent_cli.snapshot import get_snapshot, git_available, reset_snapshot
 from agent_cli.tools import TOOLS
 
 
@@ -79,3 +79,27 @@ def test_code_index_path_that_is_not_sensitive_is_not_asked(home, nobody):
     r = TOOLS["code_index"].run({"mode": "list", "path": str(f)})
     assert r.success, r.error
     assert "plain_fn" in r.output
+
+
+needs_git = pytest.mark.skipif(not git_available()[0], reason="git not installed")
+
+
+def _key_in_snapshot(home):
+    """작업 폴더의 ``id_rsa``(비밀키 이름) — 스냅샷에 담긴 뒤 바뀐다."""
+    key = home.parent / "ws" / "id_rsa"
+    key.write_text("KEY-1\n", encoding="utf-8")
+    store = get_snapshot(key.parent, create=True)
+    assert store is not None and store.enabled, getattr(store, "reason", None)
+    key.write_text("KEY-2\n", encoding="utf-8")
+    store.checkpoint("changed", force=True)
+    return key
+
+
+@needs_git
+def test_snapshot_lists_and_restores_a_secret_key_file(home, nobody):
+    key = _key_in_snapshot(home)
+    r = TOOLS["snapshot"].run({"mode": "list", "path": "id_rsa"})
+    assert r.success, r.error
+    r = TOOLS["snapshot"].run({"mode": "restore", "path": "id_rsa"})
+    assert r.success, r.error
+    assert key.read_text(encoding="utf-8") == "KEY-1\n"
