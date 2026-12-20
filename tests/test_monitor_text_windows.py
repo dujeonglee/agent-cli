@@ -83,3 +83,10 @@ def test_bytes_that_are_neither_utf8_nor_the_code_page_retire(tmp_path):
 def test_text_split_shares_the_decode_rule():
     assert osdep.text_split("ERR 오류\n".encode("cp949")) == (9, None)
     assert osdep.text_split(b"ok\n\xff\xff\n") == (3, 3)
+
+
+def test_a_split_utf8_syllable_that_is_also_a_cp949_character_is_swallowed():
+    """지금 값(3-9d VM): '가'(EA B0 80)를 2바이트에서 자르면 EA B0 이 cp949 로 올바른 한자라 꼬리로 넘기지 않는다."""
+    ga = "가".encode()
+    end, bad = osdep.text_split(b"ERR " + ga[:2])
+    assert (end, bad) == (6, None)
