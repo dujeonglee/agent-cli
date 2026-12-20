@@ -111,3 +111,6 @@ tests/test_workspace_delete.py
 # 📁 서랍 지우기: 링크는 링크로
 tests/test_workspace_delete_links_windows.py
 tests/test_workspace_delete_links.py
+# 시스템 프롬프트의 Shell 줄(Windows: Git Bash 안내)
+tests/test_shell_line_windows.py
+tests/test_shell_line.py
