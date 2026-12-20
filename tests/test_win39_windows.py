@@ -20,10 +20,12 @@ import sys
 import pytest
 
 from agent_cli import osdep
+from agent_cli.dialects.base import Op
 from agent_cli.paths import display_path
 from agent_cli.snapshot import GitSnapshot
 from agent_cli.tools._confine import extract_shell_paths
 from agent_cli.tools.registry import TOOLS
+from tests.test_format_nudge_record import _dispatcher
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows 의 값")
 
@@ -114,3 +116,16 @@ class TestDeviceNames:
     def test_dev_null_still_passes(self, ws, monkeypatch):
         monkeypatch.chdir(ws)
         assert TOOLS["write_file"].run({"path": "/dev/null", "content": "x"}).success
+
+    def test_read_file_con_through_the_loop_is_refused(self, ws, monkeypatch):
+        """런의 길 — 도구를 바꾸는 층(`loop/reroute.py`)이 도구보다 먼저 파일 머리를 읽는다. ``CON`` 을 열면 콘솔 입력을
+        기다려 거기서 멈췄다(3-9a VM: 직접 부르면 거절, 런에서는 시간 초과)."""
+        monkeypatch.chdir(ws)
+        d, ctx, _ = _dispatcher(ws, "native_fc")
+        d.cfg.tools_list.extend(["read_file", "view_image"])
+        d._handle_text_path(
+            "", server_ops=[Op(action="read_file", action_input={"path": "CON"})]
+        )
+        assert "is a reserved device name" in ctx.history_path.read_text(
+            encoding="utf-8"
+        )

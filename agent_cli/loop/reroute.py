@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 from agent_cli import media as _media
+from agent_cli.tools.base import file_name_refusal
 
 
 def _read_file_media(op, tools: frozenset[str]) -> str | None:
@@ -25,6 +26,10 @@ def _read_file_media(op, tools: frozenset[str]) -> str | None:
     ai = op.action_input
     path = ai.get("path") if isinstance(ai, dict) else None
     if not isinstance(path, str) or not path:
+        return None
+    # read_file 이 거절할 이름(Windows 의 ``CON`` 등)은 열지 않는다 — 열면 콘솔 입력을 기다려 도구에 닿기 전에 런이
+    # 멈춘다(3-9 VM). 거절은 도구가 같은 판정(`file_name_refusal`)으로 한다.
+    if file_name_refusal("read_file", path):
         return None
     try:
         with open(path, "rb") as f:
