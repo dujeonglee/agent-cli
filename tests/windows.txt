@@ -108,3 +108,6 @@ tests/test_file_in_use.py
 # 📁 서랍 지우기: 진짜 파일 NUL
 tests/test_delete_nul_windows.py
 tests/test_workspace_delete.py
+# 📁 서랍 지우기: 링크는 링크로
+tests/test_workspace_delete_links_windows.py
+tests/test_workspace_delete_links.py
