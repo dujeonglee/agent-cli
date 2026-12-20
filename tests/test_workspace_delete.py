@@ -42,10 +42,11 @@ def test_a_missing_path(client):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX symbolic links")
-def test_a_link_to_a_folder_takes_the_folder(client, tmp_path):
-    """지금 동작 그대로 고정 — 경로를 먼저 풀어(`_safe_workspace_path`) 링크가 아니라 가리키는 폴더를 지운다."""
+def test_a_link_to_a_folder_is_deleted_as_a_link(client, tmp_path):
+    """링크는 링크로 — 가리키는 폴더는 그대로(v10.190.32; 자세한 경우는 test_workspace_delete_links.py)."""
     (tmp_path / "real").mkdir()
     (tmp_path / "real" / "k.txt").write_text("x\n", encoding="utf-8")
     os.symlink(tmp_path / "real", tmp_path / "link")
-    assert _delete(client, "link") == {"deleted": ["real"], "errors": []}
-    assert not (tmp_path / "real").exists() and os.path.islink(tmp_path / "link")
+    assert _delete(client, "link") == {"deleted": ["link"], "errors": []}
+    assert (tmp_path / "real" / "k.txt").exists()
+    assert not os.path.lexists(tmp_path / "link")

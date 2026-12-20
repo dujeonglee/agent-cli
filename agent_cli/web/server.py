@@ -60,7 +60,7 @@ import socket
 import tempfile
 import threading
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePath
 from queue import Empty, SimpleQueue
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -426,6 +426,15 @@ class WebServer:
         if p != self.workspace and self.workspace not in p.parents:
             raise HTTPException(status_code=400, detail="path outside workspace")
         return p
+
+    def _workspace_entry(self, rel: str) -> Path:
+        """서랍에 보인 그 항목 — 부모는 풀어 작업 폴더 안인지 보고(밖을 가리키는 링크가 부모에 끼면 밖, 400),
+        마지막 조각은 풀지 않는다(링크면 링크 자신). 절대 경로·``.``·``..`` 로 끝나는 경로는 `_safe_workspace_path`
+        와 같다."""
+        p = PurePath(rel or ".")
+        if p.is_absolute() or p.name in ("", ".", ".."):
+            return self._safe_workspace_path(rel)
+        return self._safe_workspace_path(str(p.parent)) / p.name
 
     # ─── External hooks (used by the CLI ``web`` command) ─────
 
@@ -1338,9 +1347,11 @@ def create_app(server: WebServer) -> FastAPI:
     async def workspace_delete(request: Request):
         """Delete selected workspace paths. Body: ``{paths:[rel...]}``. A file
         is unlinked, a directory removed recursively. WRITE + DESTRUCTIVE, so
-        the strictest guards: under-workspace only (``_safe_workspace_path``),
-        and the workspace ROOT itself is never deletable. Per-path errors are
-        reported (not fatal) so one bad path doesn't abort the rest."""
+        the strictest guards: under-workspace only (``_workspace_entry`` — the
+        parent must resolve inside), and the workspace ROOT itself is never
+        deletable. Per-path errors are reported (not fatal) so one bad path
+        doesn't abort the rest. 링크는 링크로 지운다(v10.190.32) — 서랍에 보인 그 항목만, 가리키는 곳(안이든 밖이든
+        없든)은 그대로."""
         body = await _json_object(request)
         rels = body.get("paths") or []
         if not rels:
@@ -1350,7 +1361,7 @@ def create_app(server: WebServer) -> FastAPI:
         # doesn't stall the event loop.
         checked: list[tuple[str, Path]] = []
         for rel in rels:
-            target = server._safe_workspace_path(rel)  # raises 400 on traversal
+            target = server._workspace_entry(rel)  # raises 400 on traversal
             if target == server.workspace:
                 raise HTTPException(
                     status_code=400, detail="refusing to delete the workspace root"
@@ -1362,7 +1373,9 @@ def create_app(server: WebServer) -> FastAPI:
             errors: list[dict] = []
             for rel, target in checked:
                 try:
-                    if target.is_dir():
+                    if osdep.is_link(target):
+                        osdep.remove_file(target)  # 링크만
+                    elif target.is_dir():
                         osdep.remove_tree(target)
                     elif target.exists():
                         osdep.remove_file(

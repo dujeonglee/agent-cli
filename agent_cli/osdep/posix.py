@@ -273,8 +273,13 @@ def remove_tree(path: str | os.PathLike) -> None:
     shutil.rmtree(path)
 
 
+def is_link(path: str | os.PathLike) -> bool:
+    """``path`` 자신이 다른 자리를 가리키는 링크인가(가리키는 곳은 보지 않는다 — 깨진 링크도 참). POSIX 는 심볼릭 링크."""
+    return os.path.islink(path)
+
+
 def remove_file(path: str | os.PathLike) -> None:
-    """파일 하나를 지운다(폴더는 `remove_tree`). POSIX 는 이름 그대로 지운다."""
+    """파일 하나나 링크를 지운다(폴더는 `remove_tree`) — 링크면 링크만. POSIX 는 이름 그대로 지운다."""
     os.unlink(path)
 
 
