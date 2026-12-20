@@ -946,17 +946,25 @@ class GitSnapshot:
             return None, self.reason if not self.enabled else "nothing to compare"
         _, _, record = self._active_record(base)
         hit = record.find(rel) if record else None
-        if hit is not None and hit.kind == "repo":
-            text, err = self._nested.diff(hit, rel, None)
-        else:
-            tree = self._disk_tree().tree
-            if not tree:
-                return None, "nothing to compare"
-            if hit is not None:
-                text, err = self._nested.diff(hit, rel, tree)
+        try:
+            if hit is not None and hit.kind == "repo":
+                text, err = self._nested.diff(hit, rel, None)
             else:
-                r = self._git("diff", "--no-renames", base[0], tree, "--", rel)
-                text, err = (r.stdout, "") if r.returncode == 0 else (None, r.stderr)
+                tree = self._disk_tree().tree
+                if not tree:
+                    return None, "nothing to compare"
+                if hit is not None:
+                    text, err = self._nested.diff(hit, rel, tree)
+                else:
+                    r = self._git("diff", "--no-renames", base[0], tree, "--", rel)
+                    text, err = (
+                        (r.stdout, "") if r.returncode == 0 else (None, r.stderr)
+                    )
+        except UnicodeDecodeError:
+            # 사용자 파일은 UTF-8 만 보여 준다 — git 출력(text 모드)을 풀다 실패하면 다른 diff 실패와 같은 길로(종전
+            # POSIX 는 이 예외가 올라와 웹 500). Windows 는 같은 실패가 subprocess 의 읽는 스레드에서 삼켜져 여기 오지
+            # 않는다 — 그 길은 아래 "git diff failed".
+            return None, f"{rel} is not UTF-8 text — its changes cannot be shown."
         if text is None:
             return None, err.strip() or "git diff failed"
         lines = text.rstrip("\n").split("\n") if text else []

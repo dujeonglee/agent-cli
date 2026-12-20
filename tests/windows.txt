@@ -50,3 +50,4 @@ tests/test_win39_windows.py
 tests/test_decode_output_windows.py
 # 3-9c: code_index 의 경로 /·바꿔 넣기·장치 이름
 tests/test_code_index_windows.py
+tests/test_changes_not_utf8_windows.py

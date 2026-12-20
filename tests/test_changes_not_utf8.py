@@ -1,7 +1,8 @@
 """Changes 패널의 diff — UTF-8 이 아닌 파일 (세 OS, 3-9c).
 
 종전 POSIX 는 git diff 출력을 text 모드로 풀다 ``UnicodeDecodeError`` 가 `change_diff` 밖으로 올라와 `/api/changes/diff` 가
-500 이었다(화면은 "✗ diff failed"). Windows 는 같은 오류가 subprocess 의 읽는 스레드에서 삼켜져 ``git diff failed`` 였다.
+500 이었다(화면은 "✗ diff failed"). 이제 다른 diff 실패와 같은 400 + 한 문장(화면은 "✗ " + 그 문장). Windows 는 같은
+오류가 subprocess 의 읽는 스레드에서 삼켜져 이 길에 오지 않는다 — 거기는 여전히 ``git diff failed``(이 시험은 POSIX 만).
 """
 
 from __future__ import annotations
@@ -39,13 +40,15 @@ def room(tmp_path):
     reset_snapshot()
 
 
-def test_change_diff_raises_on_a_file_that_is_not_utf8(room):
+SENTENCE = "kr.txt is not UTF-8 text — its changes cannot be shown."
+
+
+def test_change_diff_says_the_file_is_not_utf8(room):
     store, _ = room
-    with pytest.raises(UnicodeDecodeError):
-        store.change_diff("kr.txt")
+    assert store.change_diff("kr.txt") == (None, SENTENCE)
 
 
-def test_the_web_answers_500(room):
+def test_the_web_answers_400_with_the_sentence(room):
     _, client = room
     r = client.get("/api/changes/diff?path=kr.txt&token=testtoken")
-    assert r.status_code == 500
+    assert r.status_code == 400 and r.json() == {"detail": SENTENCE}

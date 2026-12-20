@@ -222,7 +222,9 @@
 > **v10.190.25 — Windows 의 code_index (Windows 지원 3단계 3-9c).** ① 색인이 저장하고 보여 주는 상대 경로가 어느 OS
 > 에서나 `/` 입니다 — Windows 에서 `src\a.c` 로 저장돼 `path` 를 `src/a.c` 로 주면 찾지 못하던 것. ② 증분 갱신이 Windows 에서 새 색인을 바꿔
 > 넣지 못하던 것(`PermissionError`) — 옛 색인을 읽던 연결을 바꿔 넣기 전에 닫습니다. ③ `path` 를 받는 모드(`list`·
-> `fetch`·`file`)도 다른 도구와 같은 문장으로 장치 이름(`CON` 등)을 거절합니다. Linux·macOS 의 동작과 글자는 같습니다.
+> `fetch`·`file`)도 다른 도구와 같은 문장으로 장치 이름(`CON` 등)을 거절합니다. ④ 웹 Changes 패널에서 UTF-8 이 아닌
+> 파일의 diff 를 열면 `kr.txt is not UTF-8 text — its changes cannot be shown.` 한 줄입니다(종전 Linux·macOS 는 서버 오류
+> 500·화면 "diff failed"; Windows 는 지금도 "git diff failed"). ①~③ 은 Linux·macOS 의 동작과 글자가 같습니다.
 > agent-board 는 바뀌지 않습니다.
 
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
