@@ -95,4 +95,5 @@ tests/test_path_tools_sensitive_guard.py
 tests/test_code_index_sensitive_skip.py
 tests/test_browser_tool.py
 
-tests/test_sensitive_cache.py
+tests/test_sensitive_cache.py# 셸 펼침: 관리 공유 경로(C$)가 민감 판정까지 간다
+tests/test_shell_expand_windows.py
