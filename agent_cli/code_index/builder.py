@@ -900,7 +900,10 @@ def write_sqlite_index(
     conn = sqlite3.connect(str(tmp))
     attached = False
     try:
-        conn.executescript(SQLITE_SCHEMA)
+        # 스키마와 행을 한 트랜잭션으로 — 확정(디스크 동기화)은 끝의 ``conn.commit()`` 한 번. ``executescript`` 는
+        # 문장마다 자동 확정해 빌드 한 번이 23번 확정했다(Windows 러너에서 한 번 13 ms). 스크립트의 ``BEGIN`` 은
+        # 스크립트 뒤에도 열려 있고, 뒤의 INSERT·ATTACH 가 그 안에서 돈다.
+        conn.executescript("BEGIN;\n" + SQLITE_SCHEMA)
         cur = conn.cursor()
         for k, v in top.items():
             if k in ("files", "symbols", "refs", "scopes", "bindings"):
