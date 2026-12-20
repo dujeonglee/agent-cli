@@ -762,6 +762,19 @@ _LINK_TAGS = frozenset(
 )  # IO_REPARSE_TAG_SYMLINK, IO_REPARSE_TAG_MOUNT_POINT
 
 
+def shell_line() -> str:
+    """시스템 프롬프트 Environment 절의 Shell 줄(bash 가 명령을 돌릴 때) — Windows 의 bash 는 Git Bash 라 cmd·PowerShell
+    습관(``\\`` 경로·``> NUL``·``/F`` 스위치)이 조용히 틀린다. 문장은 측정한 그대로다(Qwen4-35B, 과제 5×8회×2 —
+    바꾸면 다시 잰다)."""
+    return (
+        "- Shell: bash — on Windows this is Git Bash, not cmd or PowerShell "
+        "(`shell` runs commands through it). Write paths with `/` (`C:/x` or "
+        "`/c/x`; a `\\` is an escape character and disappears), discard output "
+        "with `/dev/null` (`NUL` creates a file named NUL), and give a Windows "
+        "program's switch as `//F` (a single `/F` is turned into a path)."
+    )
+
+
 def is_link(path: str | os.PathLike) -> bool:
     """``path`` 자신이 다른 자리를 가리키는 링크인가 — 심볼릭 링크(파일·폴더)와 정션. 재분석 지점의 꼬리표로 가린다
     (`is_link_entry` 의 재분석 표시보다 좁다 — 자리표시자를 링크로 지우지 않게). 가리키는 곳은 보지 않는다."""

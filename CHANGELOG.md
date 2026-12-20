@@ -287,6 +287,12 @@
 > 다운로드·펼치기는 그대로 링크가 가리키는 곳을 따릅니다. Linux·macOS 에서도 바뀌는 동작입니다. agent-board 는
 > 바뀌지 않습니다.
 
+> **v10.190.33 — Windows 의 시스템 프롬프트가 Shell 이 Git Bash 임을 말한다.** Windows 에서 `shell` 은 Git Bash 로 명령을
+> 돌리는데 시스템 프롬프트의 Shell 줄은 Linux·macOS 와 같아, 모델이 cmd·PowerShell 습관(`\` 경로, `> NUL`, `/F` 스위치)
+> 으로 틀리곤 했습니다. Windows 에서만 그 줄이 Git Bash 임과 그 세 가지(`/` 로 쓴 경로, `/dev/null`, `//F`)를 말합니다.
+> 근거(Qwen4-35B, 과제 5개 × 8회 × 변형 2): `tasklist` 과제의 실패 호출 22 → 0·턴 43 → 16, 전체 실패 호출 35 → 11·턴
+> 157 → 129, `> NUL` 은 양쪽 모두 0회. Linux·macOS 의 줄은 그대로입니다. agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야

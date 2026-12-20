@@ -65,6 +65,8 @@ _ACRONYMS = frozenset(
         *("EOS", "PID", "CPU", "GPU", "RAM", "UTF", "ASCII", "OCR", "ISO", "UUID"),
         *("ZIP", "YAML", "TOML", "WAL", "TTY", "SIGINT", "SIGTERM", "SIGKILL"),
         *("RAII", "OOM", "ASGI", "README"),
+        # Windows 의 장치 이름 (v10.190.33 Shell 줄 — `> NUL` 이 파일을 만든다)
+        "NUL",
         # 영상 형식 이름 (v10.181.0 view_video)
         *("MOV", "MKV"),
         # windows-dump 스킬 (v10.105.0): 덤프·심볼 형식 이름
