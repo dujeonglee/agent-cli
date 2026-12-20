@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from agent_cli.snapshot import MUTATING_TOOLS_PHRASE
+from agent_cli.tools import _confine
 from agent_cli.tools.base import Tool
 from agent_cli.tools.result import ToolResult
 
@@ -111,11 +112,23 @@ class SnapshotTool(Tool):
             return ToolResult(False, error=f"snapshot: not available — {why}")
         mode = str(args.get("mode", "")).strip()
         path = str(args.get("path", "")).strip()
+        if path:
+            rel, err = store.relative(path)
+            if rel is None:
+                return ToolResult(False, error=f"snapshot: {err}")
+            # 그 파일의 기록을 보이고(list) 되돌려 쓴다(restore) — 읽기는 `read_file`, 쓰기는 `write_file` 과 같은 문.
+            # 경로는 위에서 작업 폴더 안으로 정해졌으니 실제로 걸리는 것은 민감 경로 사전이다(같은 함수·같은 문장)
+            denied = _confine.guard(
+                [path],
+                "snapshot",
+                check_workspace=mode == "restore",
+                owner=getattr(ctx, "owner", None) or "main",
+                stopped=getattr(ctx, "stopped", None),
+            )
+            if denied is not None:
+                return denied
         if mode == "list":
             if path:
-                rel, err = store.relative(path)
-                if rel is None:
-                    return ToolResult(False, error=f"snapshot: {err}")
                 rows = store.log(path=rel)
                 if not rows:
                     return ToolResult(True, output=f"No snapshot contains {rel!r}.")

@@ -54,6 +54,7 @@ from agent_cli.code_index.languages import (
 from agent_cli.code_index.preproc import with_default_version
 from agent_cli.code_index.schema import NAME_KINDS, REF_KINDS
 from agent_cli.paths import path_text
+from agent_cli.tools import _confine, _sensitive
 from agent_cli.tools.base import Tool, file_name_refusal
 from agent_cli.tools.read_file import format_hashlines_range
 from agent_cli.tools.result import ToolResult
@@ -153,7 +154,13 @@ def _ensure_index() -> Iterator[tuple[IndexStore, Path]]:
     root = _resolve_index_root()
     db = _resolve_db_path()
     with _BUILD_LOCK:
-        build(root, db, defs_path=_resolve_defs_path(root), verbose=False)
+        build(
+            root,
+            db,
+            defs_path=_resolve_defs_path(root),
+            verbose=False,
+            skip=_sensitive.walk_filter(root),
+        )
     store = load_index(db)
     try:
         yield store, root
@@ -201,7 +208,13 @@ def post_hook(path: str | Path) -> None:
         if not _path_in_root(file_abs, root):
             return
         with _BUILD_LOCK:
-            build(root, db, defs_path=_resolve_defs_path(root), verbose=False)
+            build(
+                root,
+                db,
+                defs_path=_resolve_defs_path(root),
+                verbose=False,
+                skip=_sensitive.walk_filter(root),
+            )
     except Exception:
         # Best-effort: never block the user op.
         return
@@ -909,12 +922,12 @@ _MODES = {
 # ----- entry point ----------------------------------------------------------
 
 
-def _dispatch_one(query: dict) -> ToolResult:
+def _dispatch_one(query: dict, *, owner: str = "main", stopped=None) -> ToolResult:
     """Dispatch a single code_index query to its mode handler.
 
     Per-mode arg requirements are documented in the registry ToolSchema
     description; handlers enforce them and return a descriptive error
-    if missing.
+    if missing. ``owner``·``stopped`` — 민감 경로 확인을 묻는 루프와 그 런의 정지(`_confine.guard`).
     """
     if not isinstance(query, dict):
         return ToolResult(
@@ -932,6 +945,13 @@ def _dispatch_one(query: dict) -> ToolResult:
         refusal = file_name_refusal("code_index", path)
         if refusal:
             return ToolResult(False, error=refusal)
+        # 그 파일을 파싱해 심볼·본문을 내놓는다 — `read_file` 과 같은 문(민감 경로 사전만, 같은 문장). 모드와 무관하게
+        # path 가 있으면 한 번
+        denied = _confine.guard(
+            [path], "code_index", check_workspace=False, owner=owner, stopped=stopped
+        )
+        if denied is not None:
+            return denied
     return _MODES[query["mode"]](query)
 
 
@@ -1102,4 +1122,8 @@ class CodeIndexTool(Tool):
         return _validate_semantics(args)
 
     def _run(self, args: dict, *, ctx=None) -> ToolResult:
-        return _dispatch_one(args)
+        return _dispatch_one(
+            args,
+            owner=getattr(ctx, "owner", None) or "main",
+            stopped=getattr(ctx, "stopped", None),
+        )

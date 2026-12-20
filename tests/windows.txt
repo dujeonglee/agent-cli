@@ -82,3 +82,15 @@ tests/code_index/test_tool_on_demand.py
 tests/code_index/test_unifdef.py
 # 3-9d: monitor 파일 조건은 글만 지켜본다
 tests/test_monitor_text_windows.py
+# 민감 경로: Windows 의 \\ 경로(UNC·\\?\)는 정체로 비교한다
+tests/test_sensitive_identity_windows.py
+# browser: 드라이브 경로는 로컬 파일
+tests/test_browser_windows.py
+# 색인: 민감 폴더 건너뛰기 — \\ 뿌리·정션
+tests/test_code_index_sensitive_skip_windows.py
+tests/test_sensitive_identity.py
+tests/test_sensitive_path_tools.py
+tests/test_monitor_sensitive.py
+tests/test_path_tools_sensitive_guard.py
+tests/test_code_index_sensitive_skip.py
+tests/test_browser_tool.py

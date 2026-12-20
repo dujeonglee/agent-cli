@@ -34,6 +34,7 @@ import sys
 import threading
 import time
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 
@@ -101,21 +102,51 @@ def get_parser(lang: str):
 # ---------- build ----------
 
 
-def iter_source_files(root: Path):
+#: 걸음이 항목을 뺄지 — ``(경로, 링크인가)`` → 뺀다. 만드는 쪽은 `tools._sensitive.walk_filter` (민감 경로 사전).
+SkipFilter = Callable[[str, bool], bool]
+
+
+def iter_source_files(root: Path, skip: SkipFilter | None = None):
     """Iterate source files matching any registered language extension.
 
-    Walks ``root`` with ``os.walk`` so we can prune common irrelevant
+    Walks ``root`` with ``os.scandir`` so we can prune common irrelevant
     directories (``_SKIP_DIRS``) — the previous ``rglob('*')`` version
     visited every descendant and made the indexer follow VCS / build /
     worktree dirs that have no business being in the index.
+
+    ``skip`` 가 있으면 그것이 빼라는 폴더·파일도 담지 않는다(묻지 않고 조용히 — ``_SKIP_DIRS`` 처럼). 링크인가는
+    걸음이 이미 가진 항목 정보로(`osdep.is_link_entry`, stat 을 더 하지 않는다). 순서와 링크 폴더를 따라 들어가지 않는
+    규칙은 종전의 ``os.walk(topdown=True)`` 와 같다 — 폴더마다 이름순 파일 뒤에 이름순 하위 폴더, 심볼릭 링크 폴더로는
+    들어가지 않는다(정션은 종전처럼 들어간다 — 사전에 걸리면 빠진다).
     """
-    all_exts = set(get_supported_extensions())
-    for dirpath, dirnames, filenames in os.walk(root, topdown=True):
-        dirnames[:] = sorted(d for d in dirnames if d not in _SKIP_DIRS)
-        for name in sorted(filenames):
-            p = Path(dirpath) / name
-            if p.suffix in all_exts:
-                yield p
+    exts = set(get_supported_extensions())
+    yield from _walk_sources(root, exts, skip)
+
+
+def _walk_sources(d: Path, exts: set[str], skip: SkipFilter | None):
+    try:
+        with os.scandir(d) as it:
+            entries = sorted(it, key=lambda e: e.name)
+    except OSError:
+        return
+    dirs = []
+    for e in entries:
+        try:
+            is_dir = e.is_dir()
+        except OSError:  # os.walk 와 같이 — 물을 수 없으면 폴더가 아니다
+            is_dir = False
+        if is_dir:
+            dirs.append(e)
+            continue
+        p = Path(e.path)
+        if p.suffix in exts and not (skip and skip(e.path, osdep.is_link_entry(e))):
+            yield p
+    for e in dirs:
+        if e.name in _SKIP_DIRS or e.is_symlink():
+            continue
+        if skip and skip(e.path, osdep.is_link_entry(e)):
+            continue
+        yield from _walk_sources(Path(e.path), exts, skip)
 
 
 def build(
@@ -125,6 +156,7 @@ def build(
     undef_unknown_configs: bool = True,
     force_full: bool = False,
     verbose: bool = True,
+    skip: SkipFilter | None = None,
 ) -> dict:
     """색인을 ``root`` 의 지금 상태로 맞춘다 — 돌려주는 값은 통계
     ``{"unchanged", "reused", "changed", "affected", "removed"}``.
@@ -136,7 +168,10 @@ def build(
     옛 DB 에서 SQL 로 복사해 새 파일에 쓴다(원자 교체는 그대로). 종전엔 쿼리마다
     파일 전체를 읽어 sha1 을 재고 기호·참조 전부를 파이썬 dict 로 올린 뒤 DB 를
     통째로 다시 썼다 — 바뀐 것이 없어도 agent-cli 저장소에서 4.0 s, 그리고
-    `edit_file`·`write_file` 의 사후 훅이 같은 길이라 편집마다 그 값이 붙었다."""
+    `edit_file`·`write_file` 의 사후 훅이 같은 길이라 편집마다 그 값이 붙었다.
+
+    ``skip`` — 걸음이 뺄 폴더·파일(`iter_source_files`). 도구는 민감 경로 사전의 것을 넘긴다. 빠진 파일의 옛 행은
+    없어진 파일처럼 다음 갱신에서 지워진다."""
     t0 = time.time()
 
     # C-specific preprocessing context. Other languages ignore unifdef_flags
@@ -180,7 +215,7 @@ def build(
 
         # stat 선행: (rel, path, size, mtime_ns, lang) — 아직 아무 파일도 읽지 않았다.
         stats: list[tuple[str, Path, int, int, str]] = []
-        for p in iter_source_files(root):
+        for p in iter_source_files(root, skip):
             lang = language_of(p)
             if lang is None:
                 continue

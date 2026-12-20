@@ -44,6 +44,8 @@
 from __future__ import annotations
 
 import fnmatch
+import os
+from collections.abc import Callable
 from pathlib import Path
 
 from agent_cli import osdep
@@ -165,9 +167,7 @@ def sensitive_reason(path: str | Path) -> str | None:
             return f"credential directory {d}"
     for f in _FILES:
         if osdep.fold_case(str(resolved)) == osdep.fold_case(str(canonical(f))):
-            if f == _AGENT_CLI_CONFIG:
-                return f"agent-cli's own config `{f}` {_AGENT_CLI_CONFIG_HOLDS}"
-            return f"credential file {f}"
+            return _file_reason(f)
 
     name = osdep.fold_case(resolved.name)
     for pat in _NAMES:
@@ -178,4 +178,73 @@ def sensitive_reason(path: str | Path) -> str | None:
     for rel in _WORKSPACE_FILES:
         if tail.endswith("/" + osdep.fold_case(rel)):
             return f"agent-cli's own config `{rel}` {_AGENT_CLI_CONFIG_HOLDS}"
+    if osdep.identity_compared(resolved):
+        return _identity_reason(resolved)
+    return None
+
+
+def may_hold_sensitive(root: str | Path) -> bool:
+    """``root`` 아래의 어떤 자리가 사전에 걸릴 수 있는가 — 판정이 아니라 "판정해 볼 까닭이 있는가". 사전의 폴더·파일이
+    그 아래에 있거나, 이름으로는 같은 자리인지 알 수 없는 뿌리(`osdep.identity_compared`)면 참. 이름 패턴(``id_rsa``
+    등)은 자리와 무관해 여기서 보지 않는다 — 쓰는 쪽(색인)의 몫이다."""
+    r = canonical(root)
+    if osdep.identity_compared(r):
+        return True
+    return any(_under(canonical(e), r) for e in (*_DIRS, *_FILES))
+
+
+def walk_filter(root: str | Path) -> Callable[[str, bool], bool]:
+    """``root`` 를 걷는 쪽(색인)이 항목을 뺄지 — ``(경로, 링크인가)`` → 뺀다. 판정은 `sensitive_reason` 하나다.
+    뿌리가 사전에 걸리면 전부 뺀다. 뿌리 아래에 사전 자리가 있을 수 있으면(`may_hold_sensitive`) 항목마다,
+    아니면 링크인 항목만(그 아래가 아닌 자리를 가리킬 수 있다) 판정한다 — 보통의 프로젝트 폴더에서 판정은 뿌리의
+    한 번뿐이다. 이름 패턴은 색인하는 확장자와 겹치지 않아(가드 시험) 보통 파일에서 걸릴 것이 없다."""
+    if sensitive_reason(root):
+        return lambda path, is_link: True
+    scan = may_hold_sensitive(root)
+    return lambda path, is_link: (
+        (scan or is_link) and sensitive_reason(path) is not None
+    )
+
+
+def _file_reason(f: str) -> str:
+    """사전의 정확한 파일 ``f`` 에 걸렸을 때의 이유 — 이름으로 걸렸든 정체로 걸렸든 같은 문장."""
+    if f == _AGENT_CLI_CONFIG:
+        return f"agent-cli's own config `{f}` {_AGENT_CLI_CONFIG_HOLDS}"
+    return f"credential file {f}"
+
+
+#: 정체를 못 얻은 경로의 이유 — 자격증명 폴더의 다른 이름인지 알 수 없으니 묻는다(확인 창에 그대로 들어간다)
+_IDENTITY_UNKNOWN = "a network or device path whose identity cannot be checked"
+
+
+def _identity(p: Path) -> tuple[int, int] | None:
+    """``p`` 의 정체 ``(볼륨, 파일 id)``. 그 자리에 아무것도 없으면 ``None``, 있는데 정체를 못 얻으면(stat 이 없음
+    말고 다른 이유로 실패·id 0) 빈 튜플."""
+    try:
+        st = os.stat(p)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return ()
+    return (st.st_dev, st.st_ino) if st.st_ino else ()
+
+
+def _identity_reason(resolved: Path) -> str | None:
+    """이름으로는 같은 파일인지 알 수 없는 경로(`osdep.identity_compared`) — 경로 자신과 조상들의 정체를 사전의
+    폴더(이 아래 전부)·파일(자신만)의 정체와 비교한다. 사전 쪽은 있는 것만. 이유는 이름 규칙과 같은 문장이다.
+    맞는 것이 없는데 자신이나 조상 가운데 하나라도 정체를 못 얻었으면 묻는다(`_IDENTITY_UNKNOWN`) — 못 얻은
+    그 자리가 자격증명 폴더일 수 있다. 아무것도 없는 자리(닿지 않는 서버·없는 경로)는 정체를 못 얻은 것이 아니다:
+    읽을 것도 쓸 자리도 없어 도구가 어차피 실패한다. 캐시는 두지 않는다 — 사전 폴더는 나중에 생길 수 있다."""
+    chain = [_identity(p) for p in (resolved, *resolved.parents)]
+    known = {k for k in chain if k}
+    if known:
+        for d in _DIRS:
+            if _identity(canonical(d)) in known:
+                return f"credential directory {d}"
+        if chain[0]:
+            for f in _FILES:
+                if _identity(canonical(f)) == chain[0]:
+                    return _file_reason(f)
+    if () in chain:
+        return _IDENTITY_UNKNOWN
     return None

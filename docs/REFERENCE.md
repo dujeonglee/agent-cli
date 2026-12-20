@@ -575,6 +575,11 @@ v10.66.0 부터 있던 `python` 도구(호출 사이에 변수·데이터가 남
 
 - **대상**: `shell` 과 **`read_file` 둘 다**. `cat ~/.ssh/id_rsa` 는 묻는데 도구로는
   조용히 읽힌다면 그건 일관성이 아니라 우연입니다.
+  **경로를 받는 도구는 전부** 같은 확인·같은 문장입니다 — `write_file`·`edit_file`·`view_image`·`view_video`·`browser`
+  의 로컬 파일·`fetch` 의 `download_to`·`monitor` 의 `file`·`code_index` 의 `path`·`snapshot` 의 `path`. 읽는 도구는
+  사전만 보고(작업 폴더 밖은 열림), 쓰는 도구는 작업 폴더 밖도 묻습니다(`snapshot` 은 `restore` 가 쓰기). `monitor` 는
+  `file` + `pattern`·`file` + `idle` 을 등록할 때 한 번 묻습니다 — 등록 결과가 파일 꼬리의 마지막 맞는 줄을 싣기
+  때문입니다. 종전엔 `monitor`·`code_index`·`snapshot` 이 묻지 않았습니다.
 - **무엇이 들어 있나**: 자격증명 디렉터리(`~/.ssh` `~/.aws` `~/.gnupg`
   `~/.config/gcloud` `~/.azure` `~/.kube` 키체인/키링 `~/.password-store`
   `~/.config/op`) · 상시 읽는 디렉터리 **안의 정확한 파일**(`~/.docker/config.json`
@@ -593,6 +598,19 @@ v10.66.0 부터 있던 `python` 도구(호출 사이에 변수·데이터가 남
   DPAPI 마스터 키(`~/AppData/Roaming/Microsoft/Protect`), `~/AppData/Roaming/gcloud`, GitHub CLI 의
   `~/AppData/Roaming/GitHub CLI/hosts.yml`, PowerShell 히스토리(`…/PSReadLine/ConsoleHost_history.txt`)도 사전에 있습니다
   (목록은 하나라 다른 OS 에서는 맞을 일이 없습니다). 대소문자와 구분자(`\`·`/`)를 접어 비교합니다.
+- **Windows 의 `\\` 경로는 정체로도 비교합니다 (v10.190.28)**: UNC(`\\localhost\C$\Users\…`·자기 NIC IP·
+  컴퓨터 이름·`net use` 드라이브)와 `\\?\C:\…` 는 같은 파일이어도 이름이 달라, 이름 규칙에 안 걸리면 경로 자신과
+  조상들의 정체(볼륨 일련번호·파일 id)를 사전의 폴더·파일의 정체와 비교합니다 — 걸리면 이름으로 걸린 것과 같은 이유
+  (`credential directory ~/.ssh` 등)로 묻습니다. 그 경로나 조상 가운데 하나라도 정체를 얻지 못하면(접근 거부·id 0)
+  `a network or device path whose identity cannot be checked` 로 묻습니다. 아무것도 없는 자리(닿지 않는 서버·없는
+  경로)는 묻지 않습니다 — 도구가 어차피 실패합니다. 로컬 드라이브 경로는 정체를 보지 않습니다(종전과 같은 비용).
+- **색인은 사전에 걸리는 폴더·파일을 담지 않습니다 (v10.190.28)**: `code_index` 가 작업 폴더를 색인할 때(홈을
+  작업 폴더로 연 경우 `~/.ssh` 안의 코드 파일, 그런 곳을 가리키는 링크·정션) 묻지 않고 조용히 뺍니다. 이미 든 행은
+  다음 갱신에서 지워집니다. 판정은 확인과 같은 사전입니다 — 보통의 프로젝트 폴더에서는 뿌리 한 번만 봅니다.
+- **한계 (모든 OS)**: 같은 파일의 하드 링크(사전 폴더 밖에 걸린 것)는 알아보지 못합니다. 셸 명령에서 셸이 펼치는
+  것으로 숨은 경로 — 중괄호(`~/.ssh/{config,id_rsa}`)·글롭(`~/.ss*/config`)·변수(`$HOME/.ssh/config`)·명령 치환·
+  인터프리터 안의 경로 — 는 판정하지 못합니다. Windows 에서는 `C$` 처럼 `$` 가 든 셸 명령의 경로 단어도 판정 전에
+  빠집니다.
 - **Windows 의 `/…` 경로는 어디서든 Git Bash 의 뜻입니다** — `shell`·`monitor` 명령의 경로도, 파일 도구의 경로 인자
   (`read_file`·`edit_file`·`write_file`·`view_image`·`view_video`·`fetch` 의 `download_to`·`browser` 의 맨 경로·
   `monitor` 의 `file`·`snapshot`·`code_index` 의 `path`)도 같습니다. `/c/Users/…` 는 `C:\Users\…`, `/tmp` 는 `%TEMP%`,
@@ -1513,7 +1531,7 @@ playwright 가 없거나 `AGENT_CLI_BROWSER_TOOL=0` 이면 **도구가 프롬프
 
 - **ref 는 페이지 로드 단위**로 유효합니다. 번호는 세션 내내 올라가기만 해서 옛 번호의 뜻이 바뀌지 않고, 페이지가 바뀐 뒤 옛 번호를 쓰면 "stale — take a new snapshot" 으로 거부됩니다. 같은 페이지 안에서는 DOM 이 바뀌어도 그 요소가 남아 있는 한 계속 맞습니다(ref = role + 이름 + 순번 → Playwright `get_by_role().nth()`; 공개 API 만 씀).
 - **큰 페이지**: 이동·조작 뒤 자동으로 붙는 스냅샷은 **과대 출력 캡(창의 1/10)의 1/4 안에 드는 깊이까지만** 보이고, `[snapshot cut to depth D: n of N nodes …]` 한 줄이 나머지를 `find`·`text`·`snapshot(ref=)` 로 안내합니다(숨은 요소도 ref 가 있어 `find` 로 찾은 번호를 바로 누를 수 있음). 명시적 `snapshot` 은 전체이고, 그 결과가 캡을 넘으면 다른 도구처럼 [과대 출력 캡](#과대-출력-캡-oversized-observation)을 탑니다. 좁히는 길은 `snapshot(ref=<랜드마크>)`·`depth`·`find`·`text` — 안내 문구가 이를 가리킵니다.
-- **로컬 파일 (v10.99.0)**: `file:///절대/경로` 나 맨 경로(`report.html`·`./out/index.html`·`~/x.html`)도 엽니다 — 만든 HTML 보고서·문서를 JavaScript 까지 돌려 보는 길. 맨 경로는 작업 폴더 기준 절대 `file://` 로 바뀌고, 없는 파일은 한 줄로 거절합니다. 읽기 규칙은 `read_file` 과 같습니다: 작업 폴더 밖도 열리고, 자격증명 경로(`~/.ssh` 등)만 사용자에게 묻습니다. 페이지 안 링크로 그런 경로에 닿으면 빈 페이지로 돌리고 거절합니다. 호스트 허용 목록은 로컬 파일에 적용되지 않습니다. 한계: 스냅샷·`text` 는 iframe 안을 읽지 않지만 `screenshot` 에는 iframe 이 그려집니다.
+- **로컬 파일 (v10.99.0)**: `file:///절대/경로` 나 맨 경로(`report.html`·`./out/index.html`·`~/x.html`, Windows 의 `C:\x\r.html`·`C:/x/r.html` — v10.190.28 전에는 `got c scheme` 으로 거절됐습니다)도 엽니다 — 만든 HTML 보고서·문서를 JavaScript 까지 돌려 보는 길. 맨 경로는 작업 폴더 기준 절대 `file://` 로 바뀌고, 없는 파일은 한 줄로 거절합니다. 읽기 규칙은 `read_file` 과 같습니다: 작업 폴더 밖도 열리고, 자격증명 경로(`~/.ssh` 등)만 사용자에게 묻습니다. 페이지 안 링크로 그런 경로에 닿으면 빈 페이지로 돌리고 거절합니다. 호스트 허용 목록은 로컬 파일에 적용되지 않습니다. 한계: 스냅샷·`text` 는 iframe 안을 읽지 않지만 `screenshot` 에는 iframe 이 그려집니다.
 - **안전**: 코드 실행 모드 없음. `http(s)` 와 로컬 `file:` 만(`javascript:` 등 거부). `AGENT_CLI_BROWSER_HOSTS` 허용 목록 — 이동·클릭이 목록 밖 호스트로 끝나면 빈 페이지로 돌리고 거절. `alert`/`confirm` 은 자동으로 닫고 결과에 한 줄 남김. 다운로드 거부. 프로필은 메모리 전용(세션이 끝나면 쿠키·로그인 소멸). **결제·전송·삭제처럼 되돌릴 수 없는 동작은 하니스가 구분하지 못합니다** — 로그인된 사이트에는 쓰지 말고, 허용 목록으로 갈 수 있는 곳을 묶으세요.
 - **사람 확인(차단·CAPTCHA)**: 구글의 "비정상적인 트래픽" 차단이나 DuckDuckGo 의 챌린지처럼 사이트가 사람 확인을 요구하면, 도구는 스냅샷 대신 `[verification needed] …` 를 돌려주고 **보이는 브라우저 창을 띄웁니다**(`AGENT_CLI_BROWSER_HEADLESS=auto`, 기본; 쿠키를 옮겨 같은 세션). 모델은 `ask` 로 사용자에게 묻고 멈추며, 사용자가 그 창에서 확인을 마치고 답하면 같은 창에서 이어 갑니다(세션 끝까지 보이는 채로). 챌린지 페이지에서의 클릭·입력은 거부됩니다. 창을 못 띄우는 환경(서버·CI)이나 `=1` 이면 `[blocked] …` 로 끝나고, 모델은 다른 출처나 공식 API 를 쓰거나 사용자에게 묻습니다. **우회·위장(UA 변조, 자동 풀이)은 하지 않습니다.** 검색 엔진은 자동화를 자주 막으니, 아는 사이트로 바로 가거나 `fetch` 를 쓰는 편이 낫습니다. 보이는 창을 닫아 버려도 다음 `open` 이 새 창을 띄워 이어 갑니다(쿠키·로그인은 사라지며, 관찰 머리에 한 줄 알립니다, v10.41.1).
 - **동시성**: 세션당 브라우저 하나를 전용 스레드가 소유하고 모든 호출(서브에이전트 포함)을 직렬화합니다. 시간 제한은 이동 30초, 조작 10초.
@@ -1737,7 +1755,7 @@ shell 출력은 자르지 않고 그대로 LLM에 전달됩니다. `find /` / `g
 
 강조 범위는 서버에서 계산한 문자 span 이라 CLI·웹이 같은 소스를 칠하며, 유발 토큰만(정확히 그 명령을 위험하게 만든 `rm`) 표시됩니다 — `rm-helper.sh` 같은 유사 문자열은 강조하지 않습니다. 답은 번호를 적은 명령 셋과 웹 트레이의 버튼(`once` · `deny` · `always …`)뿐입니다 — 그 밖의 입력(`y` 포함)은 언제나 main 의 새 요청입니다. 명령 뒤의 글은 **선택적 코멘트**입니다:
 
-- `/approve c-3 also cleanup /tmp/cache next` — 이번만 실행 + 코멘트가 출력 끝에 `[User note when approving: ...]` 로 붙어서 LLM 이 다음 액션에 반영. 승인·거절 때 남긴 말은 그 호출의 결과 끝에 한 줄로 모델에게 갑니다 — 도구가 실패해도 (v10.120.2). 모든 확인이 같습니다: 셸 전경·백그라운드, `monitor` 등록, 워크스페이스 밖·민감 경로 확인(`write_file`·`edit_file`·`read_file`·`view_image`·`fetch`·`browser`). 거절이면 `[User note when denying: ...]`. 한 호출이 위험 키워드와 밖 경로로 두 번 물었으면 줄도 둘(물은 순서)
+- `/approve c-3 also cleanup /tmp/cache next` — 이번만 실행 + 코멘트가 출력 끝에 `[User note when approving: ...]` 로 붙어서 LLM 이 다음 액션에 반영. 승인·거절 때 남긴 말은 그 호출의 결과 끝에 한 줄로 모델에게 갑니다 — 도구가 실패해도 (v10.120.2). 모든 확인이 같습니다: 셸 전경·백그라운드, `monitor` 등록, 워크스페이스 밖·민감 경로 확인(경로를 받는 도구 전부 — `write_file`·`edit_file`·`read_file`·`view_image`·`view_video`·`fetch`·`browser`·`monitor` 의 `file`·`code_index`·`snapshot`). 거절이면 `[User note when denying: ...]`. 한 호출이 위험 키워드와 밖 경로로 두 번 물었으면 줄도 둘(물은 순서)
 - `/deny c-3 the path is wrong, try /tmp/build instead` — 거부(`User denied command containing `rm`: …`) + 이유가 거절 오류 끝에 `[User note when denying: ...]` 로 붙어서 LLM 이 다른 경로 탐색
 - `/allow c-3 only inside /tmp` — 이 세션 동안 같은 키워드(경로 확인은 그 위치)를 묻지 않음 + 코멘트 전달. 이미 열려 있는 다른 확인은 대신 닫지 않습니다 — 각자 답합니다
 - 번호 없는 명령은 사용법만(`usage: /approve <c-N> [note]` 등) — 확인이 하나뿐이어도 짐작하지 않습니다. 없는·이미 닫힌 번호는 `/approve: unknown or already-answered confirmation "c-9"`. 성공하면 `approved c-3` · `allowed c-3` · `denied c-3` 한 줄
