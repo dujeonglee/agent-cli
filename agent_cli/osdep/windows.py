@@ -222,7 +222,7 @@ def strip_path_alias(s: str) -> str:
 def is_link_entry(entry: os.DirEntry) -> bool:
     """걸음의 항목이 다른 자리를 가리키는 링크인가 — 재분석 지점(심볼릭 링크·정션·마운트 지점). ``scandir`` 가 이미 가진
     속성이라 stat 이 더 들지 않고, ``DirEntry.is_junction`` 이 없는 3.10·3.11 에서도 정션을 본다. 속성을 못 읽으면
-    링크로 친다(부르는 쪽이 사전 판정을 한 번 더 할 뿐이다)."""
+    링크로 친다(색인의 걸음은 그런 폴더로 들어가지 않는다)."""
     try:
         attrs = entry.stat(follow_symlinks=False).st_file_attributes
     except OSError:
