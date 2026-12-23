@@ -3,13 +3,13 @@
 - R1 탭이 열리면 같은 주소의 다른 탭에 ``{type: "open"}`` 을 알리고, 그때 숨어 있던 탭은 스트림을 닫는다. 놓은 탭은
   다시 보일 때 새로 그린다.
 - R2 스트림이 다시 열리면 새로 그린다(``redraw`` 하나).
-- R3 새로 그리기 전 입력창 글을 sessionStorage 에 넣고, 뜰 때 꺼내며 지운다.
+- R3 새로 그리기 전 쓰던 글을 자리(채널·항목 번호)와 함께 sessionStorage 에 넣고, 스냅샷이 다 온 뒤 꺼내며 지운다.
 세지 않는다 — 상한·경고·샘플링은 없다. ``ping`` → ``pong``(path)은 보드의 "이 글의 탭이 이미 있나" 를 위해 남는다.
 """
 
 from __future__ import annotations
 
-from tests.web_static import js_fn_body, js_text
+from tests.web_static import js_fn_body, js_text, module_order
 
 
 def test_a_new_tab_tells_others_and_a_hidden_tab_lets_go():
@@ -21,14 +21,20 @@ def test_a_new_tab_tells_others_and_a_hidden_tab_lets_go():
     assert '"pong"' in js and "location.pathname" in js
 
 
-def test_a_reopened_stream_redraws_and_the_draft_survives():
-    js = js_text("sse")
-    onopen = js[js.index("es.onopen") : js.index("es.onerror")]
-    assert "if (sseConnected) {" in onopen and "redraw();" in onopen
+def test_a_reopened_stream_redraws_and_drafts_survive_with_their_place():
+    js = js_text("redraw")
+    opened = js[js.index('es.addEventListener("open"') :]
+    assert "if (opened) redraw();" in opened
     body = js_fn_body(js, "redraw")
-    assert "sessionStorage.setItem(DRAFT_KEY, $input.value)" in body
+    assert "channel: ovActiveChannel, text: $input.value, answers: answers" in body
     assert "location.reload()" in body
-    assert "sessionStorage.removeItem(DRAFT_KEY)" in js
+    assert "sessionStorage.removeItem(DRAFTS_KEY)" in js_fn_body(js, "restoreDrafts")
+    assert "restoreDrafts();" in js[js.index('es.addEventListener("snapshot_end"') :]
+
+
+def test_only_redraw_touches_the_storage():
+    for name in module_order():
+        assert ("sessionStorage" in js_text(name)) == (name == "redraw"), name
 
 
 def test_nothing_counts_tabs():

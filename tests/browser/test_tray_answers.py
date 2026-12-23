@@ -445,11 +445,9 @@ class TestSameConfirmAcrossReconnect:
         page.click(sel)
         page.keyboard.type("Pyth")
         _reconnect(stack, page)
-        assert _typing_state(page, sel) == {
-            "value": "Pyth",
-            "focused": True,
-            "caret": 4,
-        }
+        # 화면을 새로 그린다(v10.191.0) — 글은 그 확인에 다시 들어가고, 포커스와 커서는 지키지 않는다
+        assert _wait(lambda: page.input_value(sel) == "Pyth")
+        assert _typing_state(page, sel)["focused"] is False
 
     def test_answered_while_disconnected_leaves_after_the_snapshot(self, stack, page):
         """끊긴 사이 다른 뷰어가 답했다 — 재접속 스냅샷의 목록에 없으니 항목이 빠진다(알림 없음)."""

@@ -14,6 +14,7 @@ import socket
 import threading
 
 from tests.browser.test_channel_jump import _wait
+from tests.browser.test_tray_answers import AGT, PEER, _publish, _row
 
 HIDE = """(hidden) => {
   Object.defineProperty(document, "visibilityState", {
@@ -133,6 +134,90 @@ def test_a_reconnected_stream_redraws_the_page_and_keeps_the_draft(stack, page):
         assert page.input_value("#input") == "draft"
     finally:
         relay.close()
+
+
+def _open_channel(page, key: str) -> None:
+    page.click(f".ov-ch[data-key='{key}']")
+    assert _wait(lambda: _channel(page) == key)
+
+
+def _channel(page) -> str:
+    return page.get_attribute(".ov-ch.on", "data-key")
+
+
+def _answer(page, qid: str):
+    return page.locator(f'#ask-tray .ask-item[data-qid="{qid}"] .ask-answer')
+
+
+def _cut_and_redrawn(stack, page, n: dict, between=lambda: None) -> None:
+    """서버 쪽에서 스트림을 끊는다 — 약 3초 뒤 다시 붙어 새로 그린다. ``between`` 은 끊긴 사이에 일어난 일."""
+    before = n["loads"]
+    for c in list(stack.renderer.hub._connections):
+        stack.renderer.hub.unregister(c)
+    between()
+    assert _wait(lambda: _loaded(page, n, before + 1), timeout=12)
+    page.wait_for_function("() => !document.body.classList.contains('loading')")
+
+
+def test_drafts_come_back_to_their_channel_and_their_question(stack, page):
+    stack.emit_ready()
+    _publish(stack, [_row(AGT, [("q-1", "which file?"), ("q-2", "which branch?")])])
+    n = _loads(page)
+    page.goto(stack.url)
+    _open_channel(page, AGT)
+    page.fill("#input", "for the agent")
+    _answer(page, "q-1").fill("one")
+    _answer(page, "q-2").fill("two")
+
+    # 끊긴 사이 q-1 이 닫히고 q-3 이 열렸다
+    def between():
+        _publish(stack, [_row(AGT, [("q-2", "which branch?"), ("q-3", "new")])])
+
+    _cut_and_redrawn(stack, page, n, between)
+    assert _channel(page) == AGT
+    assert page.input_value("#input") == "for the agent"
+    assert _answer(page, "q-2").input_value() == "two"
+    assert _answer(page, "q-3").input_value() == ""
+    assert _answer(page, "q-1").count() == 0
+    assert page.evaluate("() => sessionStorage.length") == 0  # 꺼내며 지웠다
+
+
+def test_a_draft_for_an_agent_that_is_gone_stays_in_mains_input(stack, page):
+    stack.emit_ready()
+    _publish(stack, [_row(AGT, []), _row(PEER, [])])
+    n = _loads(page)
+    page.goto(stack.url)
+    _open_channel(page, AGT)
+    page.fill("#input", "for the agent")
+    _cut_and_redrawn(stack, page, n, lambda: _publish(stack, [_row(PEER, [])]))
+    assert _channel(page) == "main"
+    assert page.input_value("#input") == "for the agent"
+
+
+def test_a_second_cut_before_the_page_is_drawn_keeps_the_draft(stack, page):
+    """새로 그리는 도중(스냅샷이 다 오기 전)에 또 끊겨 한 번 더 새로 그려도 글은 남는다."""
+    stack.emit_ready()
+    streams = {"n": 0}
+
+    def half(route) -> None:
+        streams["n"] += 1
+        if streams["n"] in (2, 3, 4):  # 스냅샷이 끝나지 않고 끊기는 스트림
+            route.fulfill(
+                status=200, content_type="text/event-stream", body="retry: 200\n\n"
+            )
+        else:
+            route.continue_()
+
+    page.route("**/api/stream", half)
+    n = _loads(page)
+    page.goto(stack.url)
+    page.wait_for_function("() => !document.body.classList.contains('loading')")
+    page.fill("#input", "draft")
+    for c in list(stack.renderer.hub._connections):
+        stack.renderer.hub.unregister(c)
+    assert _wait(lambda: _loaded(page, n, 3), timeout=15)  # 두 번 새로 그렸다
+    page.wait_for_function("() => !document.body.classList.contains('loading')")
+    assert page.input_value("#input") == "draft"
 
 
 def test_a_browser_that_blocks_storage_still_opens_and_redraws(stack, page):

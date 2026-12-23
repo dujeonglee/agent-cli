@@ -4,11 +4,12 @@
 // 방과 보드가 한 주소라 탭의 합으로.
 //
 // 규칙 하나: 탭이 열리면 같은 주소의 다른 탭에 알린다({type: "open"}). 그때 숨어 있던 탭은 스트림을 닫고, 다시
-// 보일 때 새로 그린다(sse.js 의 redraw — 다시 붙는 길). 세지 않는다. 탭 하나만 쓰면 아무것도 달라지지 않는다.
+// 보일 때 새로 그린다(redraw.js — 다시 붙는 길). 세지 않는다. 탭 하나만 쓰면 아무것도 달라지지 않는다.
 //
 // ping → pong(path): agent-board 의 보드가 "이 글의 탭이 이미 있나" 를 묻는다(있으면 그 탭을 다시 쓴다).
 // BroadcastChannel 이 없는 브라우저에서는 아무것도 하지 않는다.
-import { es, redraw } from "./sse.js";
+import { es } from "./sse.js";
+import { redraw } from "./redraw.js";
 
 if (typeof BroadcastChannel !== "undefined") {
   const ch = new BroadcastChannel("agentcli_tab_presence");

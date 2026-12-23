@@ -35,6 +35,7 @@
 | `mcp.js` | 🔌 MCP 상태 칩 |
 | `knob_popup.js` | 노브 칩 팝업 토글 |
 | `presence.js` | 탭과 스트림 — 다른 탭이 열리면 숨은 탭이 스트림을 놓는다, 보드의 "이 글의 탭이 있나" 에 답한다 |
+| `redraw.js` | — (v10.191.0 신규) 화면 새로 그리기: 스트림이 다시 열릴 때, 쓰던 글을 자리와 함께 지킨다. `channels` 를 import 하므로 순환 뒤에 둔다 |
 | `schedule.js` | ⏰ 예약 |
 | `web_sources.js` | 🌐 정보원 서랍 |
 

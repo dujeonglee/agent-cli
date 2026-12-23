@@ -388,7 +388,7 @@ export function syncChannelView() {
 // (사용자 보고). 대화를 열면 최신부터 보는 게 채팅의 규칙이고, 자동 따라가기도
 // 함께 되살려 그 채널에 새 줄이 오면 이어서 따라간다.
 // (점프는 이 뒤에 앵커로 다시 스크롤하므로 영향받지 않는다 — ovJump 참조.)
-function ovSetChannel(key) {
+export function ovSetChannel(key) {
   ovActiveChannel = key || "main";
   ovSyncChannels();
   syncChannelView();
