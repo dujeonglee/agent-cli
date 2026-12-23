@@ -60,6 +60,19 @@ def test_a_link_to_a_credential_file_is_left_out(home, tmp_path, monkeypatch):
     assert _indexed_from(monkeypatch, ws) == ["main.py", "plain_link.py"]
 
 
+def test_a_link_to_a_folder_is_not_entered(home, tmp_path, monkeypatch):
+    """링크인 폴더로는 들어가지 않는다 — 자기 자신을 가리켜도 끝난다."""
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "main.py").write_text("x = 1\n", encoding="utf-8")
+    try:
+        os.symlink(home / "proj", ws / "lib", target_is_directory=True)
+        os.symlink(ws, ws / "loop", target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links cannot be made here")
+    assert _indexed_from(monkeypatch, ws) == ["main.py"]
+
+
 def test_rows_already_in_the_index_go_at_the_next_update(home, monkeypatch):
     """사전을 보지 않고 만든 색인(이 판 전의 색인)의 행은 다음 갱신에서 없어진 파일처럼 지워진다."""
     monkeypatch.chdir(home)
