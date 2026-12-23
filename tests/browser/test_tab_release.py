@@ -1,0 +1,268 @@
+"""방 페이지의 스트림과 탭 (v10.191.0) — 다른 탭이 열릴 때 숨어 있는 탭은 스트림을 놓는다.
+
+브라우저는 HTTP/1.1 에서 한 주소에 6개까지만 연결한다. 탭마다 스트림 하나를 잡으므로 같은 방을 6탭 열면 그 주소의
+요청이 모두 멈췄다(제안서 PROP-tab-connections 의 M1). 숨김은 ``visibilityState`` 를 덮어쓰고 ``visibilitychange``
+를 내어 흉내 낸다(실제 탭 전환은 헤드리스에서 재지 못한다).
+
+스트림이 끊겼다 다시 붙는 것은 이 시험 안의 TCP 중계기로 만든다 — 중계기를 거쳐 연 페이지의 연결을 모두 끊으면
+EventSource 가 스스로 다시 붙는다(M2).
+"""
+
+from __future__ import annotations
+
+import socket
+import threading
+
+from tests.browser.test_channel_jump import _wait
+from tests.browser.test_tray_answers import AGT, PEER, _publish, _row
+
+HIDE = """(hidden) => {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => (hidden ? "hidden" : "visible"),
+  });
+  document.dispatchEvent(new Event("visibilitychange"));
+}"""
+HEALTH = """async () => {
+  const c = new AbortController();
+  const id = setTimeout(() => c.abort(), 4000);
+  try { const r = await fetch("api/health", {signal: c.signal}); clearTimeout(id); return r.status; }
+  catch (e) { return "stalled"; }
+}"""
+CARDS = "() => document.querySelectorAll('#messages > .card').length"
+
+
+class Relay:
+    """``127.0.0.1:<port>`` → 방의 포트. ``cut()`` 은 지금 연결을 모두 끊는다(새 연결은 계속 받는다)."""
+
+    def __init__(self, target: int) -> None:
+        self.target = target
+        self.lsock = socket.socket()
+        self.lsock.bind(("127.0.0.1", 0))
+        self.lsock.listen()
+        self.port = self.lsock.getsockname()[1]
+        self.conns: list[socket.socket] = []
+        self.lock = threading.Lock()
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self) -> None:
+        while True:
+            try:
+                c, _ = self.lsock.accept()
+            except OSError:
+                return
+            u = socket.create_connection(("127.0.0.1", self.target))
+            with self.lock:
+                self.conns += [c, u]
+            threading.Thread(target=self._pipe, args=(c, u), daemon=True).start()
+            threading.Thread(target=self._pipe, args=(u, c), daemon=True).start()
+
+    @staticmethod
+    def _pipe(src: socket.socket, dst: socket.socket) -> None:
+        try:
+            while data := src.recv(65536):
+                dst.sendall(data)
+        except OSError:
+            pass
+        finally:
+            for s in (src, dst):
+                try:
+                    s.close()
+                except OSError:
+                    pass
+
+    def cut(self) -> None:
+        with self.lock:
+            conns, self.conns = self.conns, []
+        for s in conns:
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+                s.close()
+            except OSError:
+                pass
+
+    def close(self) -> None:
+        self.lsock.close()
+        self.cut()
+
+
+def _loads(page) -> dict:
+    n = {"loads": 0}
+    page.on("load", lambda: n.__setitem__("loads", n["loads"] + 1))
+    return n
+
+
+def _loaded(page, n: dict, times: int) -> bool:
+    """페이지가 ``times`` 번 떴나 — 기다리는 동안 Playwright 를 돌려 ``load`` 알림이 닿게 한다."""
+    page.wait_for_timeout(50)
+    return n["loads"] == times
+
+
+def test_one_tab_hidden_and_shown_keeps_its_page_and_draft(stack, page):
+    stack.emit_ready()
+    stack.renderer.final("answer", 1)
+    n = _loads(page)
+    page.goto(stack.url)
+    assert _wait(lambda: page.evaluate(CARDS) >= 1)
+    page.fill("#input", "draft")
+    page.evaluate(HIDE, True)
+    page.wait_for_timeout(500)
+    page.evaluate(HIDE, False)
+    page.wait_for_timeout(1000)
+    assert n["loads"] == 1  # 다른 탭이 열리지 않았으니 놓지 않았고 새로 그리지 않았다
+    assert page.input_value("#input") == "draft"
+    assert page.evaluate(HEALTH) == 200
+
+
+def test_a_reconnected_stream_redraws_the_page_and_keeps_the_draft(stack, page):
+    stack.emit_ready()
+    stack.renderer.final("answer", 1)
+    relay = Relay(int(stack.base.rsplit(":", 1)[1]))
+    try:
+        n = _loads(page)
+        page.goto(f"http://127.0.0.1:{relay.port}/?token={stack.token}")
+        assert _wait(lambda: page.evaluate(CARDS) >= 1)
+        before = page.evaluate(CARDS)
+        page.fill("#input", "draft")
+        relay.cut()
+        assert _wait(
+            lambda: _loaded(page, n, 2), timeout=12
+        )  # 다시 열린 스트림 → 새로 그렸다
+        assert _wait(lambda: page.evaluate(CARDS) == before)
+        page.wait_for_timeout(500)
+        assert page.evaluate(CARDS) == before  # 덧그리지 않는다
+        assert page.input_value("#input") == "draft"
+    finally:
+        relay.close()
+
+
+def _open_channel(page, key: str) -> None:
+    page.click(f".ov-ch[data-key='{key}']")
+    assert _wait(lambda: _channel(page) == key)
+
+
+def _channel(page) -> str:
+    return page.get_attribute(".ov-ch.on", "data-key")
+
+
+def _answer(page, qid: str):
+    return page.locator(f'#ask-tray .ask-item[data-qid="{qid}"] .ask-answer')
+
+
+def _cut_and_redrawn(stack, page, n: dict, between=lambda: None) -> None:
+    """서버 쪽에서 스트림을 끊는다 — 약 3초 뒤 다시 붙어 새로 그린다. ``between`` 은 끊긴 사이에 일어난 일."""
+    before = n["loads"]
+    for c in list(stack.renderer.hub._connections):
+        stack.renderer.hub.unregister(c)
+    between()
+    assert _wait(lambda: _loaded(page, n, before + 1), timeout=12)
+    page.wait_for_function("() => !document.body.classList.contains('loading')")
+
+
+def test_drafts_come_back_to_their_channel_and_their_question(stack, page):
+    stack.emit_ready()
+    _publish(stack, [_row(AGT, [("q-1", "which file?"), ("q-2", "which branch?")])])
+    n = _loads(page)
+    page.goto(stack.url)
+    _open_channel(page, AGT)
+    page.fill("#input", "for the agent")
+    _answer(page, "q-1").fill("one")
+    _answer(page, "q-2").fill("two")
+
+    # 끊긴 사이 q-1 이 닫히고 q-3 이 열렸다
+    def between():
+        _publish(stack, [_row(AGT, [("q-2", "which branch?"), ("q-3", "new")])])
+
+    _cut_and_redrawn(stack, page, n, between)
+    assert _channel(page) == AGT
+    assert page.input_value("#input") == "for the agent"
+    assert _answer(page, "q-2").input_value() == "two"
+    assert _answer(page, "q-3").input_value() == ""
+    assert _answer(page, "q-1").count() == 0
+    assert page.evaluate("() => sessionStorage.length") == 0  # 꺼내며 지웠다
+
+
+def test_a_draft_for_an_agent_that_is_gone_stays_in_mains_input(stack, page):
+    stack.emit_ready()
+    _publish(stack, [_row(AGT, []), _row(PEER, [])])
+    n = _loads(page)
+    page.goto(stack.url)
+    _open_channel(page, AGT)
+    page.fill("#input", "for the agent")
+    _cut_and_redrawn(stack, page, n, lambda: _publish(stack, [_row(PEER, [])]))
+    assert _channel(page) == "main"
+    assert page.input_value("#input") == "for the agent"
+
+
+def test_a_second_cut_before_the_page_is_drawn_keeps_the_draft(stack, page):
+    """새로 그리는 도중(스냅샷이 다 오기 전)에 또 끊겨 한 번 더 새로 그려도 글은 남는다."""
+    stack.emit_ready()
+    streams = {"n": 0}
+
+    def half(route) -> None:
+        streams["n"] += 1
+        if streams["n"] in (2, 3, 4):  # 스냅샷이 끝나지 않고 끊기는 스트림
+            route.fulfill(
+                status=200, content_type="text/event-stream", body="retry: 200\n\n"
+            )
+        else:
+            route.continue_()
+
+    page.route("**/api/stream", half)
+    n = _loads(page)
+    page.goto(stack.url)
+    page.wait_for_function("() => !document.body.classList.contains('loading')")
+    page.fill("#input", "draft")
+    for c in list(stack.renderer.hub._connections):
+        stack.renderer.hub.unregister(c)
+    assert _wait(lambda: _loaded(page, n, 3), timeout=15)  # 두 번 새로 그렸다
+    page.wait_for_function("() => !document.body.classList.contains('loading')")
+    assert page.input_value("#input") == "draft"
+
+
+def test_a_browser_that_blocks_storage_still_opens_and_redraws(stack, page):
+    """저장소가 막힌 브라우저 — 읽기만 해도 예외다. 글은 못 지켜도 페이지는 뜨고, 다시 붙으면 새로 그린다."""
+    stack.emit_ready()
+    stack.renderer.final("answer", 1)
+    page.add_init_script(
+        "Object.defineProperty(window, 'sessionStorage', "
+        "{get() { throw new DOMException('denied', 'SecurityError'); }});"
+    )
+    relay = Relay(int(stack.base.rsplit(":", 1)[1]))
+    try:
+        n = _loads(page)
+        page.goto(f"http://127.0.0.1:{relay.port}/?token={stack.token}")
+        assert _wait(lambda: page.evaluate(CARDS) >= 1)
+        before = page.evaluate(CARDS)
+        page.fill("#input", "draft")
+        relay.cut()
+        assert _wait(lambda: _loaded(page, n, 2), timeout=12)
+        assert _wait(lambda: page.evaluate(CARDS) == before)
+    finally:
+        relay.close()
+
+
+def test_eight_tabs_of_one_room_all_answer_when_the_earlier_ones_are_hidden(
+    stack, browser
+):
+    """M1 — 앞 탭을 숨기고 새 탭을 연다. 새 탭이 알리면 숨은 탭이 스트림을 놓아, 6번째 이후도 요청이 돌아온다."""
+    stack.emit_ready()
+    ctx = browser.new_context()
+    try:
+        pages = []
+        for _ in range(8):
+            if pages:
+                pages[-1].evaluate(HIDE, True)
+            page = ctx.new_page()
+            page.goto(stack.url, wait_until="domcontentloaded", timeout=6000)
+            page.wait_for_timeout(500)
+            assert page.evaluate(HEALTH) == 200, len(pages) + 1
+            pages.append(page)
+        pages[-1].evaluate(HIDE, True)
+        with pages[0].expect_navigation(
+            timeout=6000
+        ):  # 놓았던 첫 탭이 보이면 새로 그린다
+            pages[0].evaluate(HIDE, False)
+        assert pages[0].evaluate(HEALTH) == 200
+    finally:
+        ctx.close()

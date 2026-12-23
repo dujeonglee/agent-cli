@@ -34,7 +34,8 @@
 | `knob_chips.js` | 노브 칩 렌더러 |
 | `mcp.js` | 🔌 MCP 상태 칩 |
 | `knob_popup.js` | 노브 칩 팝업 토글 |
-| `presence.js` | 탭 존재 비콘 |
+| `presence.js` | 탭과 스트림 — 다른 탭이 열리면 숨은 탭이 스트림을 놓는다, 보드의 "이 글의 탭이 있나" 에 답한다 |
+| `redraw.js` | — (v10.191.0 신규) 화면 새로 그리기: 스트림이 다시 열릴 때, 쓰던 글을 자리와 함께 지킨다. `channels` 를 import 하므로 순환 뒤에 둔다 |
 | `schedule.js` | ⏰ 예약 |
 | `web_sources.js` | 🌐 정보원 서랍 |
 
@@ -300,7 +301,7 @@ boot dom state markdown scroll sse copy attach ledger stuck | progress thumbs ca
 순서가 옮겨 간 나머지 top-level 부작용은 서로 무관함을 확인했다.
 
 - 같은 대상·같은 이벤트에 여러 모듈이 리스너를 거는 곳이 없다. SSE 이벤트 종류마다 등록은
-  한 모듈 한 번이다. (v10.119.0 의 `open_items` 는 ledger, `document` 의 `agentcli:jump` 는 channels,
+  한 모듈 한 번이다. (v10.191.0 의 `agentcli:reopened` 는 sse 가 보내고 redraw 가 듣는다. `snapshot_end` 는 roster·changes·redraw 가 저마다 자기 일로 듣는다. v10.119.0 의 `open_items` 는 ledger, `document` 의 `agentcli:jump` 는 channels,
   v10.120.0 의 `stuck` 은 stuck 하나씩이다. 잎이 순환 안 함수를 부를 일은 이벤트로 넘긴다 — 잎이 순환 모듈을 import 하면 잎이
   순환에 들어가고, app.js 순서상 channels 보다 앞이라 진입점이 바뀐다.)
 - `scroll.js` 의 `MutationObserver`(#messages)는 잎이라 channels 의 IIFE 가 #messages 를

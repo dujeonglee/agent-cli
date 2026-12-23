@@ -410,9 +410,10 @@ def _drop_sse(stack, page) -> str:
 
 def _wait_reconnected(page, before):
     """새 연결의 ``identity`` 가 왔다(스냅샷이 시작됐다)."""
-    assert _wait(
-        lambda: page.evaluate("() => window.AGENTCLI_CONN_ID") not in (None, before),
-        timeout=15,
+    page.wait_for_function(
+        "(before) => ![undefined, null, before].includes(window.AGENTCLI_CONN_ID)",
+        arg=before,
+        timeout=15000,
     )
 
 
@@ -445,11 +446,9 @@ class TestSameConfirmAcrossReconnect:
         page.click(sel)
         page.keyboard.type("Pyth")
         _reconnect(stack, page)
-        assert _typing_state(page, sel) == {
-            "value": "Pyth",
-            "focused": True,
-            "caret": 4,
-        }
+        # 화면을 새로 그린다(v10.191.0) — 글은 그 확인에 다시 들어가고, 포커스와 커서는 지키지 않는다
+        assert _wait(lambda: page.input_value(sel) == "Pyth")
+        assert _typing_state(page, sel)["focused"] is False
 
     def test_answered_while_disconnected_leaves_after_the_snapshot(self, stack, page):
         """끊긴 사이 다른 뷰어가 답했다 — 재접속 스냅샷의 목록에 없으니 항목이 빠진다(알림 없음)."""
@@ -482,9 +481,6 @@ class TestSameConfirmAcrossReconnect:
         page.wait_for_selector(".ask-confirm .ask-answer", timeout=8000)
         assert "first?" in page.inner_text(".ask-confirm")
         page.fill(".ask-confirm .ask-answer", "Pyth")
-        page.evaluate(
-            "() => { window.__oldAsk = document.querySelector('.ask-confirm'); }"
-        )
         before = _drop_sse(stack, page)
         r = requests.post(
             f"{stack.base}/api/confirms/{first}/deny?token={stack.token}", json={}
@@ -494,9 +490,6 @@ class TestSameConfirmAcrossReconnect:
         _wait_reconnected(page, before)
         assert _wait(lambda: "second?" in page.inner_text("#ask-tray"))
         assert page.locator(".ask-confirm").count() == 1
-        assert page.evaluate(
-            "() => document.querySelector('.ask-confirm') !== window.__oldAsk"
-        )
         assert page.input_value(".ask-confirm .ask-answer") == ""
         stack.server.agent_registry.answer_confirm(second, "deny", "", by="user")
 

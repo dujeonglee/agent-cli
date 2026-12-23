@@ -14,7 +14,7 @@
 // frames 의 const 와 session 을 읽으므로, 순환의 나머지가 모두 평가된 뒤에
 // 돌아야 한다. 그래서 묶음의 진입점은 channels 다(DESIGN §8.4). channels 뒤의
 // 아홉 줄은 이미 평가된 모듈이라 아무 일도 하지 않는다(목록으로 둔다). 기능 모듈
-// 열 개는 메인 화면을 import 하지 않으므로 적힌 순서대로 그 뒤에 평가된다.
+// 열한 개는 메인 화면이 import 하지 않으므로 적힌 순서대로 그 뒤에 평가된다.
 import "./js/boot.js";
 import "./js/dom.js";
 import "./js/state.js";
@@ -45,6 +45,7 @@ import "./js/knobs_client.js";
 import "./js/knob_chips.js";
 import "./js/mcp.js";
 import "./js/knob_popup.js";
+import "./js/redraw.js";
 import "./js/presence.js";
 import "./js/schedule.js";
 import "./js/web_sources.js";

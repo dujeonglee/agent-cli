@@ -12,6 +12,8 @@ export const es = new EventSource(
 
 let sseConnected = false;
 es.onopen = function () {
+  // 다시 열렸다 — 화면을 새로 그린다(redraw.js). 이 모듈은 순환 밖 잎이라 이벤트로 넘긴다(DESIGN §8.4)
+  if (sseConnected) document.dispatchEvent(new Event("agentcli:reopened"));
   sseConnected = true;
   $status.classList.remove("down");
   $status.classList.add("up");
