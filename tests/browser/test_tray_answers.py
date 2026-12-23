@@ -410,9 +410,10 @@ def _drop_sse(stack, page) -> str:
 
 def _wait_reconnected(page, before):
     """새 연결의 ``identity`` 가 왔다(스냅샷이 시작됐다)."""
-    assert _wait(
-        lambda: page.evaluate("() => window.AGENTCLI_CONN_ID") not in (None, before),
-        timeout=15,
+    page.wait_for_function(
+        "(before) => ![undefined, null, before].includes(window.AGENTCLI_CONN_ID)",
+        arg=before,
+        timeout=15000,
     )
 
 
