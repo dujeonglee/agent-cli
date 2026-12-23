@@ -23,8 +23,10 @@ def test_a_new_tab_tells_others_and_a_hidden_tab_lets_go():
 
 def test_a_reopened_stream_redraws_and_drafts_survive_with_their_place():
     js = js_text("redraw")
-    opened = js[js.index('es.addEventListener("open"') :]
-    assert "if (opened) redraw();" in opened
+    sse = js_text("sse")
+    onopen = sse[sse.index("es.onopen") : sse.index("es.onerror")]
+    assert "if (sseConnected) document.dispatchEvent" in onopen
+    assert 'document.addEventListener("agentcli:reopened", redraw)' in js
     body = js_fn_body(js, "redraw")
     assert "channel: ovActiveChannel, text: $input.value, answers: answers" in body
     assert "location.reload()" in body

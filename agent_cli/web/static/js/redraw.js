@@ -70,8 +70,4 @@ es.addEventListener("snapshot_end", function () {
   drawn = true;
 });
 
-let opened = false;
-es.addEventListener("open", function () {
-  if (opened) redraw();
-  opened = true;
-});
+document.addEventListener("agentcli:reopened", redraw); // sse.js — 스트림이 다시 열렸다
