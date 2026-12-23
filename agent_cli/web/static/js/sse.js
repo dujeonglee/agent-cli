@@ -1,9 +1,36 @@
-// sse.js — SSE 연결: EventSource 하나(es)와 연결 상태 표시, 클립보드 helper.
+// sse.js — SSE 연결: EventSource 하나(es)와 연결 상태 표시, 새로 그리기(redraw), 클립보드 helper.
 // 이벤트 핸들러는 각 소유 모듈이 es 를 import 해 건다(DESIGN §8.5).
 // (v10.117.0, docs/web-modules/DESIGN.md §8 — 옛 main.js 의 절 [24])
+//
+// 스트림이 다시 열리면 화면을 새로 그린다(v10.191.0). 서버는 새 연결마다 기록 전체를 다시 보내므로, 그대로 받으면
+// 지금 화면 뒤에 한 벌이 더 그려진다. 네트워크가 끊겼다 붙을 때(EventSource 가 스스로 다시 붙는다)와 다른 탭이 열려
+// 스트림을 놓았던 탭이 다시 보일 때(presence.js) 모두 redraw 하나로 간다.
 
 import { showSetupHelp } from "./boot.js";
-import { $status } from "./dom.js";
+import { $input, $status } from "./dom.js";
+
+// 새로 그리기 전에 넣어 둔 입력창 글 — 뜰 때 꺼내며 지운다. 첨부(📎)는 지키지 않는다. 저장소가 막힌 브라우저에서는
+// 읽기만 해도 예외가 난다 — 그때는 글을 못 지킬 뿐 페이지는 뜨고, 새로 그리기도 된다.
+const DRAFT_KEY = "agentcli_draft";
+try {
+  const kept = sessionStorage.getItem(DRAFT_KEY);
+  if (kept !== null) {
+    sessionStorage.removeItem(DRAFT_KEY);
+    $input.value = kept;
+  }
+} catch (e) {
+  /* 저장소가 막혔다 — 꺼낼 글이 없다 */
+}
+
+/** 화면을 새로 그린다 — 입력창에 쓰던 글은 sessionStorage 로 지킨다. */
+export function redraw() {
+  try {
+    if ($input.value) sessionStorage.setItem(DRAFT_KEY, $input.value);
+  } catch (e) {
+    /* 저장소가 막혔거나 찼다 — 글은 못 지킨다 */
+  }
+  location.reload();
+}
 
 // ── SSE connection ─────────────────────────
 export const es = new EventSource(
@@ -12,6 +39,10 @@ export const es = new EventSource(
 
 let sseConnected = false;
 es.onopen = function () {
+  if (sseConnected) {
+    redraw(); // 다시 열렸다 — 기록 전체가 다시 온다
+    return;
+  }
   sseConnected = true;
   $status.classList.remove("down");
   $status.classList.add("up");

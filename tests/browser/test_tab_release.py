@@ -91,6 +91,12 @@ def _loads(page) -> dict:
     return n
 
 
+def _loaded(page, n: dict, times: int) -> bool:
+    """페이지가 ``times`` 번 떴나 — 기다리는 동안 Playwright 를 돌려 ``load`` 알림이 닿게 한다."""
+    page.wait_for_timeout(50)
+    return n["loads"] == times
+
+
 def test_one_tab_hidden_and_shown_keeps_its_page_and_draft(stack, page):
     stack.emit_ready()
     stack.renderer.final("answer", 1)
@@ -107,19 +113,71 @@ def test_one_tab_hidden_and_shown_keeps_its_page_and_draft(stack, page):
     assert page.evaluate(HEALTH) == 200
 
 
-def test_a_reconnected_stream_redraws_once_like_this_now(stack, page):
+def test_a_reconnected_stream_redraws_the_page_and_keeps_the_draft(stack, page):
     stack.emit_ready()
     stack.renderer.final("answer", 1)
     relay = Relay(int(stack.base.rsplit(":", 1)[1]))
     try:
+        n = _loads(page)
         page.goto(f"http://127.0.0.1:{relay.port}/?token={stack.token}")
         assert _wait(lambda: page.evaluate(CARDS) >= 1)
         before = page.evaluate(CARDS)
         page.fill("#input", "draft")
         relay.cut()
-        assert _wait(lambda: page.evaluate(CARDS) > before, timeout=12)
-        assert (
-            page.evaluate(CARDS) == 2 * before
-        )  # 기록 전체를 지금 화면 뒤에 덧그린다(F1)
+        assert _wait(
+            lambda: _loaded(page, n, 2), timeout=12
+        )  # 다시 열린 스트림 → 새로 그렸다
+        assert _wait(lambda: page.evaluate(CARDS) == before)
+        page.wait_for_timeout(500)
+        assert page.evaluate(CARDS) == before  # 덧그리지 않는다
+        assert page.input_value("#input") == "draft"
     finally:
         relay.close()
+
+
+def test_a_browser_that_blocks_storage_still_opens_and_redraws(stack, page):
+    """저장소가 막힌 브라우저 — 읽기만 해도 예외다. 글은 못 지켜도 페이지는 뜨고, 다시 붙으면 새로 그린다."""
+    stack.emit_ready()
+    stack.renderer.final("answer", 1)
+    page.add_init_script(
+        "Object.defineProperty(window, 'sessionStorage', "
+        "{get() { throw new DOMException('denied', 'SecurityError'); }});"
+    )
+    relay = Relay(int(stack.base.rsplit(":", 1)[1]))
+    try:
+        n = _loads(page)
+        page.goto(f"http://127.0.0.1:{relay.port}/?token={stack.token}")
+        assert _wait(lambda: page.evaluate(CARDS) >= 1)
+        before = page.evaluate(CARDS)
+        page.fill("#input", "draft")
+        relay.cut()
+        assert _wait(lambda: _loaded(page, n, 2), timeout=12)
+        assert _wait(lambda: page.evaluate(CARDS) == before)
+    finally:
+        relay.close()
+
+
+def test_eight_tabs_of_one_room_all_answer_when_the_earlier_ones_are_hidden(
+    stack, browser
+):
+    """M1 — 앞 탭을 숨기고 새 탭을 연다. 새 탭이 알리면 숨은 탭이 스트림을 놓아, 6번째 이후도 요청이 돌아온다."""
+    stack.emit_ready()
+    ctx = browser.new_context()
+    try:
+        pages = []
+        for _ in range(8):
+            if pages:
+                pages[-1].evaluate(HIDE, True)
+            page = ctx.new_page()
+            page.goto(stack.url, wait_until="domcontentloaded", timeout=6000)
+            page.wait_for_timeout(500)
+            assert page.evaluate(HEALTH) == 200, len(pages) + 1
+            pages.append(page)
+        pages[-1].evaluate(HIDE, True)
+        with pages[0].expect_navigation(
+            timeout=6000
+        ):  # 놓았던 첫 탭이 보이면 새로 그린다
+            pages[0].evaluate(HIDE, False)
+        assert pages[0].evaluate(HEALTH) == 200
+    finally:
+        ctx.close()

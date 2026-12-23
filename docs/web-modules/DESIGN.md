@@ -34,7 +34,7 @@
 | `knob_chips.js` | 노브 칩 렌더러 |
 | `mcp.js` | 🔌 MCP 상태 칩 |
 | `knob_popup.js` | 노브 칩 팝업 토글 |
-| `presence.js` | 탭 존재 비콘 |
+| `presence.js` | 탭과 스트림 — 다른 탭이 열리면 숨은 탭이 스트림을 놓는다, 보드의 "이 글의 탭이 있나" 에 답한다 |
 | `schedule.js` | ⏰ 예약 |
 | `web_sources.js` | 🌐 정보원 서랍 |
 

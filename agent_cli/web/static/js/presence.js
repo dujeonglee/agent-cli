@@ -1,21 +1,18 @@
-// ── Tab-presence beacon ─────────────────────
-// Every live web-UI tab holds one SSE connection out of the browser's
-// 6-connections-per-origin (HTTP/1.1) pool. Under agent-board's
-// board-proxy gateway ALL rooms share one origin, so the board's
-// dashboard gates "open a new room" on how many tabs are already
-// holding connections — it asks over a same-origin BroadcastChannel
-// and each tab answers here (the v7.2.0 confirm-starvation incident).
-// `path` lets the board spot "a tab for this room already exists"
-// (named-window reuse → no new connection → its gate is waived).
-// Operating premise (v7.7.0): rooms are ALWAYS opened through the
-// board, so the board-side gate is the only admission control — the
-// per-tab parking gate (v7.5/7.6) was dropped (Web Locks needs a
-// secure context the plain-http LAN deployment doesn't have, and
-// direct-URL entry is out of scope by policy). Direct per-port use:
-// each instance is its own origin, so the channel has no other
-// members and this stays inert.
+// ── 탭과 스트림 (v10.191.0) ─────────────────────
+// 탭마다 스트림(SSE) 하나가 브라우저의 "한 주소에 6개" 연결(HTTP/1.1) 가운데 하나를 잡는다. 같은 주소의 탭이
+// 6개가 되면 그 주소로 가는 요청이 모두 멈춘다 — 같은 방을 여러 탭으로 열 때, agent-board 의 board-proxy 에서는 모든
+// 방과 보드가 한 주소라 탭의 합으로.
+//
+// 규칙 하나: 탭이 열리면 같은 주소의 다른 탭에 알린다({type: "open"}). 그때 숨어 있던 탭은 스트림을 닫고, 다시
+// 보일 때 새로 그린다(sse.js 의 redraw — 다시 붙는 길). 세지 않는다. 탭 하나만 쓰면 아무것도 달라지지 않는다.
+//
+// ping → pong(path): agent-board 의 보드가 "이 글의 탭이 이미 있나" 를 묻는다(있으면 그 탭을 다시 쓴다).
+// BroadcastChannel 이 없는 브라우저에서는 아무것도 하지 않는다.
+import { es, redraw } from "./sse.js";
+
 if (typeof BroadcastChannel !== "undefined") {
   const ch = new BroadcastChannel("agentcli_tab_presence");
+  let released = false;
   ch.addEventListener("message", function (e) {
     const d = e.data || {};
     if (d.type === "ping") {
@@ -24,6 +21,13 @@ if (typeof BroadcastChannel !== "undefined") {
         nonce: d.nonce,
         path: location.pathname,
       });
+    } else if (d.type === "open" && document.visibilityState === "hidden" && !released) {
+      es.close();
+      released = true;
     }
   });
+  document.addEventListener("visibilitychange", function () {
+    if (released && document.visibilityState === "visible") redraw();
+  });
+  ch.postMessage({ type: "open" });
 }

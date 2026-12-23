@@ -19,7 +19,7 @@ import { $messages } from "./dom.js";
 let pinned = true;
 // 열 때(v10.8.1): 스냅샷이 다 재생될 때까지 타임라인을 숨기고 스크롤도 하지
 // 않는다 — 카드가 붙을 때마다 내려가는 모습 대신, `snapshot_end` 에서 한 번에
-// 맨 아래로 점프한 뒤 보여 준다. 재접속은 전체 리로드(es.onerror)라 같은 길.
+// 맨 아래로 점프한 뒤 보여 준다. 다시 접속하면 화면을 새로 그리므로(sse.js 의 redraw) 같은 길.
 let loading = true;
 document.body.classList.add("loading");
 export function revealAtBottom() {

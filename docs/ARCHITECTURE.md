@@ -350,7 +350,7 @@ agent_cli/
             ├── knob_chips.js    서버 노브 표에서 칩 렌더
             ├── knob_popup.js    노브 칩 팝업 토글
             ├── mcp.js           🔌 MCP 상태 칩(읽기 전용)
-            ├── presence.js      탭 존재 비콘(BroadcastChannel)
+            ├── presence.js      탭과 스트림(BroadcastChannel — 다른 탭이 열리면 숨은 탭이 놓는다)
             ├── schedule.js      ⏰ 예약 서랍·배지·놓친 예약 카드
             └── web_sources.js   🌐 정보원 서랍
 
