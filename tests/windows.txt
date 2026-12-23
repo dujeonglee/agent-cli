@@ -63,6 +63,7 @@ tests/code_index/test_c_resolution.py
 tests/code_index/test_callgraph.py
 tests/code_index/test_cpp.py
 tests/code_index/test_go.py
+tests/code_index/test_index_root.py
 tests/code_index/test_java.py
 tests/code_index/test_js_ts.py
 tests/code_index/test_kernel_version_default.py
