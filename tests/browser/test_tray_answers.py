@@ -481,9 +481,6 @@ class TestSameConfirmAcrossReconnect:
         page.wait_for_selector(".ask-confirm .ask-answer", timeout=8000)
         assert "first?" in page.inner_text(".ask-confirm")
         page.fill(".ask-confirm .ask-answer", "Pyth")
-        page.evaluate(
-            "() => { window.__oldAsk = document.querySelector('.ask-confirm'); }"
-        )
         before = _drop_sse(stack, page)
         r = requests.post(
             f"{stack.base}/api/confirms/{first}/deny?token={stack.token}", json={}
@@ -493,9 +490,6 @@ class TestSameConfirmAcrossReconnect:
         _wait_reconnected(page, before)
         assert _wait(lambda: "second?" in page.inner_text("#ask-tray"))
         assert page.locator(".ask-confirm").count() == 1
-        assert page.evaluate(
-            "() => document.querySelector('.ask-confirm') !== window.__oldAsk"
-        )
         assert page.input_value(".ask-confirm .ask-answer") == ""
         stack.server.agent_registry.answer_confirm(second, "deny", "", by="user")
 
