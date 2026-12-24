@@ -17,7 +17,8 @@ Mode dispatch:
 호출은 전부 색인할 것이 없는 곳에서 "0 symbols" 를 되풀이했다 (docs/tool-review/TRACKER.md).
 
 Indexed root resolution: walk up from cwd looking for an existing
-``.agent-cli/`` directory; fall back to cwd. DB lives at
+``.agent-cli/`` directory (the user-wide ``~/.agent-cli/`` does not
+count); fall back to cwd. DB lives at
 ``<root>/.agent-cli/code_index.db`` and is lazy-built on first access
 plus per-query incrementally refreshed by ``build()``'s sha1 path.
 
@@ -53,7 +54,7 @@ from agent_cli.code_index.languages import (
 )
 from agent_cli.code_index.preproc import with_default_version
 from agent_cli.code_index.schema import NAME_KINDS, REF_KINDS
-from agent_cli.paths import path_text
+from agent_cli.paths import path_text, user_dir
 from agent_cli.tools import _confine, _sensitive
 from agent_cli.tools.base import Tool, file_name_refusal, in_use_refusal
 from agent_cli.tools.read_file import format_hashlines_range
@@ -79,10 +80,14 @@ def _resolve_index_root() -> Path:
     Using an existing ``.agent-cli/`` as the anchor lets multi-subdir
     project layouts work: running ``agent-cli`` from ``src/`` still
     shares an index with a previous run from the project root.
+
+    전역 설정 폴더(`user_dir`)는 프로젝트 표시가 아니라 지나간다 — 표시로 읽으면 홈 아래 아무 폴더에서나 홈 전체를
+    색인한다. cwd 가 바로 그 자리(홈)면 cwd 다.
     """
     cwd = Path.cwd()
+    home = user_dir().parent.resolve()
     for d in [cwd, *cwd.parents]:
-        if (d / ".agent-cli").is_dir():
+        if (d / ".agent-cli").is_dir() and (d == cwd or d.resolve() != home):
             return d
     return cwd
 

@@ -63,6 +63,7 @@ tests/code_index/test_c_resolution.py
 tests/code_index/test_callgraph.py
 tests/code_index/test_cpp.py
 tests/code_index/test_go.py
+tests/code_index/test_index_root.py
 tests/code_index/test_java.py
 tests/code_index/test_js_ts.py
 tests/code_index/test_kernel_version_default.py
@@ -86,7 +87,7 @@ tests/test_monitor_text_windows.py
 tests/test_sensitive_identity_windows.py
 # browser: 드라이브 경로는 로컬 파일
 tests/test_browser_windows.py
-# 색인: 민감 폴더 건너뛰기 — \\ 뿌리·정션
+# 색인: 민감 폴더 건너뛰기(\\ 뿌리)·정션으로 들어가지 않기
 tests/test_code_index_sensitive_skip_windows.py
 tests/test_sensitive_identity.py
 tests/test_sensitive_path_tools.py

@@ -609,7 +609,7 @@ v10.66.0 부터 있던 `python` 도구(호출 사이에 변수·데이터가 남
   `a network or device path whose identity cannot be checked` 로 묻습니다. 아무것도 없는 자리(닿지 않는 서버·없는
   경로)는 묻지 않습니다 — 도구가 어차피 실패합니다. 로컬 드라이브 경로는 정체를 보지 않습니다(종전과 같은 비용).
 - **색인은 사전에 걸리는 폴더·파일을 담지 않습니다 (v10.190.28)**: `code_index` 가 작업 폴더를 색인할 때(홈을
-  작업 폴더로 연 경우 `~/.ssh` 안의 코드 파일, 그런 곳을 가리키는 링크·정션) 묻지 않고 조용히 뺍니다. 이미 든 행은
+  작업 폴더로 연 경우 `~/.ssh` 안의 코드 파일, 그런 파일을 가리키는 링크) 묻지 않고 조용히 뺍니다. 이미 든 행은
   다음 갱신에서 지워집니다. 판정은 확인과 같은 사전입니다 — 보통의 프로젝트 폴더에서는 뿌리 한 번만 봅니다.
 - **셸 명령의 경로는 셸처럼 펼친 뒤 봅니다 (v10.190.30)**: `shell`·`monitor` 명령에서 셸이 실행 전에 펼치는 것
   가운데 하니스가 같은 값을 아는 것 — 단어 맨 앞의 `~`, `$HOME`·`${HOME}`, 중괄호(`~/.ssh/{config,id_rsa}`·
@@ -1653,10 +1653,11 @@ code_index 는 읽기 전용(파일 안 씀)이고, **한 op 가 한 query**를 
 
 #### 인덱스 root 결정 + 가지치기
 
-- **Root**: cwd 또는 가장 가까운 조상 디렉토리 중 `.agent-cli/` 가 있는 곳. 없으면 cwd 사용 (`.agent-cli/` 자동 생성).
+- **Root**: cwd 또는 가장 가까운 조상 디렉토리 중 `.agent-cli/` 가 있는 곳. 홈의 `~/.agent-cli/` 는 전역 설정 폴더라 치지 않습니다(v10.191.1 — 종전엔 홈 아래 아무 폴더에서나 홈 전체를 색인했습니다; cwd 가 홈이면 홈입니다). 없으면 cwd 사용 (`.agent-cli/` 자동 생성).
 - **DB**: `<root>/.agent-cli/code_index.db`. `.gitignore` 기본 패턴이 이미 `.agent-cli/` 를 덮음.
 - **SQLite 백엔드 자동 폴백 (Linux)**: stdlib `sqlite3` 가 없는 CPython 빌드 (예: `--without-sqlite` 로 빌드된 잠금 서버) 에선 `agent_cli/code_index/_sqlite.py` shim 이 `pysqlite3-binary` 휠로 자동 폴백. macOS / Windows 는 stdlib `sqlite3` 가 사실상 항상 존재해서 wheel 설치 X — pyproject 의 `sys_platform == 'linux'` marker 가 Linux 에서만 폴백 휠을 끌어들임.
 - **자동 prune 디렉토리**: `.git`/`.hg`/`.svn`, `.agent-cli`/`.claude`, `.venv`/`venv`/`env`, `__pycache__`/`.pytest_cache`/`.ruff_cache`/`.mypy_cache`, `node_modules`, `build`/`dist`/`target`, `.tox`. 인덱스 폭주 방지.
+- **링크인 폴더로는 들어가지 않습니다**: 심볼릭 링크, 그리고 Windows 의 정션·마운트 지점(v10.191.1 — 종전엔 정션으로 들어가, 자기 자신을 가리키는 `AppData\Local\Application Data` 에서 끝없이 내려가다 `[WinError 3]` 로 실패했습니다). 그 안의 코드를 색인하려면 그 폴더에서 agent-cli 를 여세요.
 
 #### Scope 경계 — index-scoped vs per-file
 

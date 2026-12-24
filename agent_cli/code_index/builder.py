@@ -115,9 +115,9 @@ def iter_source_files(root: Path, skip: SkipFilter | None = None):
     worktree dirs that have no business being in the index.
 
     ``skip`` 가 있으면 그것이 빼라는 폴더·파일도 담지 않는다(묻지 않고 조용히 — ``_SKIP_DIRS`` 처럼). 링크인가는
-    걸음이 이미 가진 항목 정보로(`osdep.is_link_entry`, stat 을 더 하지 않는다). 순서와 링크 폴더를 따라 들어가지 않는
-    규칙은 종전의 ``os.walk(topdown=True)`` 와 같다 — 폴더마다 이름순 파일 뒤에 이름순 하위 폴더, 심볼릭 링크 폴더로는
-    들어가지 않는다(정션은 종전처럼 들어간다 — 사전에 걸리면 빠진다).
+    걸음이 이미 가진 항목 정보로(`osdep.is_link_entry`, stat 을 더 하지 않는다). 순서는 폴더마다 이름순 파일 뒤에
+    이름순 하위 폴더. 링크인 폴더로는 들어가지 않는다 — Windows 의 정션도 링크다(자기 자신이나 조상을 가리키면 걸음이
+    끝나지 않는다).
     """
     exts = set(get_supported_extensions())
     yield from _walk_sources(root, exts, skip)
@@ -142,9 +142,10 @@ def _walk_sources(d: Path, exts: set[str], skip: SkipFilter | None):
         if p.suffix in exts and not (skip and skip(e.path, osdep.is_link_entry(e))):
             yield p
     for e in dirs:
-        if e.name in _SKIP_DIRS or e.is_symlink():
+        if e.name in _SKIP_DIRS:
             continue
-        if skip and skip(e.path, osdep.is_link_entry(e)):
+        link = osdep.is_link_entry(e)
+        if link or (skip and skip(e.path, link)):
             continue
         yield from _walk_sources(Path(e.path), exts, skip)
 
