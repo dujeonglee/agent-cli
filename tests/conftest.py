@@ -63,6 +63,23 @@ def pytest_unconfigure(config):
     shutil.rmtree(_HYPOTHESIS_HOME, ignore_errors=True)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _no_project_above_the_temp_folder(tmp_path_factory):
+    """임시 폴더의 위쪽에 ``.agent-cli/`` 가 있으면 시작하지 않는다.
+
+    code_index 는 cwd 에서 위로 올라가며 ``.agent-cli/`` 를 찾는다. Windows 의 임시 폴더는 홈 아래라,
+    홈을 바꾼 테스트가 진짜 홈을 프로젝트로 보고 통째로 색인한다.
+    """
+    base = tmp_path_factory.getbasetemp().resolve()
+    for d in base.parents:
+        if (d / ".agent-cli").is_dir():
+            pytest.exit(
+                f"The test temp folder {base} is inside {d}, which has a .agent-cli/ folder. "
+                "Set PYTEST_DEBUG_TEMPROOT to an existing folder outside it.",
+                returncode=2,
+            )
+
+
 # 가드가 보는 자리 — cwd 가 아니라 이 파일 위치에서 구한다(cwd 를 옮긴 테스트도 본다).
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 

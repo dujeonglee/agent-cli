@@ -2428,6 +2428,8 @@ agent_cli/
 pytest tests/ -v
 ```
 
+임시 폴더의 위쪽에 `.agent-cli/` 가 있으면 시작하지 않습니다(종료 코드 `2`) — agent-cli 를 쓰는 Windows 컴퓨터는 `PYTEST_DEBUG_TEMPROOT` 를 홈 밖의 있는 폴더(예: `C:\pytest-tmp`)로 정하고 돌리세요.
+
 엔진(`agent_cli.loop.run.run_loop(kind, start, ctx)`)은 루프 종류를 받는다. 종류 없이 부품(provider·capabilities·model·ports·ctx)으로 엔진을 돌리거나 세우는 테스트는 `tests/loopkit.py` 의 `run_loop(...)`·`make_loop(...)` 를 쓴다 — 정적 바인딩과 맨 종류를 거기서 만든다. 협력자(`ToolBridge`·`TurnDispatcher`·`LLMCaller`)를 루프 없이 세우는 테스트의 설정은 `make_config(...)`.
 
 ### omlx 통합 테스트 (실 서버 필요)

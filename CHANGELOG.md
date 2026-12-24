@@ -327,6 +327,12 @@
 > 들어가지 않습니다. 종전엔 자기 자신을 가리키는 `AppData\Local\Application Data` 로 끝없이 내려가다 `[WinError 3]` 로
 > 실패했습니다. Linux·macOS 는 본디 심볼릭 링크 폴더로 들어가지 않았고 그대로입니다. agent-board 는 바뀌지 않습니다.
 
+> **v10.191.2 — Windows 에서 깨진 색인 파일을 스스로 다시 만든다.** `.agent-cli/code_index.db` 가 0바이트이거나 SQLite
+> 파일이 아니거나 `meta` 표가 없으면, 빌더가 그 파일을 연 채 새 색인을 바꿔 넣으려 해 Windows 에서는 손으로 지울 때까지
+> `code_index` 가 `[WinError 5]` 로 실패했습니다. 이제 연 색인은 언제나 바꿔 넣기 전에 닫습니다. Linux·macOS 의 동작은
+> 그대로입니다. 시험: 임시 폴더의 위쪽에 `.agent-cli/` 가 있으면 시작하지 않습니다 — `PYTEST_DEBUG_TEMPROOT` 로 옮기세요
+> (docs/REFERENCE.md "테스트"). agent-board 는 바뀌지 않습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야
