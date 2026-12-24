@@ -183,7 +183,7 @@ def build(
 
     # 이 빌드가 연 옛 색인(`cand`, 재사용하면 `old_store` 와 같은 것)은 빌드가 어떻게 나가든 닫는다 — 바뀐 것이 없어
     # 일찍 돌아가는 길·정상 끝·도중 예외 모두(Windows 는 열린 파일 위로 다음 갱신의 새 색인을 바꿔 넣지 못한다, 3-9c).
-    # 바꿔 넣기 전의 닫기(아래 `old_store.close()`)는 그대로 — 두 번 닫아도 된다.
+    # 바꿔 넣기 전의 닫기(아래 `cand.close()`)는 그대로 — 두 번 닫아도 된다.
     cand: IndexStore | None = None
     try:
         # Try to load existing index for reuse
@@ -440,10 +440,10 @@ def build(
             resolve_files(conn, targets)
             resolved_counts["files"] = len(targets)
 
-        # 바꿔 넣기 전에 옛 색인을 읽던 연결을 닫는다 — Windows 는 열린 파일 위로 바꿔 넣지 못한다(``PermissionError``,
+        # 바꿔 넣기 전에 옛 색인의 연결을 닫는다(읽지 못한 깨진 색인도) — Windows 는 열린 파일 위로 바꿔 넣지 못한다(``PermissionError``,
         # 3-9 VM). 여기부터는 옛 색인을 파일 경로로만 읽는다(``copy_from`` 의 ATTACH).
-        if old_store is not None:
-            old_store.close()
+        if cand is not None:
+            cand.close()
         write_sqlite_index(
             out_path,
             out,

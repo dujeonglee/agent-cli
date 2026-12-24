@@ -138,8 +138,9 @@ def _no_meta_table(db):
 
 
 @pytest.mark.parametrize("damage", [_empty, _not_sqlite, _no_meta_table])
-def test_a_rebuild_over_a_broken_index(ws, monkeypatch, damage):
-    """읽히지 않는 옛 색인 위로 다시 만들 때 — 지금은 그 파일을 쥔 채 바꿔 넣는다."""
+def test_a_rebuild_over_a_broken_index_closes_it_first(ws, monkeypatch, damage):
+    """읽히지 않는 옛 색인 위로 다시 만들 때도 바꿔 넣기 전에 닫는다(v10.191.2 — 종전엔 쥔 채 바꿔 넣어, Windows 에서
+    그 파일을 손으로 지울 때까지 ``WinError 5`` 로 실패했다)."""
     db = ws / ".db"
     build(ws, db, verbose=False, defs_path=None)
     damage(db)
@@ -152,5 +153,5 @@ def test_a_rebuild_over_a_broken_index(ws, monkeypatch, damage):
 
     monkeypatch.setattr(osdep, "replace", replace)
     stats = build(ws, db, verbose=False, defs_path=None)
-    assert held == [True]
+    assert held == [False]
     assert stats["changed"] == 2 and stats["reused"] == 0
