@@ -1043,6 +1043,8 @@ pytest tests/ -m omlx_integration  # 실 서버 필요
 (`tests/cwd_guard.py`) 새 항목이 생기면 그 테스트를 실패시킨다. 저장소에 쓰는 테스트는 `monkeypatch.chdir(tmp_path)` 나 자기 격리 픽스처로 돈다.
 hypothesis 는 예제 DB 를 끄고 홈을 수트 임시 디렉터리로 옮긴다. 가드는 테스트 밖(종료 시 `atexit`)의 쓰기는 못 본다 — 수트 뒤 `git status --short --ignored` 로 본다.
 
+**임시 폴더 위쪽에 `.agent-cli/` 가 있으면 시작하지 않는다**: 홈을 바꾼 테스트가 진짜 홈을 색인한다(Windows 의 임시 폴더는 홈 아래다). `PYTEST_DEBUG_TEMPROOT` 로 옮긴다.
+
 ---
 
 ## 11. CLI 명령어 레퍼런스
