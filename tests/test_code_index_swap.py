@@ -120,3 +120,37 @@ def test_a_build_that_fails_midway_closes_the_old_index(ws, monkeypatch, nogc):
     with pytest.raises(RuntimeError):
         build(ws, ws / ".db", verbose=False, defs_path=None)
     assert len(opened) == 1 and not _open(opened[0])
+
+
+def _empty(db):
+    db.write_bytes(b"")
+
+
+def _not_sqlite(db):
+    db.write_bytes(b"not a database" * 100)
+
+
+def _no_meta_table(db):
+    conn = sqlite3.connect(str(db))
+    conn.execute("DROP TABLE meta")
+    conn.commit()
+    conn.close()
+
+
+@pytest.mark.parametrize("damage", [_empty, _not_sqlite, _no_meta_table])
+def test_a_rebuild_over_a_broken_index(ws, monkeypatch, damage):
+    """읽히지 않는 옛 색인 위로 다시 만들 때 — 지금은 그 파일을 쥔 채 바꿔 넣는다."""
+    db = ws / ".db"
+    build(ws, db, verbose=False, defs_path=None)
+    damage(db)
+    opened = _opened_by_build(monkeypatch)
+    real_replace, held = osdep.replace, []
+
+    def replace(src, dst):
+        held.extend(_open(store) for store in opened)
+        real_replace(src, dst)
+
+    monkeypatch.setattr(osdep, "replace", replace)
+    stats = build(ws, db, verbose=False, defs_path=None)
+    assert held == [True]
+    assert stats["changed"] == 2 and stats["reused"] == 0
