@@ -205,8 +205,6 @@ def build(
                     invalidation_reason = "root path differs"
                 else:
                     old_store = cand
-                if old_store is None:
-                    cand.close()
             except Exception as e:
                 invalidation_reason = f"could not read old index: {e}"
         elif force_full:
