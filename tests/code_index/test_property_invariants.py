@@ -11,6 +11,7 @@ the same data as `all_symbols` / `all_refs` when not filtered.
 from __future__ import annotations
 
 import string
+from contextlib import closing
 from pathlib import Path
 
 from hypothesis import HealthCheck, given, settings
@@ -179,7 +180,7 @@ class TestRoundTripInvariants:
         syms1 = sorted(s.items() for s in idx1.all_symbols())
         refs1 = sorted(r.items() for r in idx1.all_refs())
         # Reopen the same DB.
-        idx2 = load_index(tmp_path / ".db")
+        idx2 = handed_index(tmp_path / ".db")
         syms2 = sorted(s.items() for s in idx2.all_symbols())
         refs2 = sorted(r.items() for r in idx2.all_refs())
         assert syms1 == syms2
@@ -219,17 +220,17 @@ class TestIncrementalNoOpInvariant:
         (tmp_path / "sample.py").write_text(source)
         out = tmp_path / ".db"
         build(tmp_path, out, defs_path=None, verbose=False, force_full=True)
-        first = load_index(out)
-        first_syms = sorted(s.items() for s in first.all_symbols())
-        first_refs = sorted(r.items() for r in first.all_refs())
+        with closing(load_index(out)) as first:
+            first_syms = sorted(s.items() for s in first.all_symbols())
+            first_refs = sorted(r.items() for r in first.all_refs())
 
         # Second build, NOT force_full — sha1 matches, every file
         # should be reused from the existing index. Result equality is
         # the invariant.
         build(tmp_path, out, defs_path=None, verbose=False, force_full=False)
-        second = load_index(out)
-        second_syms = sorted(s.items() for s in second.all_symbols())
-        second_refs = sorted(r.items() for r in second.all_refs())
+        with closing(load_index(out)) as second:
+            second_syms = sorted(s.items() for s in second.all_symbols())
+            second_refs = sorted(r.items() for r in second.all_refs())
 
         assert first_syms == second_syms
         assert first_refs == second_refs

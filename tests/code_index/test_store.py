@@ -9,6 +9,7 @@ across exact / absolute / bare-basename / suffix / ambiguous shapes
 from __future__ import annotations
 
 from collections import Counter
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -181,7 +182,8 @@ class TestResolutionQueries:
         (tmp_path / "b.py").write_text("from a import t\n\n\ndef b():\n    t()\n")
         db = tmp_path / ".db"
         build(tmp_path, db, defs_path=None, verbose=False)
-        (before,) = load_index(db).definitions("t")
+        with closing(load_index(db)) as store:
+            (before,) = store.definitions("t")
         (tmp_path / "a.py").write_text("# moved down\n\n\ndef t():\n    pass\n")
         build(tmp_path, db, defs_path=None, verbose=False)
         store = load_index(db)

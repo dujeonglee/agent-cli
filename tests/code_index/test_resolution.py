@@ -16,6 +16,7 @@ Three kinds of evidence:
 
 from __future__ import annotations
 
+import os
 import shutil
 from contextlib import closing
 from pathlib import Path
@@ -139,7 +140,7 @@ def _oracle_mismatches(store, root: Path) -> list:
                 (path,),
             )
         )
-        src = (root / path).read_text()
+        src = (root / path).read_text(encoding="utf-8")
         verdicts = py_oracle.classify(src, path, [(ln, n) for ln, n, _ in rows])
         for line, name, res in rows:
             want = verdicts.get((line, name))
@@ -287,7 +288,7 @@ def test_incremental_equals_full_rebuild(tmp_path, edit):
     if change is None:
         p.unlink()
     else:
-        p.write_text(change(p.read_text()))
+        p.write_text(change(p.read_text(encoding="utf-8")), encoding="utf-8")
     stats = build(root, inc, defs_path=None, verbose=False)
     full = tmp_path / "full.db"
     build(root, full, defs_path=None, verbose=False, force_full=True)
@@ -699,6 +700,10 @@ def test_review_edits_incremental_equals_full(tmp_path, case):
     inc = tmp_path / "inc.db"
     build(root, inc, defs_path=None, verbose=False)
     _tree(root, edits)
+    # 크기가 같은 편집도 mtime 으로 갈리게 — 파일 시각의 눈금이 거친 OS 가 있다
+    for rel in edits:
+        st = (root / rel).stat()
+        os.utime(root / rel, ns=(st.st_atime_ns, st.st_mtime_ns + 10**9))
     for rel in deletes:
         (root / rel).unlink()
     build(root, inc, defs_path=None, verbose=False)
@@ -982,6 +987,6 @@ def test_the_oracle_compares_enough(tmp_path):
                     (path,),
                 )
             )
-            src = (FIXTURES / lang / path).read_text()
+            src = (FIXTURES / lang / path).read_text(encoding="utf-8")
             total += len(py_oracle.classify(src, path, rows))
     assert total >= 40, total

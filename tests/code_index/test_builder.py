@@ -13,12 +13,14 @@ fixture mutation pitfalls.
 from __future__ import annotations
 
 import json
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
 from agent_cli.code_index import build, load_index
 from agent_cli.code_index._sqlite import sqlite3
+from tests.code_index.helpers import close_handed, handed_index
 
 # ----- small helpers ----------------------------------------------------------
 
@@ -40,8 +42,9 @@ def _build(root: Path, db: Path, **kw) -> object:
     """Wrapper that calls ``build`` with verbose=False and defs_path=None."""
     kw.setdefault("verbose", False)
     kw.setdefault("defs_path", None)
+    close_handed(db)
     build(root, db, **kw)
-    return load_index(db)
+    return handed_index(db)
 
 
 # ----- full build ------------------------------------------------------------
@@ -175,8 +178,8 @@ class TestStatFirstRefresh:
         _write(tmp_path / "c.py", "def helper():\n    pass\n")
         db = tmp_path / ".db"
         build(tmp_path, db, defs_path=None, verbose=False)
-        full = load_index(db)
-        full_refs = sorted(r.items() for r in full.all_refs())
+        with closing(load_index(db)) as full:
+            full_refs = sorted(r.items() for r in full.all_refs())
         _write(tmp_path / "b.py", "def beta2():\n    pass\n")
         stats = build(tmp_path, db, defs_path=None, verbose=False)
         assert stats["changed"] == 1 and stats["reused"] == 2 and stats["removed"] == 0
@@ -201,7 +204,8 @@ class TestStatFirstRefresh:
         _write(tmp_path / "a.py", "def alpha():\n    later()\n")
         db = tmp_path / ".db"
         build(tmp_path, db, defs_path=None, verbose=False)
-        before = load_index(db).find_refs(name="later")
+        with closing(load_index(db)) as idx:
+            before = idx.find_refs(name="later")
         _write(tmp_path / "b.py", "def later():\n    pass\n")
         stats = build(tmp_path, db, defs_path=None, verbose=False)
         assert stats["changed"] == 1 and stats["affected"] == 1
@@ -269,11 +273,11 @@ class TestInvalidation:
     def test_force_full_rebuild_ignores_reusable_index(self, tmp_path):
         _write(tmp_path / "a.py", "def alpha():\n    pass\n")
         idx1 = _build(tmp_path, tmp_path / ".db")
+        names_before = {s["name"] for s in idx1.all_symbols()}
         # Assert the rebuild succeeded functionally: with the same file
         # content and ``force_full=True``, symbols come back identical
         # (proving the rebuild ran without erroring out).
         idx2 = _build(tmp_path, tmp_path / ".db", force_full=True)
-        names_before = {s["name"] for s in idx1.all_symbols()}
         names_after = {s["name"] for s in idx2.all_symbols()}
         assert names_after == names_before
         # The built_at field is rewritten — it's either equal (sub-second
@@ -368,7 +372,8 @@ class TestPreprocFingerprintInvalidation:
             verbose=False,
             undef_unknown_configs=False,
         )
-        before_fp = load_index(tmp_path / ".db").meta.get("preproc_fingerprint")
+        with closing(load_index(tmp_path / ".db")) as idx:
+            before_fp = idx.meta.get("preproc_fingerprint")
 
         # Change the defs file content — different unifdef flag set →
         # different sorted-joined hash input → different fingerprint.

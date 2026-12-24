@@ -279,6 +279,8 @@ class TestReaderConsistency:
                 except BaseException as e:
                     reader_errors.append(e)
                     return
+                # 쉬지 않으면 파일을 놓는 틈이 없어 Windows 에서 바꿔 넣기가 끝내 거절된다
+                stop.wait(0.001)
 
         reader_thread = threading.Thread(target=reader)
         reader_thread.start()
