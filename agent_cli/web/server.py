@@ -159,13 +159,23 @@ def _read_span(path: Path, span: range):
             yield chunk
 
 
-def media_file_response(path: Path, mime: str, range_header: str | None) -> Response:
+def _names_etag(header: str | None, etag: str) -> bool:
+    """``If-None-Match`` 가 ``etag`` 를 담는가 — 쉼표 목록이고, 압축하는 중계가 붙이는 약한 표시(``W/``)는 뗀다."""
+    return etag in [t.strip().removeprefix("W/") for t in (header or "").split(",")]
+
+
+def media_file_response(
+    path: Path, mime: str, range_header: str | None, *, etag: str
+) -> Response:
     """매체 파일 하나의 응답 — 범위 요청을 하니스가 직접 처리한다(설치된 Starlette 의 판과 무관하게 같은 동작:
     ``FileResponse`` 는 판에 따라 ``Range`` 를 처리하기도 안 하기도 한다). 200·206 은 디스크에서 청크로 흘리고
-    ``Accept-Ranges: bytes``·정확한 ``Content-Length``, 416 은 ``Content-Range: bytes */크기``. 그림도 같은 길."""
+    ``Accept-Ranges: bytes``·정확한 ``Content-Length``, 416 은 ``Content-Range: bytes */크기``. 그림도 같은 길.
+    ``etag`` 는 내용이 정해진 주소(``v=<sha256>``)의 것, 아니면 빈 문자열 (v10.194.0)."""
     size = path.stat().st_size
     span = requested_span(range_header, size)
     headers = {**_NO_CACHE_HEADERS, "Accept-Ranges": "bytes"}
+    if etag:
+        headers["ETag"] = etag
     if span is not None and not span:
         headers["Content-Range"] = f"bytes */{size}"
         return Response(status_code=416, headers=headers)
@@ -1501,11 +1511,18 @@ def create_app(server: WebServer) -> FastAPI:
         ``v`` (v10.101.0) = 참조의 ``sha256``: 그 내용의 보관본을 주고, 보관본이
         없으면 해시가 맞는 원본만 준다 — 바뀌었으면 404. 카드는 그때의 매체를
         그린다(지금 파일의 새 내용이 옛 카드에 나오지 않는다). ``v`` 가 없으면
-        (마크다운 그림 — 참조가 없다) 지금 파일."""
+        (마크다운 그림 — 참조가 없다) 지금 파일. 해시가 곧 내용이라 ``v`` 는 그대로
+        ``ETag`` 이고, 브라우저가 그것을 이미 가졌으면(``If-None-Match``) 파일을 찾지도
+        않고 304 다 (v10.194.0 — 방을 다시 그릴 때 썸네일이 다시 내려오지 않는다)."""
         p = server._safe_workspace_path(path)
+        etag = f'"{v}"' if v else ""
         if v:
             if not _SHA256_RE.fullmatch(v):
                 raise HTTPException(status_code=400, detail="v must be a sha256")
+            if _names_etag(request.headers.get("if-none-match"), etag):
+                return Response(
+                    status_code=304, headers={**_NO_CACHE_HEADERS, "ETag": etag}
+                )
             ref = _media.MediaRef(path=str(p), mime="", bytes=0, sha256=v)
             got = _media.resolve_file(ref)
             if isinstance(got, str):
@@ -1516,7 +1533,7 @@ def create_app(server: WebServer) -> FastAPI:
         mime = _media.sniff_file(p)
         if mime is None:
             raise HTTPException(status_code=400, detail=_media.NOT_MEDIA)
-        return media_file_response(p, mime, request.headers.get("range"))
+        return media_file_response(p, mime, request.headers.get("range"), etag=etag)
 
     # ── Changes 패널 (v10.137.0, docs/snapshot/DESIGN.md §7) ──
     # 얇다: 세션의 스냅샷 저장소(runtime 이 만든 것 — 여기서는 만들지 않는다)의 메서드를

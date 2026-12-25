@@ -3735,12 +3735,45 @@ class TestMediaETag:
         sha = media.make_ref(shot).sha256
         return shot, sha, "/api/workspace/file?token=testtoken&path=shot.png"
 
-    def test_versioned_media_is_sent_again_every_time(
-        self, server_and_client, tmp_path
+    @pytest.mark.parametrize("form", ['"{}"', 'W/"{}"', '"other", "{}"'])
+    def test_a_known_version_is_304_without_opening_the_file(
+        self, server_and_client, tmp_path, monkeypatch, form
     ):
+        from agent_cli import media
+
         server, _, client = server_and_client
         _shot, sha, url = self._shot(server, tmp_path)
-        r = client.get(f"{url}&v={sha}", headers={"If-None-Match": f'"{sha}"'})
+        first = client.get(f"{url}&v={sha}")
+        assert first.status_code == 200 and first.headers["etag"] == f'"{sha}"'
+
+        def opened(*_a):
+            raise AssertionError("the file was looked up")
+
+        monkeypatch.setattr(media, "resolve_file", opened)
+        monkeypatch.setattr(media, "sniff_file", opened)
+        r = client.get(f"{url}&v={sha}", headers={"If-None-Match": form.format(sha)})
+        assert r.status_code == 304 and r.content == b""
+        assert r.headers["etag"] == f'"{sha}"'
+        assert r.headers["cache-control"] == first.headers["cache-control"]
+
+    def test_another_version_is_sent_whole(self, server_and_client, tmp_path):
+        server, _, client = server_and_client
+        shot, sha, url = self._shot(server, tmp_path)
+        r = client.get(f"{url}&v={sha}", headers={"If-None-Match": f'"{"0" * 64}"'})
+        assert r.status_code == 200 and r.content == shot.read_bytes()
+
+    def test_a_range_of_a_version_carries_the_tag(self, server_and_client, tmp_path):
+        server, _, client = server_and_client
+        shot, sha, url = self._shot(server, tmp_path)
+        r = client.get(f"{url}&v={sha}", headers={"Range": "bytes=0-3"})
+        assert r.status_code == 206 and r.content == shot.read_bytes()[:4]
+        assert r.headers["etag"] == f'"{sha}"'
+
+    def test_without_a_version_there_is_no_tag(self, server_and_client, tmp_path):
+        """``v`` 없는 주소의 내용은 바뀔 수 있다 — 종전대로 태그 없이 전체."""
+        server, _, client = server_and_client
+        _shot, sha, url = self._shot(server, tmp_path)
+        r = client.get(url, headers={"If-None-Match": f'"{sha}"'})
         assert r.status_code == 200 and "etag" not in r.headers
 
 
