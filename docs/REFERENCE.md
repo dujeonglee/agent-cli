@@ -350,7 +350,7 @@ agent-cli run "task" -m gpt-4o-mini
 | `AGENT_CLI_TOP_P` | — | 샘플링 top_p (0~1) — 매 LLM 요청에 실린다 (v10.69.0). 미설정 = 보내지 않음: `models.json` 엔트리의 `top_p` → 서버 기본. `--top-p` 또는 웹 🎲 칩 |
 | `AGENT_CLI_IMAGE_MAX_EDGE` | — | 보내기 전 긴 변 상한(픽셀) — 넘으면 축소 (기본 `2048`, `0`=축소 없음; v10.59.0) |
 | `AGENT_CLI_GRAMMAR` | — | 디코딩 문법 제약: `off` 로 끔 (미설정/`on` = 기본 켬). web UI 📐 노브의 headless 대응. 켜기는 `models.json` 에 `supports_grammar: true` 로 **기록된** 모델에서만 효력 — 미지원(false)·미확인(키 없음) 모델엔 어떤 값으로도 켜지지 않는다 (v9.24.0). 호출을 서버가 파싱하는 방언(`native_fc`)에는 문법이 없어, 지원 기록과 무관하게 실리지 않고 📐 칩은 그 사유로 잠긴다 (v10.193.0) |
-| `AGENT_CLI_STREAM_IDLE_TIMEOUT_S` | — | 스트림 무진전(no-token) 한도 초 — 마지막 토큰 이후 N초 무진전이면 재접속·재전송 (keep-alive 는 진전 아님; 본문이 한 바이트도 오지 않는 흐름에서도 그 시각에 끊는다 — v10.190.21). 0=끔, 기본 600. `--stall` 또는 웹 ⏳ 노브로 세션 중 변경 (v8.55.0) |
+| `AGENT_CLI_STREAM_IDLE_TIMEOUT_S` | — | 스트림 무진전(no-token) 한도 초 — 마지막 토큰 이후 N초 무진전이면 재접속·재전송 (keep-alive 는 진전 아님; 본문이 한 바이트도 오지 않는 흐름에서도 그 시각에 끊는다 — v10.190.21). 0=끔 또는 60~3600, 기본 600. `--stall` 또는 웹 ⏳ 노브로 세션 중 변경 (v8.55.0) |
 | `AGENT_CLI_STREAM_MAX_ATTEMPTS` | — | 무진전 시 **총** 전송 횟수(첫 전송 포함), 1~10, 기본 4. 최대 대기 = 한도 × 이 값. `--stall-attempts` 또는 웹 ⏳ 노브로 세션 중 변경 (v8.60.0) |
 | `AGENT_CLI_COMPACTION_RATIO` | — | 컨텍스트 압축 목표 비율 (0.5~1.0, 기본 1.0 — 창에 잘릴 때만 압축, v10.11.0). 낮을수록 일찍·자주 압축. `--compaction-ratio` 또는 웹 🗜️ 노브로 세션 중 변경 (v8.61.0) |
 | `AGENT_CLI_MAX_AGENTS` | — | 동시 생존 서브에이전트 상한 (0 = 무제한, 기본 10). 멈추는 중인 에이전트는 세지 않으므로, 지운 에이전트가 하던 도구를 마치는 동안은 도는 수가 상한을 잠깐 넘을 수 있습니다 (v10.194.0). `--max-agents` 또는 웹 👥 노브로 세션 중 변경 (v8.61.0) |
@@ -681,7 +681,7 @@ agent-cli run "task description" [options]
 | `--api-key` | API 키 — 고른 서버의 값을 덮는다 | 서버의 값 → `OPENAI_API_KEY`·`ANTHROPIC_API_KEY` |
 | `-n, --max-turns` | 최대 턴 (0=무제한) | `0` |
 | `--max-depth` | 중첩 깊이 (agent + skill 합산). 한계 도달 시 두 도구 모두 자동 비활성. | `2` |
-| `--stall` | 스트림 무진전 한도 — `600`(초)·`10m`(분)·`0`(끔) (env `AGENT_CLI_STREAM_IDLE_TIMEOUT_S`, 웹 ⏳ 칩의 첫 입력) | `10m` |
+| `--stall` | 스트림 무진전 한도 — `600`(초)·`10m`(분)·`0`(끔), 60초~1시간 (env `AGENT_CLI_STREAM_IDLE_TIMEOUT_S`, 웹 ⏳ 칩의 첫 입력) | `10m` |
 | `--stall-attempts` | 무진전 시 **총** 전송 횟수(첫 전송 포함, 1~10). 최대 대기 = `--stall` × 이 값 (env `AGENT_CLI_STREAM_MAX_ATTEMPTS`, 웹 ⏳ 칩의 둘째 입력; 한도 0 이면 잠김) | `4` |
 | `--compaction-ratio` | 컨텍스트 압축 목표 비율 (0.5~1.0). 1.0 = 생성이 창에 잘릴 때만 압축. 낮을수록 일찍 압축 (env `AGENT_CLI_COMPACTION_RATIO`, 웹 🗜️ 슬라이더) | `1.0` |
 | `--max-agents` | 동시 생존 서브에이전트 상한 (0 = 무제한) (env `AGENT_CLI_MAX_AGENTS`, 웹 👥 칩) | `10` |
@@ -696,7 +696,7 @@ agent-cli run "task description" [options]
 | `--video PATH` | QUERY 에 영상을 붙인다 (MP4/MOV/WebM/MKV, 반복 가능) — 변환 없이 그대로 보낸다. 워크스페이스 밖 파일은 `.agent-cli/tmp/uploads/` 로 복사. 모델이 영상을 받지 않으면(models.json `video_input`) 즉시 오류 | |
 | `--title TEXT` | **방 제목** (v10.71.0) — 배너 `Title:` 줄에 보이고 세션 메타(`session.jsonl`)에 남아 `--resume` 이 지킨다(다시 주면 교체). `web` 도 같은 옵션 — 헤더 첫 줄(자기 줄, v10.74.1)·브라우저 탭·`web.json` 에. 보드는 글의 topic 을 넘긴다 | (없음) |
 
-> 위 노브 열 축(`--thinking`·`--grammar`·`--temperature`·`--top-p`·`--max-agents`·`--compaction-ratio`·`--stall`·`--stall-attempts`·`--auto-approve`·`--auditor`)은 `agent_cli/knobs.py` 가 **한 번 선언**하고 `run`·`web` 양쪽 플래그·env·웹 노브가 거기서 파생됩니다 (v10.43.0). 우선순위는 플래그 > env > 기본값, 전부 세션 한정입니다.
+> 위 노브 열 축(`--thinking`·`--grammar`·`--temperature`·`--top-p`·`--max-agents`·`--compaction-ratio`·`--stall`·`--stall-attempts`·`--auto-approve`·`--auditor`)은 `agent_cli/knobs.py` 가 **한 번 선언**하고 `run`·`web` 양쪽 플래그·env·웹 노브가 거기서 파생됩니다 (v10.43.0). 우선순위는 플래그 > env > 기본값, 전부 세션 한정입니다. **범위 밖의 값은 거절합니다 (v10.194.0)** — `--temperature` 0~2 · `--top-p` 0~1 · `--compaction-ratio` 0.5~1.0 · `--stall-attempts` 1~10 · `--stall` 은 0(끔) 또는 60~3600 초. 플래그·env 는 세션을 세우기 전에 종료 코드 `2`(`Invalid value: --temperature: must be between 0 and 2; got '3'`), 웹 칩은 같은 문장을 보이고 값을 바꾸지 않습니다. 종전엔 말없이 가장 가까운 값으로 바꿔 썼습니다.
 | `--result-file` | 최종 답변(원문)을 지정 경로에 기록 — 렌더러 장식 없는 기계 소비용(스크립팅). **argv 질의를 든 런의 답만** 씁니다 (v10.34.1 — 그 런이 질의의 요청 번호를 들었는가로 가립니다): 깨우기 런(에이전트 회신·모니터 보고/만료 통지)과 예약 발화 런의 답은 그 통지에 대한 반응이라 쓰지 않고, 질의 런이 실패했으면 파일을 만들지 않습니다(뒤 런의 답으로 채우지도 않음 — 실패가 성공으로 둔갑하는 것을 막기 위해). `@profile task` 는 관찰 래퍼(STATUS/RESULT)를 벗긴 원문, `/skill` 의 답도 기록(v10.34.1). 런이 성공으로 끝나는 즉시(v10.31.2) 같은 디렉터리의 temp 를 거쳐 원자적으로 쓰고, 빈 답은 쓰지 않습니다. 실패/무답 시 파일 미생성 — 종료 코드(아래 표, v10.124.0)가 **같은 판정**이라 "파일 없음 + 0" 은 빈 답, "파일 없음 + 1" 은 실패입니다. 실패한 `/skill` 의 오류문은 답이 아니라 쓰지 않습니다(v10.124.0) | (없음) |
 | `-v, --verbose` | 모든 LLM 호출을 세션 폴더의 `verbose.jsonl` 에 기록 (화면 출력 없음) — 아래 **verbose 기록** 참고 | |
 | `--style` | 렌더러 스타일 (minimal 또는 커스텀 — `agent_cli/render/<name>.py` 플러그인. 커스텀 렌더러의 필수 구현은 **9개**(출력 코어 7 + 입력 2, v4.50.0)로 축소 — 디버그/장식 메서드는 안전한 기본값) | `minimal` |

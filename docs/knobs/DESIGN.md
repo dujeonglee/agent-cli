@@ -50,7 +50,7 @@ v10.42.0 까지 같은 노브가 세 표면에 손으로 따로 배선돼 있었
 | `auditor` | `--auditor/--no-auditor` | `AGENT_CLI_AUDITOR` | bool | off | auditor |
 | `model` | `--model` / `-m` | `AGENT_CLI_MODEL` | 이름 | None(config `default_model` → 프로바이더 기본) | binding |
 
-범위 보정(clamp)은 종전처럼 소유자의 setter 가 한다(`set_compaction_ratio`·`set_max_agents` …). 잘못된 값은 표면과 무관하게 즉시 실패한다(`typer.BadParameter`, 종료 코드 2, 세션을 세우기 전) — CLI 값, 그리고 플래그로 주지 않은 노브의 env 값(v10.187.0; 종전엔 env 는 기본값으로 떨어졌다).
+범위는 표가 가진다(`Number`·`Duration` 의 `bounds`, v10.194.0) — 밖의 값은 형식이 틀린 값과 같은 길(`Kind.parse`)로 거절한다. 종전엔 소유자의 setter 가 조용히 잘라 맞췄다. `stall` 은 60~3600 초 밖의 0(끔)도 받고, `max_agents` 는 0 이하가 "무제한" 이라 범위가 없다. setter 는 검사하지 않는다 — 서브에이전트는 부모 ctx 의 이미 검사된 값을 물려받고, 노브 값은 세션에 저장되지 않는다. 잘못된 값은 표면과 무관하게 즉시 실패한다(`typer.BadParameter`, 종료 코드 2, 세션을 세우기 전) — CLI 값, 그리고 플래그로 주지 않은 노브의 env 값(v10.187.0; 종전엔 env 는 기본값으로 떨어졌다).
 
 ### 2.2 부팅 순서
 
@@ -155,7 +155,7 @@ CLI --temperature / env AGENT_CLI_TEMPERATURE / web 🎲 / 보드 폼→spawn �
 ```
 
 - **기본은 auto = 보내지 않음.** 노브를 건드리지 않고 엔트리에 키가 없으면 요청 본문이 종전과 같다 — 지금까지의 벤치 조건이 그대로 재현된다.
-- **값이 없음이 뜻을 가지는 첫 숫자 노브**라 `Number(optional=True)` 가 생겼다: `auto`·빈 값·None → None, 소유자(`ctx.set_sampling`)는 None 을 키 삭제로 받고 값은 `constants.SAMPLING_RANGES` 로 clamp. 표의 기본값도 None 이라 `apply_all` 은 손대지 않는다(모델 노브와 같은 규칙).
+- **값이 없음이 뜻을 가지는 첫 숫자 노브**라 `Number(optional=True)` 가 생겼다: `auto`·빈 값·None → None, 소유자(`ctx.set_sampling`)는 None 을 키 삭제로 받는다. 범위는 `constants.SAMPLING_RANGES`(표가 거절한다). 표의 기본값도 None 이라 `apply_all` 은 손대지 않는다(모델 노브와 같은 규칙).
 - **엔트리 키는 사용자·보드만 적는다.** `_build_from_entry` 가 읽고(`_optional_float` — 오타·불리언은 미기록으로, 부트를 막지 않는다) `caps_to_entry` 는 값이 있을 때만 쓴다. 프로브(`_detect_capabilities`)는 채우지 않으므로 자동 감지 엔트리에 키가 생기지 않는다 — 기본값은 사용자 결정으로만 들어간다. 보드 어드민 모델 편집기(v1.39.0)가 이 두 키의 UI 다.
 - **요약 호출에도 간다.** `_summarize` 가 `CallSettings(sampling=ctx.sampling)` 을 넘긴다 — "다음 LLM 요청부터" 라는 칩의 약속에 요약이 예외가 아니게.
 - **Anthropic 의 범위**(temperature 0~1, 확장 사고 중 temperature 고정, 일부 모델은 temperature 와 top_p 동시 지정 거부)는 서버가 거절로 말한다. 하니스는 두 프로바이더의 합집합(0–2)만 막는다 — 어느 서버를 대하는지는 세션이 안다.
@@ -177,7 +177,7 @@ Harbor 어댑터는 `--ae AGENT_CLI_TEMPERATURE=0.2`(①층) 또는 바인딩 �
 
 ### 7.5 테스트
 
-`tests/test_knobs.py::TestSamplingKnobs`(optional 파싱, auto=키 삭제, clamp, 묶음 배지·설명·`effective`/`source`/`pick`, 서브에이전트 복사, CLI `--temperature 0.2 --top-p auto`), `tests/test_knobs_web.py::TestSamplingIsOptional`(POST `auto` 가 지운다, 상태의 범위·출처, 잘못된 값 무변경) + 표 파생 파라미터 두 행, `tests/test_providers.py::TestSamplingInTheBody`(`resolve_sampling` 우선순위, OpenAI·Anthropic 본문에 정해진 키만), `tests/test_capabilities.py::TestSamplingDefaultsInTheEntry`(엔트리 왕복, 오타 → 미기록, 프로브는 채우지 않음). README 의 env·CLI 표 두 행은 기존 표 파생 테스트가 강제한다.
+`tests/test_knobs.py::TestSamplingKnobs`(optional 파싱, auto=키 삭제, 범위 밖 거절, 묶음 배지·설명·`effective`/`source`/`pick`, 서브에이전트 복사, CLI `--temperature 0.2 --top-p auto`), `tests/test_knobs_web.py::TestSamplingIsOptional`(POST `auto` 가 지운다, 상태의 범위·출처, 잘못된 값 무변경) + 표 파생 파라미터 두 행, `tests/test_providers.py::TestSamplingInTheBody`(`resolve_sampling` 우선순위, OpenAI·Anthropic 본문에 정해진 키만), `tests/test_capabilities.py::TestSamplingDefaultsInTheEntry`(엔트리 왕복, 오타 → 미기록, 프로브는 채우지 않음). README 의 env·CLI 표 두 행은 기존 표 파생 테스트가 강제한다.
 
 ## 8. 사고는 스위치 하나 — `reasoning_effort` 제거 (v10.72.0)
 

@@ -47,8 +47,8 @@ STREAM_IDLE_MAX_TICKS = 20
 STREAM_MAX_ATTEMPTS = 4
 STREAM_MAX_ATTEMPTS_MAX = 10
 
-# 샘플링 노브의 값 영역 (v10.69.0, docs/knobs/DESIGN.md §7) — ctx.set_sampling 이
-# 이 범위로 clamp 하고 🎲 칩이 min/max 로 그린다. OpenAI·Anthropic 이 받는 범위의
+# 샘플링 노브의 값 영역 (v10.69.0, docs/knobs/DESIGN.md §7) — 노브 표가
+# 이 범위 밖을 거절하고 🎲 칩이 min/max 로 그린다. OpenAI·Anthropic 이 받는 범위의
 # 교집합이 아니라 합집합(Anthropic temperature 는 0~1 이지만 서버가 거절할 뿐,
 # 하니스가 미리 좁히지 않는다 — 어느 서버를 대하는지는 세션이 안다).
 SAMPLING_RANGES: dict[str, tuple[float, float]] = {
@@ -61,6 +61,7 @@ SAMPLING_RANGES: dict[str, tuple[float, float]] = {
 # 사용자 값은 ctx.stream_idle_timeout_s(web "Stall" / env
 # AGENT_CLI_STREAM_IDLE_TIMEOUT_S) → CallSettings 로 매 콜 전달, 0=감지 끔.
 DEFAULT_STREAM_IDLE_TIMEOUT_S = STREAM_IDLE_THRESHOLD * STREAM_IDLE_MAX_TICKS
+STREAM_IDLE_TIMEOUT_MIN_S = 60
 STREAM_IDLE_TIMEOUT_MAX_S = 3600
 # First-run capability detection probes (thinking support, JSON-format
 # tolerance, context-window overflow). All run once per model and may

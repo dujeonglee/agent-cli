@@ -96,8 +96,8 @@ _SUMMARY_CHAR_CAP = 8000  # ≈ 2000 tokens at 4 chars/token
 # context kept); higher = compact later (more context, higher overflow risk).
 # Lives on the ContextManager (not a loop constant) so the web UI can adjust it
 # live — the loop and the web server share one ctx instance, so a slider write
-# is read by the next LLM call with no dirty-flag rebuild. Clamped to
-# [_MIN, _MAX] so a stray value can't over-squeeze.
+# is read by the next LLM call with no dirty-flag rebuild. The knob
+# table rejects values outside [_MIN, _MAX].
 #
 # v10.11.0: default and max are 1.0 — "compact when the window is actually
 # needed". The loop's request clamp (``max_tokens = window − prompt − margin``)
@@ -111,28 +111,6 @@ _SUMMARY_CHAR_CAP = 8000  # ≈ 2000 tokens at 4 chars/token
 DEFAULT_COMPACTION_RATIO = 1.0
 COMPACTION_RATIO_MIN = 0.5
 COMPACTION_RATIO_MAX = 1.0
-STREAM_IDLE_TIMEOUT_MIN_S = 60
-
-
-def clamp_stream_idle_timeout(seconds: int) -> int:
-    """스트림 무진전 한도 clamp (P3, v8.55.0): 0 → 감지 끔, 그 외
-    [60, 3600s]."""
-    from agent_cli.constants import STREAM_IDLE_TIMEOUT_MAX_S
-
-    s = int(seconds)
-    if s <= 0:
-        return 0
-    return max(STREAM_IDLE_TIMEOUT_MIN_S, min(s, STREAM_IDLE_TIMEOUT_MAX_S))
-
-
-def clamp_stream_max_attempts(attempts: int) -> int:
-    """무진전 재전송 **총** 시도 횟수 clamp (v8.60.0): [1, 10].
-    1 = 재전송 없음(첫 전송만). 한도(``clamp_stream_idle_timeout``)와 달리
-    0 은 "끔"이 아니다 — 시도 0회는 콜 자체를 안 한다는 뜻이 되므로 1 로
-    올린다. 감지를 끄는 축은 한도(0=끔) 쪽 하나뿐이다."""
-    from agent_cli.constants import STREAM_MAX_ATTEMPTS_MAX
-
-    return max(1, min(int(attempts), STREAM_MAX_ATTEMPTS_MAX))
 
 
 def grammar_active(
@@ -188,10 +166,6 @@ def _clamp_token_ratio(ratio: float | None) -> float | None:
     if ratio is None or ratio <= 0:
         return None
     return min(max(float(ratio), TOKEN_RATIO_MIN), TOKEN_RATIO_MAX)
-
-
-def clamp_compaction_ratio(ratio: float) -> float:
-    return max(COMPACTION_RATIO_MIN, min(COMPACTION_RATIO_MAX, float(ratio)))
 
 
 # NOTE: oversized single-output protection lives in the loop now, not here.
@@ -266,10 +240,8 @@ class ContextManager:
         self.dialect = dialect
 
         self.session_dir = Path(session_dir)
-        # Live-tunable compaction target (web slider). Clamped on set so the
-        # loop's per-call ``× compaction_ratio`` can never disable compaction.
-        # None = 미지정 → env(AGENT_CLI_COMPACTION_RATIO) 또는 기본값.
-        # 명시값(서브에이전트 상속·테스트)은 그대로 clamp (v8.61.0).
+        # Live-tunable compaction target (web slider). None = 기본값, 명시값은
+        # 부모 ctx 의 값(서브에이전트 상속). 범위는 노브 표가 본다(`knobs.Kind`).
         from agent_cli.constants import (
             DEFAULT_STREAM_IDLE_TIMEOUT_S,
             STREAM_MAX_ATTEMPTS,
@@ -279,9 +251,7 @@ class ContextManager:
         # 선언하고 부트가 `apply_all` 로 main ctx 에 적용한다. 서브에이전트 ctx 는
         # 부모의 현재 값을 물려받는다(`subagent.runner.create_subagent_ctx`).
         self.compaction_ratio = (
-            DEFAULT_COMPACTION_RATIO
-            if compaction_ratio is None
-            else clamp_compaction_ratio(compaction_ratio)
+            DEFAULT_COMPACTION_RATIO if compaction_ratio is None else compaction_ratio
         )
         #: 세션 사고 스위치 (🧠 노브). 공유 ctx 라 다음 LLM 콜이 즉시 읽는다.
         #: 기본은 **끔** (v9.24.8, 사용자 결정): Qwen 계열 템플릿은 스위치가 없으면
@@ -825,22 +795,22 @@ class ContextManager:
         return self._compaction_count
 
     def set_compaction_ratio(self, ratio: float) -> float:
-        """Set the live compaction target ratio (web slider). Clamped to
-        [_MIN, _MAX]; returns the clamped value actually stored. Read by the
+        """Set the live compaction target ratio (web slider); returns it. Read by the
         loop's next LLM call (shared ctx) — no rebuild needed."""
-        self.compaction_ratio = clamp_compaction_ratio(ratio)
+        self.compaction_ratio = ratio
         return self.compaction_ratio
 
     def set_stream_idle_timeout(self, seconds: int) -> int:
-        """스트림 무진전 한도 설정 (web "Stall"). clamp 결과 반환 — 다음
+        """스트림 무진전 한도 설정 (web "Stall"). 저장된 값 반환 — 다음
         LLM 콜부터 즉시 반영(공유 ctx). 0=감지 끔."""
-        self.stream_idle_timeout_s = clamp_stream_idle_timeout(seconds)
+        self.stream_idle_timeout_s = seconds
         return self.stream_idle_timeout_s
 
     def set_stream_max_attempts(self, attempts: int) -> int:
         """무진전 재전송 총 시도 횟수 설정 (web ⏳ 노브 2번째 입력, v8.60.0).
-        clamp 결과 반환 — 다음 LLM 콜부터 즉시 반영(공유 ctx)."""
-        self.stream_max_attempts = clamp_stream_max_attempts(attempts)
+        저장된 값 반환 — 다음 LLM 콜부터 즉시 반영(공유 ctx). 1 = 재전송 없음;
+        감지를 끄는 축은 한도(0=끔) 쪽 하나뿐이다."""
+        self.stream_max_attempts = attempts
         return self.stream_max_attempts
 
     def set_grammar_override(self, enabled: bool | None) -> bool | None:
@@ -856,18 +826,13 @@ class ContextManager:
 
     def set_sampling(self, name: str, value) -> float | None:
         """세션 샘플링 노브 하나(🎲 temperature/top_p)를 정하거나 지운다 (v10.69.0).
-        ``None`` = auto(키 삭제 → 모델 엔트리·서버 기본으로). 값은
-        `constants.SAMPLING_RANGES` 로 clamp; 저장된 값을 돌려준다. 다음 LLM
-        콜부터 반영(공유 ctx)."""
-        from agent_cli.constants import SAMPLING_RANGES
-
-        lo, hi = SAMPLING_RANGES[name]
+        ``None`` = auto(키 삭제 → 모델 엔트리·서버 기본으로).
+        저장된 값을 돌려준다. 다음 LLM 콜부터 반영(공유 ctx)."""
         if value is None:
             self.sampling.pop(name, None)
             return None
-        v = max(lo, min(hi, float(value)))
-        self.sampling[name] = v
-        return v
+        self.sampling[name] = value
+        return value
 
     @property
     def summary(self) -> str:

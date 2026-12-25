@@ -131,12 +131,13 @@ class TestOwnerSemanticsSurvive:
     """종전 엔드포인트가 각자 보장하던 의미 — 범위 보정·무제한·끔 — 는 소유자의
     setter 에 있고 표를 거쳐도 같다."""
 
-    def test_compaction_clamps_and_reports_range(self, tmp_path):
+    def test_compaction_refuses_out_of_range_and_reports_range(self, tmp_path):
         server, _r, client = _full(tmp_path)
         st = _get(client, "compaction_ratio")
         assert (st["min"], st["max"], st["step"]) == (0.5, 1.0, 0.05)
-        assert _post(client, "compaction_ratio", 0.1)["value"] == 0.5
-        assert server.ctx.compaction_ratio == 0.5
+        r = _post(client, "compaction_ratio", 0.1)
+        assert r["ok"] is False and "must be between 0.5 and 1" in r["error"]
+        assert server.ctx.compaction_ratio == 1.0  # 그대로
 
     def test_max_agents_zero_is_unlimited(self, tmp_path):
         server, _r, client = _full(tmp_path)
@@ -151,8 +152,12 @@ class TestOwnerSemanticsSurvive:
         server, _r, client = _full(tmp_path)
         assert _post(client, "stall", 0)["value"] == 0  # 0 = 감지 끔
         assert server.ctx.stream_idle_timeout_s == 0
-        assert _post(client, "stall", 30)["value"] == 60  # 하한 clamp
-        assert _post(client, "stall_attempts", 99)["value"] == 10  # 상한 clamp
+        assert _post(client, "stall", 60)["value"] == 60
+        r = _post(client, "stall", 30)  # 하한 밖
+        assert r["ok"] is False
+        assert r["error"] == "stall: must be 0 (off) or between 60 and 3600; got 30"
+        assert _post(client, "stall_attempts", 99)["ok"] is False  # 상한 밖
+        assert server.ctx.stream_max_attempts == 4  # 그대로
         assert server.ctx.stream_idle_timeout_s == 60  # 다른 축은 그대로
 
     def test_auto_approve_reaches_the_renderer(self, tmp_path):
@@ -382,7 +387,9 @@ class TestSamplingIsOptional:
         assert (st["min"], st["max"]) == (0.0, 2.0)
         assert st["effective"] is None and st["source"] == "server"
         assert st["group"]["badge"] == "auto"
-        assert _post(client, "temperature", 5)["value"] == 2.0  # clamp
+        assert _post(client, "temperature", 5)["ok"] is False  # 범위 밖
+        assert server.ctx.sampling == {}
+        assert _post(client, "temperature", 2)["value"] == 2.0
         assert server.ctx.sampling == {"temperature": 2.0}
         st = _get(client, "temperature")
         assert st["source"] == "session" and st["group"]["badge"] == "T 2"

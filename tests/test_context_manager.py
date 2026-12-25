@@ -7,6 +7,7 @@ import pytest
 
 from agent_cli.context.manager import ContextManager
 from agent_cli.context.render import render_history_message
+from agent_cli.knobs import KNOB_BY_NAME
 from agent_cli.session.records import _classify_record, iter_record_ops
 
 # ── Fixtures ──────────────────────────────────────────
@@ -31,22 +32,21 @@ def _add(ctx, msg, target):
 
 class TestCompactionRatio:
     """Live-tunable compaction target ratio (web slider). Default 1.0
-    (v10.11.0 — compact when a generation is cut by the window), clamped to
-    [0.5, 1.0] on both construction and set."""
+    (v10.11.0 — compact when a generation is cut by the window). The knob table
+    rejects values outside [0.5, 1.0] (v10.194.0)."""
 
     def test_default(self, tmp_path):
         assert ContextManager(tmp_path).compaction_ratio == 1.0
 
-    def test_construction_clamps(self, tmp_path):
-        assert ContextManager(tmp_path, compaction_ratio=2.0).compaction_ratio == 1.0
-        assert ContextManager(tmp_path, compaction_ratio=0.1).compaction_ratio == 0.5
-
-    def test_set_clamps_and_returns_stored(self, tmp_path):
+    def test_set_returns_stored(self, tmp_path):
         ctx = ContextManager(tmp_path)
         assert ctx.set_compaction_ratio(0.6) == 0.6
         assert ctx.compaction_ratio == 0.6
-        assert ctx.set_compaction_ratio(1.5) == 1.0  # over-cap → max
-        assert ctx.set_compaction_ratio(0.2) == 0.5  # under → min
+
+    @pytest.mark.parametrize("raw", [1.5, 0.2, "2.0", "0.1"])
+    def test_out_of_range_is_refused(self, raw):
+        with pytest.raises(ValueError, match="must be between 0.5 and 1; got"):
+            KNOB_BY_NAME["compaction_ratio"].parse(raw)
 
 
 @pytest.fixture

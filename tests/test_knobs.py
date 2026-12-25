@@ -701,11 +701,15 @@ class TestSamplingKnobs:
 
         assert resolve_sampling(s.binding.capabilities, s.ctx.sampling) == {}
 
-    def test_set_clamps_and_auto_removes_the_key(self, tmp_path):
+    def test_out_of_range_is_refused_and_auto_removes_the_key(self, tmp_path):
         s = self._session(tmp_path)
         t, p = KNOB_BY_NAME["temperature"], KNOB_BY_NAME["top_p"]
         assert t.set(s, 0.2) == 0.2 and s.ctx.sampling == {"temperature": 0.2}
-        assert t.set(s, 3) == 2.0 and p.set(s, -1) == 0.0  # clamp
+        with pytest.raises(ValueError, match="must be between 0 and 2; got 3"):
+            t.parse(3)
+        with pytest.raises(ValueError, match="must be between 0 and 1; got -1"):
+            p.parse(-1)
+        assert t.set(s, t.parse(2)) == 2.0 and p.set(s, p.parse(0)) == 0.0  # 양 끝
         assert s.ctx.sampling == {"temperature": 2.0, "top_p": 0.0}
         assert t.set(s, None) is None
         assert s.ctx.sampling == {"top_p": 0.0}  # 서로를 지우지 않는다
