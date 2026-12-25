@@ -459,11 +459,11 @@ class TestLoopWiring:
         정하는 게 아니다."""
         from agent_cli.context.manager import ContextManager, grammar_active
 
-        assert grammar_active(True, None) is False
-        assert grammar_active(True, False) is False
-        assert grammar_active(None, True) is True
-        assert grammar_active(True, True) is True
-        assert grammar_active(False, True) is False
+        assert grammar_active(True, None, False) is False
+        assert grammar_active(True, False, False) is False
+        assert grammar_active(None, True, False) is True
+        assert grammar_active(True, True, False) is True
+        assert grammar_active(False, True, False) is False
         for flag in (None, False):
             provider = MagicMock()
             provider.call.side_effect = [

@@ -136,7 +136,7 @@ def clamp_stream_max_attempts(attempts: int) -> int:
 
 
 def grammar_active(
-    override: bool | None, supports: bool | None, server_parsed: bool = False
+    override: bool | None, supports: bool | None, server_parsed: bool
 ) -> bool:
     """문법 제약이 이 콜에 실리는가 — 루프(llm.py)와 웹(칩·status.json·health)이
     **같은 규칙**을 읽는다. 호출을 서버가 파싱하는 방언(``server_parsed``)에는 문법이
