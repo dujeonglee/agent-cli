@@ -49,13 +49,14 @@ def _main_mail(reg) -> list[str]:
 
 
 def _inbox(reg, key) -> list[dict]:
-    """``key`` 가 받은 회신 — 줄 선 것과 런이 집어 든 것(회신이 받는 쪽의 런을 연다)."""
+    """``key`` 가 받은 회신 — 줄 선 것과 런이 집어 든 것(회신이 받는 쪽의 런을 연다). 두 목록을 한 락 구간에서
+    읽는다 — 따로 읽으면 그 사이에 집힌 회신 하나가 양쪽에서 세어진다."""
     tm = reg.get(key)
 
     def got():
-        return [
-            it for it in reg._queued(tm) + reg._taken(tm) if it.get("kind") == "reply"
-        ]
+        with reg._cv:
+            items = reg._queued(tm) + reg._taken(tm)
+        return [it for it in items if it.get("kind") == "reply"]
 
     assert wait_until(lambda: got())
     return got()
