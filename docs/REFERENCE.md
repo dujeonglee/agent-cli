@@ -340,7 +340,7 @@ agent-cli run "task" -m gpt-4o-mini
 | `AGENT_CLI_TEMPERATURE` | — | 샘플링 temperature (0~2) — 매 LLM 요청에 실린다 (v10.69.0). 미설정 = **보내지 않음**: `models.json` 엔트리의 `temperature` → 서버 기본. `--temperature` 또는 웹 🎲 칩으로 세션 중 변경 |
 | `AGENT_CLI_TOP_P` | — | 샘플링 top_p (0~1) — 매 LLM 요청에 실린다 (v10.69.0). 미설정 = 보내지 않음: `models.json` 엔트리의 `top_p` → 서버 기본. `--top-p` 또는 웹 🎲 칩 |
 | `AGENT_CLI_IMAGE_MAX_EDGE` | — | 보내기 전 긴 변 상한(픽셀) — 넘으면 축소 (기본 `2048`, `0`=축소 없음; v10.59.0) |
-| `AGENT_CLI_GRAMMAR` | — | 디코딩 문법 제약: `off` 로 끔 (미설정/`on` = 기본 켬). web UI 📐 노브의 headless 대응. 켜기는 `models.json` 에 `supports_grammar: true` 로 **기록된** 모델에서만 효력 — 미지원(false)·미확인(키 없음) 모델엔 어떤 값으로도 켜지지 않는다 (v9.24.0) |
+| `AGENT_CLI_GRAMMAR` | — | 디코딩 문법 제약: `off` 로 끔 (미설정/`on` = 기본 켬). web UI 📐 노브의 headless 대응. 켜기는 `models.json` 에 `supports_grammar: true` 로 **기록된** 모델에서만 효력 — 미지원(false)·미확인(키 없음) 모델엔 어떤 값으로도 켜지지 않는다 (v9.24.0). 호출을 서버가 파싱하는 방언(`native_fc`)에는 문법이 없어, 지원 기록과 무관하게 실리지 않고 📐 칩은 그 사유로 잠긴다 (v10.193.0) |
 | `AGENT_CLI_STREAM_IDLE_TIMEOUT_S` | — | 스트림 무진전(no-token) 한도 초 — 마지막 토큰 이후 N초 무진전이면 재접속·재전송 (keep-alive 는 진전 아님; 본문이 한 바이트도 오지 않는 흐름에서도 그 시각에 끊는다 — v10.190.21). 0=끔, 기본 600. `--stall` 또는 웹 ⏳ 노브로 세션 중 변경 (v8.55.0) |
 | `AGENT_CLI_STREAM_MAX_ATTEMPTS` | — | 무진전 시 **총** 전송 횟수(첫 전송 포함), 1~10, 기본 4. 최대 대기 = 한도 × 이 값. `--stall-attempts` 또는 웹 ⏳ 노브로 세션 중 변경 (v8.60.0) |
 | `AGENT_CLI_COMPACTION_RATIO` | — | 컨텍스트 압축 목표 비율 (0.5~1.0, 기본 1.0 — 창에 잘릴 때만 압축, v10.11.0). 낮을수록 일찍·자주 압축. `--compaction-ratio` 또는 웹 🗜️ 노브로 세션 중 변경 (v8.61.0) |
@@ -678,7 +678,7 @@ agent-cli run "task description" [options]
 | `--max-agents` | 동시 생존 서브에이전트 상한 (0 = 무제한) (env `AGENT_CLI_MAX_AGENTS`, 웹 👥 칩) | `10` |
 | `--model` / `-m` | 모델 ID — 노브이기도 하다 (v10.43.0): 세션 도중 바꾸면 다음 LLM 호출부터 (이 세션 서버의 models.json 칸에 등록되고 이 세션의 방언에 묶인 모델만; env `AGENT_CLI_MODEL`, 웹 🤖 칩 — 같은 서버·같은 방언의 모델 목록에서 고른다, v10.45.0) | 서버의 `default_model` |
 | `--thinking` | 사고 `off`·`on` — 다음 LLM 요청부터 (v10.43.0; env `AGENT_CLI_THINKING`, 웹 🧠 노브). 정도는 서버 기본값(v10.72.0: `auto`·`--reasoning-effort` 제거) | `off` |
-| `--grammar` | 디코딩 문법 제약 `auto`(지원 기록된 모델에서 켬)·`on`·`off` (env `AGENT_CLI_GRAMMAR`, 웹 📐 노브) | `auto` |
+| `--grammar` | 디코딩 문법 제약 `auto`(지원 기록된 모델에서 켬)·`on`·`off` — `native_fc` 에는 문법이 없어 어떤 값도 효력이 없다 (env `AGENT_CLI_GRAMMAR`, 웹 📐 노브) | `auto` |
 | `--temperature` | 샘플링 temperature 0~2 또는 `auto`(기본 — 보내지 않음: `models.json` 엔트리 → 서버 기본) — 다음 LLM 요청부터 (v10.69.0; env `AGENT_CLI_TEMPERATURE`, 웹 🎲 칩의 첫 입력) | `auto` |
 | `--top-p` | 샘플링 top_p 0~1 또는 `auto`(기본 — 보내지 않음) (env `AGENT_CLI_TOP_P`, 웹 🎲 칩의 둘째 입력) | `auto` |
 | `--auto-approve` / `--no-auto-approve` | 확인 프롬프트를 묻지 않고 허용 (env `AGENT_CLI_AUTO_APPROVE`, 웹 ⚡ 노브) | 꺼짐 |

@@ -278,6 +278,10 @@ def _thinking_locked(s: KnobSession) -> str | None:
     return None
 
 
+def _server_parsed(s: KnobSession) -> bool:
+    return s.binding is not None and s.binding.dialect.server_parsed
+
+
 def _grammar_info(s: KnobSession) -> dict:
     from agent_cli.context.manager import grammar_active
 
@@ -285,11 +289,13 @@ def _grammar_info(s: KnobSession) -> dict:
     supported = caps.supports_grammar if caps is not None else None
     return {
         "supported": supported,
-        "active": grammar_active(s.ctx.grammar_override, supported),
+        "active": grammar_active(s.ctx.grammar_override, supported, _server_parsed(s)),
     }
 
 
 def _grammar_locked(s: KnobSession) -> str | None:
+    if _server_parsed(s):
+        return "this dialect has no decoding grammar — the server parses tool calls"
     supported = _grammar_info(s)["supported"]
     if supported is False:
         return "the server cannot enforce a grammar for this model"
@@ -324,7 +330,7 @@ def _model_options(s: KnobSession) -> list[str]:
 
 def _grammar_badge(s: KnobSession) -> str:
     info = _grammar_info(s)
-    if info["supported"] is False:
+    if _server_parsed(s) or info["supported"] is False:
         return "unsupported"
     if info["supported"] is None:
         return "unknown"
@@ -333,6 +339,8 @@ def _grammar_badge(s: KnobSession) -> str:
 
 def _grammar_note(s: KnobSession) -> str:
     info = _grammar_info(s)
+    if _server_parsed(s):
+        return "This dialect has no decoding grammar — the server parses tool calls."
     if info["supported"] is False:
         return "The server cannot enforce a grammar — text protocol plus the recovery layer, as before."
     if info["supported"] is None:

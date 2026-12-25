@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from agent_cli.dialects import get, list_names, try_foreign_parse
+from agent_cli.dialects import get, has_grammar, list_names, try_foreign_parse
 
 ALL = ["json_fc", "xml_fc", "hermes_json", "glm_argkey"]
 TAGGED = ["xml_fc", "hermes_json", "glm_argkey"]  # <tool_call> 래퍼가 있는 셋
@@ -34,6 +34,13 @@ class TestRegistry:
             "native_fc",
             "xml_fc",
         ]
+
+    def test_a_dialect_has_a_grammar_unless_the_server_parses(self):
+        for name in list_names():
+            assert has_grammar(name) is not get(name).spec.server_parsed, name
+        assert has_grammar("json_fc") and not has_grammar("native_fc")
+        with pytest.raises(KeyError):
+            has_grammar("no_such_dialect")
 
     @pytest.mark.parametrize("name", ALL)
     def test_surface_is_complete(self, name):

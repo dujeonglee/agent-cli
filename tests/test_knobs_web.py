@@ -186,13 +186,14 @@ class TestLockedReasonsComeFromTheServer:
         assert read_status_file(tmp_path / "c")["grammar"] is False
 
     def test_grammar_of_a_server_parsed_dialect_on_every_surface(self, tmp_path):
-        """지금: native_fc 방도 📐·health·status.json 이 모두 "문법이 실린다" 고 말한다."""
+        """native_fc 방은 📐·health·status.json 이 모두 "문법이 실리지 않는다" 고 말한다."""
         server, _r, client = _full(tmp_path)
         server.binding.dialect = get_dialect("native_fc")
         st = _post(client, "grammar", "on")
-        assert st["ok"] is True and st["active"] is True and st["locked"] is None
-        assert client.get("/api/health").json()["grammar"] is True
-        assert read_status_file(tmp_path)["grammar"] is True
+        assert st["ok"] is True and st["active"] is False
+        assert "no decoding grammar" in st["locked"]
+        assert client.get("/api/health").json()["grammar"] is False
+        assert read_status_file(tmp_path)["grammar"] is False
 
     def test_model_state_carries_dialect_and_window(self, tmp_path):
         _s, _r, client = _full(tmp_path)

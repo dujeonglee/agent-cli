@@ -535,8 +535,19 @@ class TestChipShapeIsDeclaredInTheTable:
         assert K.web_state(KNOB_BY_NAME["grammar"], s)["badge"] == "off"
 
     def test_grammar_knob_of_a_server_parsed_dialect(self, tmp_path):
-        """지금: native_fc 는 문법을 싣지 않는데도 노브는 켜져 있고 잠기지 않는다."""
-        for dialect in ("json_fc", "native_fc"):
+        """호출을 서버가 파싱하는 방언에는 문법이 없다 — 지원 기록이 무엇이든 꺼져 있고 그
+        사유로 잠긴다(v10.193.0). 텍스트 방언은 그대로다."""
+        for supported in (True, False, None):
+            s = self._session(tmp_path, supports_grammar=supported)
+            s.binding.dialect = get_dialect("native_fc")
+            s.ctx.set_grammar_override(True)
+            st = K.web_state(KNOB_BY_NAME["grammar"], s)
+            assert st["active"] is False and st["on"] is False, supported
+            assert st["locked"] == (
+                "this dialect has no decoding grammar — the server parses tool calls"
+            )
+            assert st["badge"] == "unsupported" and "server parses" in st["note"]
+        for dialect in ("json_fc", "xml_fc", "hermes_json", "glm_argkey"):
             s = self._session(tmp_path)
             s.binding.dialect = get_dialect(dialect)
             st = K.web_state(KNOB_BY_NAME["grammar"], s)
