@@ -64,7 +64,7 @@ class Kind:
         raise ValueError(f"must be {off}between {lo:g} and {hi:g}; got {text!r}")
 
     def limits(self) -> dict:
-        """바깥(웹 상태)에 싣는 범위 — 없는 것은 None."""
+        """바깥(표·웹 상태)에 싣는 범위 — 없는 것은 None."""
         lo, hi = self.bounds or (None, None)
         return {"min": lo, "max": hi, "off": self.off}
 
@@ -845,7 +845,7 @@ def web_states(session: KnobSession) -> list[dict]:
 
 def table_spec() -> list[dict]:
     """표의 정적 선언 — `agent-cli knobs --json` 이 보드 같은 바깥 쪽에 준다.
-    값·소유자 없이 이름·플래그·env·종류·선택지·기본값·모양 힌트만."""
+    값·소유자 없이 이름·플래그·env·종류·선택지·기본값·범위·모양 힌트만."""
     return [
         {
             "name": k.name,
@@ -857,6 +857,7 @@ def table_spec() -> list[dict]:
             "kind": type(k.kind).__name__.lower(),
             "choices": list(k.kind.choices() or ()) or None,
             "default": k.default,
+            **k.kind.limits(),
             # 묶음 노브(🧠 사고·노력, ⏳ 한도·시도)의 아이콘은 묶음 것 — 바깥(보드)은
             # KNOB_GROUPS 를 모르므로 행마다 채워 준다
             "ui": {
