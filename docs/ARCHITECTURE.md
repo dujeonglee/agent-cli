@@ -386,8 +386,8 @@ agent-cli.py                 하위 호환 래퍼 — `agent_cli.main.app` 실�
 | 4 | `command_dispatch` · `dialects/` · `hooks/` · `mcp/` |
 | 3 | `confirm` · `render/` · `tools/` (한 묶음) |
 | 2 | `actor` · `config` · `instance_file` · `memory` · `schedule/` · `session/` · `snapshot` · `verbose` · `wake` |
-| 1 | `browser` · `code_index/` · `fsio` · `jobs` · `main_input` · `media` · `monitor/` · `snapshot_nested` · `terminate` · `web_sources` |
-| 0 | `agent_icon` · `agents/` · `command_table` · `constants` · `ctrl_c` · `extras` · `images` · `item_ids` · `knobs` · `model_check` · `net_errors` · `osdep/` · `paths` · `post/` · `resource_loader` · `session_slots` · `thinking_tags` · `token_estimator` · `video` |
+| 1 | `browser` · `code_index/` · `fsio` · `jobs` · `knobs` · `main_input` · `media` · `monitor/` · `snapshot_nested` · `terminate` · `web_sources` |
+| 0 | `agent_icon` · `agents/` · `command_table` · `constants` · `ctrl_c` · `extras` · `images` · `item_ids` · `model_check` · `net_errors` · `osdep/` · `paths` · `post/` · `resource_loader` · `session_slots` · `thinking_tags` · `token_estimator` · `video` |
 
 묶음은 둘이다. 줄마다 묶음 안의 모듈 수준 import 를 적는다(`→`).
 
