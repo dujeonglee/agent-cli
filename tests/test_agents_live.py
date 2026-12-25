@@ -3782,10 +3782,13 @@ class TestRosterInitialIdle:
         reg1.shutdown_all()
         reg2 = make_registry(tmp_path)
         assert reg2.restore() == 1
-        assert wait_until(lambda: reg2.get(key).state == "idle")
-        last = renderer.named("agent_roster")[-1][1]["roster"]
-        entry = next(e for e in last if e["key"] == key)
-        assert entry["state"] == "idle"  # starting 고착 없음
+
+        def shown():
+            last = renderer.named("agent_roster")[-1][1]["roster"]
+            return next(e for e in last if e["key"] == key)["state"]
+
+        # starting 고착 없음 — 워커는 idle 이 된 **뒤에** 명단을 내므로 상태가 아니라 나간 명단을 기다린다
+        assert wait_until(lambda: shown() == "idle")
         reg2.shutdown_all()
 
 
