@@ -3722,6 +3722,28 @@ class TestWorkspaceFileVersion:
         assert client.get(f"{base}&path=../a.png&v={'0' * 64}").status_code == 400
 
 
+class TestMediaETag:
+    """내용이 정해진 주소(``v=<sha256>``)의 재확인 (v10.194.0)."""
+
+    @staticmethod
+    def _shot(server, tmp_path):
+        from agent_cli import media
+
+        server.workspace = tmp_path.resolve()
+        shot = tmp_path / "shot.png"
+        shot.write_bytes(_png_bytes(size=(64, 32)))
+        sha = media.make_ref(shot).sha256
+        return shot, sha, "/api/workspace/file?token=testtoken&path=shot.png"
+
+    def test_versioned_media_is_sent_again_every_time(
+        self, server_and_client, tmp_path
+    ):
+        server, _, client = server_and_client
+        _shot, sha, url = self._shot(server, tmp_path)
+        r = client.get(f"{url}&v={sha}", headers={"If-None-Match": f'"{sha}"'})
+        assert r.status_code == 200 and "etag" not in r.headers
+
+
 class TestChatWithImages:
     """``POST /api/input {"kind":"chat","media":[path]}`` → 큐 아이템 ``media``."""
 
