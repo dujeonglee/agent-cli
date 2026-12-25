@@ -3328,7 +3328,7 @@ class TestConversationReplay:
 
     @pytest.mark.parametrize("when", ["finished", "working"])
     def test_session_restore_of_a_killed_run_agent(self, tmp_path, renderer, when):
-        """✕ 로 지운 일회용 에이전트 — 일을 마친 뒤 지웠든 도중에 지웠든 다시 연 세션에서 창이 되살아난다."""
+        """✕ 로 지운 일회용 에이전트 — 일을 마친 뒤 지웠든 도중에 지웠든 다시 연 세션마다 창은 빈 채다."""
         block = threading.Event()
         if when == "finished":
             block.set()
@@ -3340,8 +3340,7 @@ class TestConversationReplay:
         threading.Timer(0.1, block.set).start()
         assert reg.kill(key) == ""
         reg.shutdown_all()
-        for window in self._windows_after_restarts(tmp_path, renderer, key):
-            assert "run job" in window
+        assert self._windows_after_restarts(tmp_path, renderer, key) == [[], []]
 
 
 # ── 멤버십 변화의 인스펙터 즉시 반영 (v4.61.0) ──

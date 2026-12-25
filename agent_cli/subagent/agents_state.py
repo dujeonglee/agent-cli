@@ -53,6 +53,8 @@ def agent_entry(tm) -> dict:
         # 세션 종료로 멈춘 teammate 는 idle 로 남아 resume 대상.
         "state": "dead" if (not tm.revivable or tm.error) else "idle",
         "error": tm.error,
+        # ✕ 로 지웠다 — 다시 연 세션이 창을 채우지 않는다 (v10.194.0, 더해진 키)
+        **({"killed": True} if tm.killed else {}),
         # 띄운 쪽의 깊이·스택 — 복원된 에이전트가 같은 자리에서 다시 선다
         "depth": int((tm.caller_runtime or {}).get("depth", 0) or 0),
         "agent_stack": list(tm.agent_stack),
