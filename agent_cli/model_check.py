@@ -36,6 +36,7 @@ __all__ = [
     "ModelListing",
     "ModelNotFound",
     "NoModelSelected",
+    "known_listing",
     "list_models",
     "verify_model",
 ]
@@ -58,6 +59,8 @@ class ModelListing:
     #: 갈래 중 하나로, 타임아웃·HTTP 오류·빈 목록(서버는 있다)과 가른다. 호출부가
     #: ``reason`` 문자열을 다시 해석하지 않게 하는 필드다.
     unreachable: bool = False
+    #: 서버가 키를 거절했다(HTTP 401·403, v10.194.0) — 방언을 정하지 못해 끝날 때 이것이 원인이다.
+    denied: bool = False
 
     def has(self, model: str) -> bool:
         return model in self.models
@@ -109,6 +112,11 @@ def list_models(
     return result
 
 
+def known_listing(base_url: str, provider: str) -> ModelListing | None:
+    """이 프로세스가 이미 받은 답 — 묻지 않는다. 끝나는 자리가 부트의 답에서 원인을 읽는다."""
+    return _cache.get((base_url, provider))
+
+
 def _fetch(base_url: str, credentials: Credentials, provider: str) -> ModelListing:
     import requests
 
@@ -128,7 +136,12 @@ def _fetch(base_url: str, credentials: Credentials, provider: str) -> ModelListi
     if r.status_code != 200:
         # 404 = `/models` 미지원 서버, 401/403 = 키 문제. 둘 다 "모델 없음"이
         # 아니라 "묻지 못했다"이다.
-        return ModelListing((), False, f"HTTP {r.status_code}")
+        return ModelListing(
+            (),
+            False,
+            f"HTTP {r.status_code}",
+            denied=r.status_code in (401, 403),
+        )
     try:
         data = r.json().get("data", [])
     except Exception as e:

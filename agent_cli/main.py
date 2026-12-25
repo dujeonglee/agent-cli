@@ -26,6 +26,7 @@ from agent_cli.command_table import (
     command_kind,
     run_input_is_command,
 )
+from agent_cli.config import endpoint_host
 from agent_cli.confirm import answer_command as answer_confirm_command
 from agent_cli.constants import SHELL_COMMAND_TIMEOUT, is_blank_words
 from agent_cli.context.manager import ContextManager
@@ -39,6 +40,7 @@ from agent_cli.dialects import (
     set_dialect_override as _set_dialect_override,
 )
 from agent_cli.knobs import knob_options
+from agent_cli.model_check import known_listing
 from agent_cli.providers import (
     Credentials,
     ModelEntryError,
@@ -628,8 +630,9 @@ def _verify_model_or_exit(
     - **목록에 없음 / 고른 적 없음** → 대화형이면 목록에서 고르게 하고
       저장까지(다음부터 안 묻는다), 아니면 **실패**. 보드가 띄운 인스턴스는
       stdin 이 파이프라 물어보면 멈추므로 절대 묻지 않는다.
-    - **조회 불가** (오프라인·``/models`` 미지원) → 경고 한 줄 후 진행.
-      확인할 수 없는 것을 틀렸다고 단정하면 그게 더 나쁜 회귀다.
+    - **조회 불가** (오프라인·``/models`` 미지원·키 거절) → 경고 한 줄 후 진행.
+      확인할 수 없는 것을 틀렸다고 단정하면 그게 더 나쁜 회귀다. ``quiet``(web)
+      여도 찍는다 — 방의 기동 로그(보드의 ``instance.log``)에 남는다 (v10.194.0).
     """
     from agent_cli.model_check import (
         ModelNotFound,
@@ -654,13 +657,14 @@ def _verify_model_or_exit(
         return _unreachable_or_exit(
             resolved_model, base_url, listing, quiet=quiet, source=source
         )
-    if not quiet and not listing.available:
+    if not listing.available:
         console.print(
             f"⚠ Could not read /v1/models, so the model name was not "
             f"verified ({listing.reason}) — continuing with the configured value.",
             style=C["warn"],
             markup=False,
             highlight=False,
+            soft_wrap=True,
         )
     return resolved_model
 
@@ -883,7 +887,7 @@ def _setup_provider(
     )
 
 
-def _bind_dialect_or_exit(model: str, unbound, *, quiet: bool):
+def _bind_dialect_or_exit(model: str, unbound, *, base_url: str, listing, quiet: bool):
     """방언이 안 묶인 모델 (v10.127.0) — 터미널이면 그 자리에서 묻고 models.json 의 그
     엔트리에 저장한 뒤 진행, 아니면 종전 오류 그대로 ``Exit(2)``.
 
@@ -895,13 +899,20 @@ def _bind_dialect_or_exit(model: str, unbound, *, quiet: bool):
 
     답을 쓸 수 없는 질문은 하지 않는다: 그 엔트리가 사용자 파일에 없으면(패키지 기본 표에만
     있거나 탐지 결과 저장이 실패) 묻기 **전에** 종전 오류 2. ``"dialect": ""``·``null`` 은
-    "묶이지 않음" 이라 묻고 채운다. 판정·쓰기는 `config.bind_user_dialect` 한 곳."""
+    "묶이지 않음" 이라 묻고 채운다. 판정·쓰기는 `config.bind_user_dialect` 한 곳.
+
+    끝나는 말은 원인을 말한다 (v10.194.0): 서버가 키를 거절했으면(``listing.denied`` —
+    부트의 `verify_model` 이 받은 답) 탐지가 실패한 까닭이 그것이라 방언 대신 키를 말한다.
+    주소는 호스트만 — 토큰을 주소에 싣는 게이트웨이가 있다."""
     from agent_cli.config import bind_user_dialect, models_path_label
     from agent_cli.model_check import is_interactive
 
     def _fail():
         console.print(
-            unbound.args[0] if unbound.args else str(unbound),
+            f"Authentication failed at {endpoint_host(base_url)} ({listing.reason}) — "
+            "check the API key for this server."
+            if listing is not None and listing.denied
+            else unbound.args[0],
             style=C["error"],
             markup=False,
             highlight=False,
@@ -991,7 +1002,13 @@ def _bootstrap_provider(
     try:
         dialect_plugin = _resolve_dialect(resolved_model)
     except _DialectUnbound as exc:
-        dialect_plugin = _bind_dialect_or_exit(resolved_model, exc, quiet=quiet)
+        dialect_plugin = _bind_dialect_or_exit(
+            resolved_model,
+            exc,
+            base_url=resolved_url,
+            listing=known_listing(resolved_url, name),
+            quiet=quiet,
+        )
     except KeyError as exc:
         console.print(
             str(exc.args[0] if exc.args else exc),

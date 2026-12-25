@@ -218,6 +218,15 @@ agent-cli run "hello" --base-url http://127.0.0.1:8000/v1 -m Qwen3.6-35B-A3B-8bi
 **경고만 남기고 진행**합니다 — 확인할 수 없는 것을 틀렸다고 단정하면 오프라인
 작업이 통째로 막히기 때문입니다. 에이전트 역할 파일(`.agent-cli/agents/*.md`)이
 `model:` 로 다른 모델을 지정한 경우에도 **spawn 시점에** 같은 검사를 합니다.
+이 경고(`⚠ Could not read /v1/models, …`)는 `web` 에서도 기동 로그에 한 줄 남습니다(v10.194.0 — 보드가 띄운 방은 `.agent-cli/instance.log`).
+
+**서버가 키를 거절하면(HTTP 401·403 — v10.194.0)** 등록된 모델은 위처럼 경고 뒤 진행합니다 — 목록만 막고
+호출은 받는 게이트웨이가 있습니다. 등록 안 된 모델이라 방언을 정하지 못하면 `No dialect …` 대신 원인을 말하고
+종료 코드 `2` 로 끝납니다(주소는 호스트만 보입니다):
+
+```
+Authentication failed at gw.example:8080 (HTTP 401) — check the API key for this server.
+```
 
 **서버에 아예 닿지 못하면(연결 거부·호스트 없음·TLS — v10.126.0)** 그 사실을 그 자리에서 말합니다.
 `models.json`(또는 패키지 기본 표)에 등록된 모델이면 등록된 설정으로 계속합니다 — 서버를
@@ -1335,7 +1344,7 @@ System prompt에 자동으로 prompt cache(`cache_control: ephemeral`)가 적용
   - Thinking 감지: 프로브 프롬프트 → `reasoning_content` 필드 또는 `<think>` 태그 확인 (하드코딩 없이 자동). **2단계(v8.22.0)**: 기본 프로브에서 미검출이면 사고 스위치를 켜고 재프로브 → Qwen 처럼 사고가 기본 OFF 인 모델도 감지. **v8.37.0 부터 두 transport 공통**: OpenAI 호환은 `enable_thinking=true`, Anthropic 호환은 `thinking` 블록으로 재프로브(재프로브 실패는 관용 → 미지원). (이미 저장된 엔트리는 재감지 전까지 갱신 안 됨 — 과거 `false` 로 잘못 저장됐으면 재감지/수동 수정 필요.)
   - 자동 산출 규칙: `max_output = context_window // 4`. context window가 16K(`MIN_CONTEXT_WINDOW`) 미만이면 `UnsupportedModelError`로 거부.
 - 런타임 감지도 실패하면 사용자에게 대화형으로 context window, thinking 지원 여부, **dialect 바인딩**(등록된 방언 이름 중 하나 — 필수, v10.3.0; 오타는 재질문)을 질문 → `~/.agent-cli/models.json`에 저장
-- **방언이 안 묶인 엔트리(감지는 성공했거나 손으로 적었는데 `dialect` 가 없음)는 터미널의 `run` 이 그 자리에서 묻습니다 (v10.127.0)** — 선택지마다 한 줄 설명(방언 스펙의 `summary`; `run --help` 의 `--dialect` 설명도 같은 출처)을 보여 주고, 고른 이름을 `~/.agent-cli/models.json` 의 그 엔트리에 저장한 뒤 진행합니다(다음부터 안 묻습니다). 추천은 하지 않습니다 — 어느 방언이 맞는지는 서버·모델에 달렸습니다. 터미널이 아니면(보드·파이프·`AGENT_CLI_NO_INPUT=1`)과 `web` 은 `No dialect for model '…'` 와 종료 코드 `2`, `--dialect` 를 준 실행은 묻지 않습니다. 답을 저장할 수 없는 경우(엔트리가 사용자 파일에 없음 — 패키지 기본 표에만 있는 모델 등)는 묻지 않고 같은 오류 `2` 입니다. `"dialect": ""`·`null` 은 묶이지 않은 것으로 보고 묻습니다(값이 있는 `dialect` 는 덮어쓰지 않습니다).
+- **방언이 안 묶인 엔트리(감지는 성공했거나 손으로 적었는데 `dialect` 가 없음)는 터미널의 `run` 이 그 자리에서 묻습니다 (v10.127.0)** — 선택지마다 한 줄 설명(방언 스펙의 `summary`; `run --help` 의 `--dialect` 설명도 같은 출처)을 보여 주고, 고른 이름을 `~/.agent-cli/models.json` 의 그 엔트리에 저장한 뒤 진행합니다(다음부터 안 묻습니다). 추천은 하지 않습니다 — 어느 방언이 맞는지는 서버·모델에 달렸습니다. 터미널이 아니면(보드·파이프·`AGENT_CLI_NO_INPUT=1`)과 `web` 은 `No dialect for model '…'`(서버가 키를 거절했으면 `Authentication failed at …`, v10.194.0) 와 종료 코드 `2`, `--dialect` 를 준 실행은 묻지 않습니다. 답을 저장할 수 없는 경우(엔트리가 사용자 파일에 없음 — 패키지 기본 표에만 있는 모델 등)는 묻지 않고 같은 오류 `2` 입니다. `"dialect": ""`·`null` 은 묶이지 않은 것으로 보고 묻습니다(값이 있는 `dialect` 는 덮어쓰지 않습니다).
 - 이미 등록된 모델은 덮어쓰지 않음 (사용자 설정 보호)
 - 다음 실행 시 저장된 설정에서 로딩 (프로브/질문 재실행 없음)
 
