@@ -309,6 +309,41 @@ def test_other_unavailable_listings_keep_the_old_path(monkeypatch, out, probes, 
     assert "Could not read /v1/models" in out.export_text()
 
 
+# ── 서버가 키를 거절했다 (401·403) ─────────────────────────────
+
+KEY = "sk-secret-key"
+
+
+def _boot(model, *, quiet, dialect=None, url=URL):
+    return m._bootstrap_provider(
+        "openai", model, url, KEY, dialect, quiet=quiet, explicit_model=True
+    )
+
+
+@pytest.mark.parametrize("quiet", [False, True])
+@pytest.mark.parametrize("status", [401, 403])
+def test_unregistered_model_and_refused_key(monkeypatch, out, probes, status, quiet):
+    """방언을 정하지 못해 끝날 때의 말 — 원인은 키인데 방언을 탓한다."""
+    _models_get(monkeypatch, status=status)
+    monkeypatch.setenv("AGENT_CLI_NO_INPUT", "1")
+    with pytest.raises(typer.Exit) as ei:
+        _boot("new-model", quiet=quiet)
+    assert ei.value.exit_code == 2
+    text = " ".join(out.export_text().split())
+    assert "No dialect for model 'new-model'" in text
+    assert "Authentication failed" not in text
+    assert KEY not in text
+
+
+@pytest.mark.parametrize("quiet", [False, True])
+def test_registered_model_and_refused_key_still_boots(monkeypatch, out, probes, quiet):
+    """모델 목록은 막고 호출은 받는 게이트웨이가 있다 — 뜨는 설정은 그대로 뜬다."""
+    _models_get(monkeypatch, status=401)
+    assert _boot("reg-model", quiet=quiet).dialect.name == "json_fc"
+    text = " ".join(out.export_text().split())
+    assert ("Could not read /v1/models" in text) is (not quiet)
+
+
 # ── 탐지 실패 뒤의 질문은 터미널에서만 ─────────────────────────
 
 
