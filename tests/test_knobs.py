@@ -20,6 +20,7 @@ from typer.testing import CliRunner
 
 from agent_cli import knobs as K
 from agent_cli.context.manager import ContextManager
+from agent_cli.dialects import get as get_dialect
 from agent_cli.knobs import KNOB_BY_NAME, KNOBS, KnobSession, apply_all, resolve_all
 from tests.endpoint_files import point_models
 
@@ -532,6 +533,15 @@ class TestChipShapeIsDeclaredInTheTable:
         s = self._session(tmp_path)
         s.ctx.set_grammar_override(False)
         assert K.web_state(KNOB_BY_NAME["grammar"], s)["badge"] == "off"
+
+    def test_grammar_knob_of_a_server_parsed_dialect(self, tmp_path):
+        """지금: native_fc 는 문법을 싣지 않는데도 노브는 켜져 있고 잠기지 않는다."""
+        for dialect in ("json_fc", "native_fc"):
+            s = self._session(tmp_path)
+            s.binding.dialect = get_dialect(dialect)
+            st = K.web_state(KNOB_BY_NAME["grammar"], s)
+            assert st["active"] is True and st["on"] is True, dialect
+            assert st["locked"] is None and st["badge"] == "enforced", dialect
 
     def test_model_options_are_bound_to_the_session_dialect(
         self, tmp_path, monkeypatch
