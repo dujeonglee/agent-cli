@@ -3002,6 +3002,37 @@ class TestRendererSignatureRegression:
         assert "📨" in out and "agt-9" in out, out
 
 
+# ── 멈추는 틈 — 정지 요청부터 워커가 끝날 때까지 (v10.194.0) ──
+
+
+def test_an_agent_that_is_still_stopping(tmp_path):
+    """도구를 마치지 않은 채 지워진 에이전트 — 로스터·`message`·수·머리가 모두 죽었다 하고,
+    `resume` 은 옛 워커가 끝날 때까지 거절한다(둘이 한 폴더를 쓰고, 옛 워커의 정리가 새 워커 앞의 요청을 버린다)."""
+    block = threading.Event()
+    reg = make_registry(tmp_path, runner=lambda *a: block.wait(20) or None)
+    key, _ = reg.spawn(name="slow")
+    assert wait_until(lambda: reg.get(key).state == "idle")
+    reg.request(key, "a long job")
+    assert wait_until(lambda: reg.get(key).state == "busy")
+    old = reg.get(key)
+    try:
+        assert reg.kill(key, by="main") == ""
+        assert old.worker.is_alive()  # 아직 틈 안이다
+        assert reg.roster_snapshot()[0]["state"] == "dead"
+        assert "is dead" in reg.request(key, "hi")
+        assert reg.alive_count() == 0
+        assert reg.format_status().startswith("agents (0/10 alive):")
+        assert reg.resume_teammate(key) == (
+            f'agent "{key}" is still stopping — resume it once its current step ends'
+        )
+        assert reg.get(key) is old  # 새 워커를 세우지 않았다
+    finally:
+        block.set()
+    old.worker.join(5)
+    assert reg.resume_teammate(key) == ""  # 끝난 뒤에는 되살아난다
+    reg.shutdown_all()
+
+
 # ── mode:"resume" — 죽은 teammate 부활 (v4.61.0) ──
 
 
@@ -3305,6 +3336,42 @@ class TestConversationReplay:
         replayed = [c[1] for c in renderer.named("agent_message") if c[1]["key"] == key]
         assert replayed == []
         reg2.shutdown_all()
+
+    @staticmethod
+    def _windows_after_restarts(tmp_path, renderer, key, times=2):
+        """다시 연 세션마다 ``key`` 의 창에 채워진 줄 — 묘비가 다음 저장에도 같은 말을 하는지까지 본다."""
+        seen = []
+        for _ in range(times):
+            with renderer.lock:
+                renderer.calls.clear()
+            reg = make_registry(tmp_path)
+            reg.restore()
+            assert reg.get(key).state == "dead"
+            seen.append(
+                [
+                    c[1]["text"]
+                    for c in renderer.named("agent_message")
+                    if c[1]["key"] == key
+                ]
+            )
+            reg.shutdown_all()
+        return seen
+
+    @pytest.mark.parametrize("when", ["finished", "working"])
+    def test_session_restore_of_a_killed_run_agent(self, tmp_path, renderer, when):
+        """✕ 로 지운 일회용 에이전트 — 일을 마친 뒤 지웠든 도중에 지웠든 다시 연 세션마다 창은 빈 채다."""
+        block = threading.Event()
+        if when == "finished":
+            block.set()
+        reg = make_registry(tmp_path, runner=make_runner(block=block))
+        key, _ = reg.spawn(ends_after_task=True)
+        reg.request(key, "run job")
+        want = "dead" if when == "finished" else "busy"
+        assert wait_until(lambda: reg.get(key).state == want)
+        threading.Timer(0.1, block.set).start()
+        assert reg.kill(key) == ""
+        reg.shutdown_all()
+        assert self._windows_after_restarts(tmp_path, renderer, key) == [[], []]
 
 
 # ── 멤버십 변화의 인스펙터 즉시 반영 (v4.61.0) ──
@@ -3782,10 +3849,13 @@ class TestRosterInitialIdle:
         reg1.shutdown_all()
         reg2 = make_registry(tmp_path)
         assert reg2.restore() == 1
-        assert wait_until(lambda: reg2.get(key).state == "idle")
-        last = renderer.named("agent_roster")[-1][1]["roster"]
-        entry = next(e for e in last if e["key"] == key)
-        assert entry["state"] == "idle"  # starting 고착 없음
+
+        def shown():
+            last = renderer.named("agent_roster")[-1][1]["roster"]
+            return next(e for e in last if e["key"] == key)["state"]
+
+        # starting 고착 없음 — 워커는 idle 이 된 **뒤에** 명단을 내므로 상태가 아니라 나간 명단을 기다린다
+        assert wait_until(lambda: shown() == "idle")
         reg2.shutdown_all()
 
 

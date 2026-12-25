@@ -29,6 +29,15 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from agent_cli.constants import (
+    COMPACTION_RATIO_MAX,
+    COMPACTION_RATIO_MIN,
+    SAMPLING_RANGES,
+    STREAM_IDLE_TIMEOUT_MAX_S,
+    STREAM_IDLE_TIMEOUT_MIN_S,
+    STREAM_MAX_ATTEMPTS_MAX,
+)
+
 # ── 종류 — 문자열 ↔ 값 ───────────────────────────────────────────────────
 
 
@@ -37,9 +46,27 @@ class Kind:
 
     #: CLI 에서 값 없는 스위치 쌍(`--x/--no-x`)으로 받을지.
     is_flag = False
+    #: 받는 범위(양 끝 포함) — 없으면 None. ``off`` 는 그 밖에서 받는 값 하나("끔").
+    bounds: tuple[float, float] | None = None
+    off: float | None = None
 
     def parse(self, text: Any) -> Any:  # pragma: no cover — 하위 클래스가 구현
         raise NotImplementedError
+
+    def _in_bounds(self, value: Any, text: Any) -> Any:
+        """범위 밖은 형식 오류와 같은 길로 거절한다 (v10.194.0) — 종전엔 소유자의 setter 가 조용히 잘라 맞췄다."""
+        if self.bounds is None or value == self.off:
+            return value
+        lo, hi = self.bounds
+        if lo <= value <= hi:
+            return value
+        off = "" if self.off is None else f"{self.off:g} (off) or "
+        raise ValueError(f"must be {off}between {lo:g} and {hi:g}; got {text!r}")
+
+    def limits(self) -> dict:
+        """바깥(표·웹 상태)에 싣는 범위 — 없는 것은 None."""
+        lo, hi = self.bounds or (None, None)
+        return {"min": lo, "max": hi, "off": self.off}
 
     def choices(self) -> tuple[str, ...] | None:
         return None
@@ -101,17 +128,22 @@ class Bool(Kind):
 
 
 class Number(Kind):
-    """정수/실수. 범위 보정(clamp)은 소유자의 setter 가 한다 — 종전 그대로
-    (`set_compaction_ratio`·`set_max_agents` 등이 clamp 를 소유).
+    """정수/실수. ``bounds`` 는 받는 범위(양 끝 포함) — 밖이면 거절한다.
 
     ``optional=True`` (v10.69.0, 🎲 샘플링): 값이 **없음**이 뜻을 가진다 — ``auto``
     ·빈 값·None 은 None 으로 파싱되고, 소유자는 None 을 "정하지 않음(키 삭제)" 으로
     받는다. 표의 기본값도 None 이라 부팅은 손대지 않는다."""
 
     def __init__(
-        self, cast: Callable[[str], Any], *, unit: str = "", optional: bool = False
+        self,
+        cast: Callable[[str], Any],
+        *,
+        unit: str = "",
+        optional: bool = False,
+        bounds: tuple[float, float] | None = None,
     ) -> None:
         self._cast = cast
+        self.bounds = bounds
         self._unit = unit
         self.optional = optional
 
@@ -121,25 +153,32 @@ class Number(Kind):
         ):
             return None
         if isinstance(text, (int, float)) and not isinstance(text, bool):
-            return self._cast(text)
+            return self._in_bounds(self._cast(text), text)
         try:
-            return self._cast(str(text).strip())
+            value = self._cast(str(text).strip())
         except ValueError:
             raise ValueError(f"expected a number; got {text!r}") from None
+        return self._in_bounds(value, text)
 
     def describe(self) -> str:
         return f"{self._unit} | auto" if self.optional else self._unit
 
 
 class Duration(Kind):
-    """`600`(초)·`10m`(분)·`0`(끔) — `constants.parse_duration` 과 같은 문법."""
+    """`600`(초)·`10m`(분)·`0`(끔) — `constants.parse_duration` 과 같은 문법. ``bounds`` 는 받는 범위(초), 0 은
+    그 밖의 "끔"."""
+
+    off = 0
+
+    def __init__(self, *, bounds: tuple[int, int] | None = None) -> None:
+        self.bounds = bounds
 
     def parse(self, text: Any) -> int:
         if isinstance(text, int) and not isinstance(text, bool):
-            return text
+            return self._in_bounds(text, text)
         from agent_cli.constants import parse_duration
 
-        return parse_duration(str(text).strip())
+        return self._in_bounds(parse_duration(str(text).strip()), text)
 
     def describe(self) -> str:
         return "600 | 10m | 0"
@@ -402,21 +441,17 @@ def _sampling_set(name: str) -> Callable[[KnobSession, Any], Any]:
 
 
 def _sampling_info(name: str) -> Callable[[KnobSession], dict]:
-    """값 영역 + **지금 실제로 가는 값과 그 출처** — 칩은 보여주기만 한다."""
+    """**지금 실제로 가는 값과 그 출처** — 칩은 보여주기만 한다."""
 
     def info(s: KnobSession) -> dict:
-        from agent_cli.constants import SAMPLING_RANGES
         from agent_cli.providers.base import resolve_sampling, sampling_source
 
-        lo, hi = SAMPLING_RANGES[name]
         caps = _caps(s)
         effective = source = None
         if caps is not None:
             effective = resolve_sampling(caps, s.ctx.sampling).get(name)
             source = sampling_source(caps, s.ctx.sampling, name)
         return {
-            "min": lo,
-            "max": hi,
             "step": 0.05 if name == "temperature" else 0.01,
             "effective": effective,
             "source": source,
@@ -594,7 +629,9 @@ KNOBS: tuple[Knob, ...] = (
             "(default) sends nothing — the model's models.json entry decides, "
             "then the server default. Applies from the next LLM call."
         ),
-        kind=Number(float, unit="0-2", optional=True),
+        kind=Number(
+            float, unit="0-2", optional=True, bounds=SAMPLING_RANGES["temperature"]
+        ),
         default=None,
         get=_sampling_get("temperature"),
         set=_sampling_set("temperature"),
@@ -614,7 +651,7 @@ KNOBS: tuple[Knob, ...] = (
             "(default) sends nothing — the model's models.json entry decides, "
             "then the server default. Applies from the next LLM call."
         ),
-        kind=Number(float, unit="0-1", optional=True),
+        kind=Number(float, unit="0-1", optional=True, bounds=SAMPLING_RANGES["top_p"]),
         default=None,
         get=_sampling_get("top_p"),
         set=_sampling_set("top_p"),
@@ -651,13 +688,15 @@ KNOBS: tuple[Knob, ...] = (
             "1.0 (default) = compact only when a generation is cut by the window; "
             "lower = compact earlier."
         ),
-        kind=Number(float, unit="0.5-1.0"),
+        kind=Number(
+            float, unit="0.5-1.0", bounds=(COMPACTION_RATIO_MIN, COMPACTION_RATIO_MAX)
+        ),
         default=1.0,
         get=lambda s: s.ctx.compaction_ratio,
         set=lambda s, v: s.ctx.set_compaction_ratio(v),
         ui=KnobUI(icon="🗜️", control="range", scale=100, unit="%"),
         badge=lambda s: f"{round(s.ctx.compaction_ratio * 100)}%",
-        info=lambda s: {"min": 0.5, "max": 1.0, "step": 0.05},
+        info=lambda s: {"step": 0.05},
     ),
     Knob(
         name="stall",
@@ -669,12 +708,12 @@ KNOBS: tuple[Knob, ...] = (
             "Stream stall limit before re-sending: 600 (seconds), 10m (minutes), "
             "0 (off). Default 10m."
         ),
-        kind=Duration(),
+        kind=Duration(bounds=(STREAM_IDLE_TIMEOUT_MIN_S, STREAM_IDLE_TIMEOUT_MAX_S)),
         default=600,
         get=lambda s: s.ctx.stream_idle_timeout_s,
         set=lambda s, v: s.ctx.set_stream_idle_timeout(v),
         ui=KnobUI(group="stall", scale=1 / 60, unit="min · 0 = off"),
-        info=lambda s: {"min": 0, "max": 3600, "step": 60},
+        info=lambda s: {"step": 60},
     ),
     Knob(
         name="stall_attempts",
@@ -686,7 +725,7 @@ KNOBS: tuple[Knob, ...] = (
             "TOTAL send attempts on stall, first send included (1-10). "
             "Max wait = --stall x this. Default 4."
         ),
-        kind=Number(int, unit="1-10"),
+        kind=Number(int, unit="1-10", bounds=(1, STREAM_MAX_ATTEMPTS_MAX)),
         default=4,
         get=lambda s: s.ctx.stream_max_attempts,
         set=lambda s, v: s.ctx.set_stream_max_attempts(v),
@@ -697,7 +736,6 @@ KNOBS: tuple[Knob, ...] = (
             if s.ctx.stream_idle_timeout_s <= 0
             else None
         ),
-        info=lambda s: {"min": 1, "max": 10},
     ),
     Knob(
         name="auto_approve",
@@ -760,6 +798,7 @@ def web_state(knob: Knob, session: KnobSession) -> dict:
         "kind": type(knob.kind).__name__.lower(),
         "choices": knob.kind.choices(),
         "default": knob.default,
+        **knob.kind.limits(),
         "available": available,
         "value": knob.get(session) if available else None,
         "locked": None,
@@ -806,7 +845,7 @@ def web_states(session: KnobSession) -> list[dict]:
 
 def table_spec() -> list[dict]:
     """표의 정적 선언 — `agent-cli knobs --json` 이 보드 같은 바깥 쪽에 준다.
-    값·소유자 없이 이름·플래그·env·종류·선택지·기본값·모양 힌트만."""
+    값·소유자 없이 이름·플래그·env·종류·선택지·기본값·범위·모양 힌트만."""
     return [
         {
             "name": k.name,
@@ -818,6 +857,7 @@ def table_spec() -> list[dict]:
             "kind": type(k.kind).__name__.lower(),
             "choices": list(k.kind.choices() or ()) or None,
             "default": k.default,
+            **k.kind.limits(),
             # 묶음 노브(🧠 사고·노력, ⏳ 한도·시도)의 아이콘은 묶음 것 — 바깥(보드)은
             # KNOB_GROUPS 를 모르므로 행마다 채워 준다
             "ui": {

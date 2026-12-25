@@ -266,6 +266,8 @@ class AgentInstance:
         # P3 resume: kill 은 영구(revivable=False — manifest 에 dead 로 기록),
         # 세션 종료로 죽은 teammate 는 revivable 유지 → resume 시 재생성.
         self.revivable = True
+        #: ✕ 로 지웠다 — 창도 치웠으니 다시 연 세션이 채우지 않는다(`kill`·`restore`). 제 일을 마친 일회용과 가른다
+        self.killed = False
         self.revive = False  # restore 가 세움 — worker 가 ctx 를 resume 모드로
         #: 재시작이 되살렸다(`restore`) — 첫 ctx 에 재시작 기록 한 줄(`ResidentLoop.open`). ✕ 뒤 되살림은 아니다
         self.restarted = False
@@ -277,6 +279,12 @@ class AgentInstance:
         self.current_item = ""
         # 이 런의 회신 빚은 여기 없다 — 레지스트리의 주소별 장부
         # (`AgentRegistry._post` — 약속 장부, v10.145.0) 가 main 과 같은 자리에서 든다.
+
+    @property
+    def alive(self) -> bool:
+        """살아 있는가 — 죽지 않았고 평생 정지(✕·run 의 ■·세션 종료)가 서지 않았다. 멈추는 중이면 지금 도구를 마치기 전에도
+        죽은 것이다: 더 받지 않는다. 로스터·살아 있는 수·`status`·`message`·`resume` 이 같은 답을 읽는다 (v10.194.0)."""
+        return self.state != "dead" and not self.stop_event.is_set()
 
     def snapshot(self, *, pending_requests: int, waiting: bool) -> dict:
         """status 표시용 스냅샷 (락 없는 근사값 — 표시 용도). ``pending_requests`` 는 레지스트리가 센 앞에 쌓인
@@ -291,9 +299,8 @@ class AgentInstance:
             "key": self.key,
             "profile": self.profile_name,
             "name": self.instance_name,
-            # 끝나는 중(✕·run 의 ■·세션 종료 — 평생 정지가 섰다)은 더 받지 않는다: 워커가 지금 도구를 마치기
-            # 전에도 끝난 것으로 보인다 — 멈춘 회신을 읽는 요청자가 "busy · 1 queued" 를 보지 않게 (v10.142.0)
-            "state": "dead" if self.stop_event.is_set() else self.state,
+            # 끝나는 중이면 끝난 것으로 보인다 — 멈춘 회신을 읽는 요청자가 "busy · 1 queued" 를 보지 않게 (v10.142.0)
+            "state": self.state if self.alive else "dead",
             "handled": self.handled,
             "pending_requests": pending_requests,
             "waiting": waiting,
@@ -432,7 +439,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
             pass  # 표시용 — 실행 경로를 막지 않는다
 
     def alive_count(self) -> int:
-        return sum(1 for t in list(self._agents.values()) if t.state != "dead")
+        return sum(1 for t in list(self._agents.values()) if t.alive)
 
     #: "작업 중" 판정 — 어휘의 단일 소유는 `agents_state.state_is_active` (메일의 글도 읽는다).
     state_is_active = staticmethod(agents_state.state_is_active)
@@ -671,7 +678,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         if not addr.startswith("agent:"):
             return True
         tm = self._agents.get(addr.split(":", 1)[1])
-        return tm is not None and tm.state != "dead" and not tm.stop_event.is_set()
+        return tm is not None and tm.alive
 
     def _queued(self, tm: AgentInstance) -> list[dict]:
         """``tm`` 의 받은편지함에 들어 있고 아직 런이 집지 않은 항목(옛 dict 모양 사본, 도착 순서)."""
@@ -2070,8 +2077,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         if not items:
             return 'no live agents. Spawn one with `mode` "spawn".'
         cap = self.max_agents or "∞"
-        alive = sum(1 for t in agents if t.state != "dead")
-        lines = [f"agents ({alive}/{cap} alive):"]
+        lines = [f"agents ({self.alive_count()}/{cap} alive):"]
         for tm in items:
             s = self._snapshot_of(tm)
             role = s["profile"] or "anon"
@@ -2115,6 +2121,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         if by and tm.state != "dead" and not tm.stop_event.is_set():
             tm.stop_cause, tm.stop_by = agent_stop.REMOVED, by
             tm.stop_replies_wake = True
+        tm.killed = True
         self._end_agent(tm, join=True)
         # 5.13: kill=창 정리 — 표면(replay 버퍼+라이브 창)만 비우고
         # conversation.jsonl 은 남긴다(mode:"resume" 시 _replay_conversation
@@ -2421,10 +2428,13 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         tm = self._agents.get(key)
         if tm is None:
             return f'unknown agent "{key}"'
-        if tm.state != "dead":
+        if tm.alive:
             return (
                 f'agent "{key}" is still alive ({tm.state}) — send it a request instead'
             )
+        if tm.worker is not None and tm.worker.is_alive():
+            # 옛 워커의 정리는 키로 움직인다 — 겹치면 새 워커 앞의 요청·질문·작업을 치운다 (v10.194.0)
+            return f'agent "{key}" is still stopping — resume it once its current step ends'
         if self._at_agent_limit():
             return (
                 f"agent limit reached ({self.max_agents} alive). "
@@ -2527,8 +2537,9 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         - 살아 있던 상주: 자기 history 를 resume 한 ctx 로 워커 재기동(이전 문답 전부 기억), idle 로 선다. 첫 ctx 에
           재시작 기록 한 줄(`restarted`). 아무것도 스스로 이어 하지 않는다 — 다음 요청이 런을 연다.
         - kill 된 것과 과제 도중이던 run 에이전트(``ends_after_task`` — 살아 있는 run 은 늘 과제 도중이다)는 dead
-          툼스톤(status 가시성). 일회용(run) 툼스톤은 창도 다시 채운다(`conversation.jsonl` 재생, v10.177.17) — 런
-          블록 머리의 과제 줄은 그 런이 받은 항목에서만 오므로, 재생하지 않으면 다시 연 세션의 일회용 블록 머리가 빈다.
+          툼스톤(status 가시성). ✕ 로 지우지 않은 일회용(run) 툼스톤은 창도 다시 채운다(`conversation.jsonl` 재생,
+          v10.177.17 · 지운 것은 비운 채, v10.194.0) — 런 블록 머리의 과제 줄은 그 런이 받은 항목에서만
+          오므로, 재생하지 않으면 다시 연 세션의 일회용 블록 머리가 빈다.
         - 받은편지함·하던 일·main 앞 메일·빚·열린 질문은 버린다 — 저장하지 않는다(옛 파일의 그 칸은 읽지 않는다).
         - 파일 부재/파손/버전 불일치는 조용히 no-op (fresh 세션과 동일).
         """
@@ -2550,15 +2561,14 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
             )
             tm.task_id = str(e.get("task_id") or "")
             tm.handled = int(e.get("handled", 0) or 0)
+            tm.killed = bool(e.get("killed"))
             self._agents[key] = tm
             if e.get("state") == "dead" or tm.ends_after_task:
                 tm.state = "dead"
                 tm.error = e.get("error", "")
                 tm.revivable = False
-                if tm.ends_after_task:
-                    self._replay_conversation(
-                        tm
-                    )  # 일회용은 kill 이 아니라 제 일을 마친 것 — 창을 다시 채운다
+                if tm.ends_after_task and not tm.killed:
+                    self._replay_conversation(tm)  # 제 일을 마친 것 — 창을 다시 채운다
                 continue
             tm.revive = True
             tm.restarted = True
@@ -2572,7 +2582,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
             tm.worker.start()
             # 5.13: 세션 resume(b) 근본 경로 — 새 프로세스라 replay 버퍼가 비어 🤝 대화창이 텅 비던 증상.
             # conversation.jsonl 을 재생해 복원한다(restore 는 SSE 접속 전이라 buffer 에 쌓였다가 첫 접속 snapshot
-            # 으로 배달). kill 된 상주 툼스톤은 재생 안 함 — kill=정리 일관(필요하면 mode:"resume" 이 그때 복원).
+            # 으로 배달). kill 된 툼스톤은 재생 안 함 — kill=정리 일관(상주는 필요하면 mode:"resume" 이 그때 복원).
             # 끝난 일회용 툼스톤은 위에서 재생한다.
             self._replay_conversation(tm)
             revived += 1

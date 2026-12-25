@@ -145,7 +145,7 @@ if ($btn && $drawer) {
   // workspace" for download (replaces the old separate "All" checkbox); its
   // LABEL click = set the upload target back to root. Both are just the
   // root-level versions of what every dir row already does.
-  function makeRootRow(totalSize) {
+  function makeRootRow() {
     const row = document.createElement("div");
     row.className = "dl-row";
     Object.assign(row.dataset, { rel: "", type: "dir" });
@@ -163,13 +163,7 @@ if ($btn && $drawer) {
     const label = document.createElement("span");
     label.className = "dl-label";
     label.style.cursor = "pointer";
-    // total workspace size = sum of top-level entries (each already recursive)
-    const total =
-      totalSize != null
-        ? ` <span class="dl-size">${fmtSize(totalSize)}</span>`
-        : "";
-    label.innerHTML =
-      "📁 / <span class='dl-size'>(workspace root)</span>" + total;
+    label.innerHTML = "📁 / <span class='dl-size'>(workspace root)</span>";
     label.addEventListener("click", () => setUploadDir("", row));
     row.appendChild(spacer);
     row.appendChild(cb);
@@ -190,8 +184,7 @@ if ($btn && $drawer) {
     try {
       const entries = await fetchTree("");
       $tree.innerHTML = "";
-      const rootSize = entries.reduce((s, e) => s + (e.size || 0), 0);
-      const rootRow = makeRootRow(rootSize);
+      const rootRow = makeRootRow();
       $tree.appendChild(rootRow);
       // top-level entries render at depth 1 so they nest visually under root
       entries.forEach((e) => $tree.appendChild(makeRow(e, 1)));
@@ -329,8 +322,7 @@ if ($btn && $drawer) {
     try {
       const entries = await fetchTree("");
       $tree.innerHTML = "";
-      const rootSize = entries.reduce((s, e) => s + (e.size || 0), 0);
-      const rootRow = makeRootRow(rootSize);
+      const rootRow = makeRootRow();
       $tree.appendChild(rootRow);
       entries.forEach((e) => $tree.appendChild(makeRow(e, 1)));
       setUploadDir("", rootRow);

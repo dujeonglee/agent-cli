@@ -279,15 +279,28 @@ class TestStreamMaxAttemptsKnob:
         assert DEFAULT_STREAM_IDLE_TIMEOUT_S * STREAM_MAX_ATTEMPTS == 2400  # 40분
 
     @pytest.mark.parametrize(
-        "raw,expected",
-        [(0, 1), (-5, 1), (1, 1), (4, 4), (10, 10), (11, 10), (999, 10)],
+        "raw,ok",
+        [
+            (0, False),
+            (-5, False),
+            (1, True),
+            (4, True),
+            (10, True),
+            (11, False),
+            (999, False),
+        ],
     )
-    def test_clamp(self, raw, expected):
-        """0 은 '끔'이 아니라 1 로 올라간다 — 시도 0회는 콜을 아예 안 한다는
+    def test_range(self, raw, ok):
+        """0 은 '끔'이 아니라 거절이다 — 시도 0회는 콜을 아예 안 한다는
         뜻이 되어버린다. 감지를 끄는 축은 한도(0=끔) 하나뿐."""
-        from agent_cli.context.manager import clamp_stream_max_attempts
+        from agent_cli.knobs import KNOB_BY_NAME
 
-        assert clamp_stream_max_attempts(raw) == expected
+        knob = KNOB_BY_NAME["stall_attempts"]
+        if ok:
+            assert knob.parse(raw) == raw
+        else:
+            with pytest.raises(ValueError, match="must be between 1 and 10; got"):
+                knob.parse(raw)
 
     def test_ctx_default_and_setter(self, tmp_path):
         from agent_cli.context.manager import ContextManager
@@ -295,7 +308,6 @@ class TestStreamMaxAttemptsKnob:
         ctx = ContextManager(session_dir=tmp_path / "s")
         assert ctx.stream_max_attempts == 4
         assert ctx.set_stream_max_attempts(7) == 7
-        assert ctx.set_stream_max_attempts(0) == 1  # clamped, not "off"
 
     def test_callsettings_default_matches_constant(self):
         from agent_cli.constants import STREAM_MAX_ATTEMPTS

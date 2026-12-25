@@ -62,7 +62,8 @@ if ($chips && $header) {
   }
   function setNumberBounds($in, d) {
     const sc = scaleOf(d);
-    if (typeof d.min === "number") $in.min = tidy(d.min * sc);
+    const lo = typeof d.off === "number" ? d.off : d.min; // 끔(0)은 범위 밖에서도 받는다
+    if (typeof lo === "number") $in.min = tidy(lo * sc);
     if (typeof d.max === "number") $in.max = tidy(d.max * sc);
     if (typeof d.step === "number") $in.step = tidy(d.step * sc);
   }

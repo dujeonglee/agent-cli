@@ -611,6 +611,9 @@ class TestKnobsCommand:
                 "kind",
                 "choices",
                 "default",
+                "min",
+                "max",
+                "off",
                 "ui",
             } == set(row)
             assert row["kind"] in ("text", "choice", "bool", "number", "duration")
@@ -627,6 +630,21 @@ class TestKnobsCommand:
         assert by["thinking"]["choices"] == ["off", "on"]
         assert by["thinking"]["ui"]["group"] == "" and "reasoning_effort" not in by
         assert by["stall"]["kind"] == "duration" and by["stall"]["default"] == 600
+
+    def test_the_table_carries_the_ranges(self):
+        """보드가 글을 만들 때 이 범위로 검사한다 — 방이 거절할 값을 저장하지 않게 (v10.194.0)."""
+        got = {
+            r["name"]: (r["min"], r["max"], r["off"])
+            for r in K.table_spec()
+            if (r["min"], r["max"], r["off"]) != (None, None, None)
+        }
+        assert got == {
+            "temperature": (0.0, 2.0, None),
+            "top_p": (0.0, 1.0, None),
+            "compaction_ratio": (0.5, 1.0, None),
+            "stall": (60, 3600, 0),
+            "stall_attempts": (1, 10, None),
+        }
 
     def test_plain_lists_every_knob(self):
         from agent_cli.main import app
@@ -701,11 +719,15 @@ class TestSamplingKnobs:
 
         assert resolve_sampling(s.binding.capabilities, s.ctx.sampling) == {}
 
-    def test_set_clamps_and_auto_removes_the_key(self, tmp_path):
+    def test_out_of_range_is_refused_and_auto_removes_the_key(self, tmp_path):
         s = self._session(tmp_path)
         t, p = KNOB_BY_NAME["temperature"], KNOB_BY_NAME["top_p"]
         assert t.set(s, 0.2) == 0.2 and s.ctx.sampling == {"temperature": 0.2}
-        assert t.set(s, 3) == 2.0 and p.set(s, -1) == 0.0  # clamp
+        with pytest.raises(ValueError, match="must be between 0 and 2; got 3"):
+            t.parse(3)
+        with pytest.raises(ValueError, match="must be between 0 and 1; got -1"):
+            p.parse(-1)
+        assert t.set(s, t.parse(2)) == 2.0 and p.set(s, p.parse(0)) == 0.0  # 양 끝
         assert s.ctx.sampling == {"temperature": 2.0, "top_p": 0.0}
         assert t.set(s, None) is None
         assert s.ctx.sampling == {"top_p": 0.0}  # 서로를 지우지 않는다
