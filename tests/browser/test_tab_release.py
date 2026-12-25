@@ -1,4 +1,4 @@
-"""방 페이지의 스트림과 탭 (v10.191.0) — 다른 탭이 열릴 때 숨어 있는 탭은 스트림을 놓는다.
+"""방 페이지의 스트림과 탭 (v10.192.0) — 방 스트림은 4개까지, 넘으면 가장 오래 안 본 숨은 탭이 놓는다.
 
 브라우저는 HTTP/1.1 에서 한 주소에 6개까지만 연결한다. 탭마다 스트림 하나를 잡으므로 같은 방을 6탭 열면 그 주소의
 요청이 모두 멈췄다(제안서 PROP-tab-connections 의 M1). 숨김은 ``visibilityState`` 를 덮어쓰고 ``visibilitychange``
@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import socket
 import threading
+
+import pytest
 
 from tests.browser.test_channel_jump import _wait
 from tests.browser.test_tray_answers import AGT, PEER, _publish, _row
@@ -30,6 +32,13 @@ HEALTH = """async () => {
   catch (e) { return "stalled"; }
 }"""
 CARDS = "() => document.querySelectorAll('#messages > .card').length"
+# 페이지가 연 EventSource 를 붙들어 둔다 — 그 탭이 스트림을 놓았는지(닫았는지) 본다
+KEEP_ES = """(() => {
+  const Real = window.EventSource;
+  window.EventSource = class extends Real {
+    constructor(url) { super(url); window.__es = this; }
+  };
+})()"""
 
 
 class Relay:
@@ -242,27 +251,160 @@ def test_a_browser_that_blocks_storage_still_opens_and_redraws(stack, page):
         relay.close()
 
 
-def test_eight_tabs_of_one_room_all_answer_when_the_earlier_ones_are_hidden(
-    stack, browser
-):
-    """M1 — 앞 탭을 숨기고 새 탭을 연다. 새 탭이 알리면 숨은 탭이 스트림을 놓아, 6번째 이후도 요청이 돌아온다."""
+class Tabs:
+    """한 브라우저의 방 탭들 — 여는 탭·보는 탭 하나만 보이고 나머지는 숨는다."""
+
+    def __init__(self, stack, browser) -> None:
+        self.stack = stack
+        self.ctx = browser.new_context()
+        self.ctx.add_init_script(KEEP_ES)
+        self.pages: list = []
+        self.loads: list[dict] = []
+
+    def _new(self, wait_until: str) -> None:
+        page = self.ctx.new_page()
+        self.pages.append(page)
+        self.loads.append(_loads(page))
+        page.goto(self.stack.url, wait_until=wait_until, timeout=6000)
+
+    def open(self) -> None:
+        self.hide_all()
+        self._new("load")
+        self.settle()
+
+    def show(self, i: int) -> None:
+        self.hide_all(but=i)
+        self.pages[i].evaluate(HIDE, False)
+        self.settle()
+
+    def hide_all(self, but: int | None = None) -> None:
+        for i, page in enumerate(self.pages):
+            if i != but:
+                page.evaluate(HIDE, True)
+
+    def settle(self) -> None:
+        """묻고 답하고 놓고(또는 새로 그리고) 서버가 끊김을 알 때까지."""
+        self.pages[-1].wait_for_timeout(700)
+
+    def holding(self) -> list[int]:
+        """스트림을 잡고 있는 탭의 번호."""
+        return [
+            i
+            for i, page in enumerate(self.pages)
+            if page.evaluate("() => window.__es.readyState !== 2")
+        ]
+
+    def drawn(self) -> list[int]:
+        return [n["loads"] for n in self.loads]
+
+    def streams(self) -> int:
+        return self.pages[-1].evaluate(
+            "async () => (await (await fetch('api/health')).json()).viewers"
+        )
+
+
+@pytest.fixture
+def tabs(stack, browser):
     stack.emit_ready()
-    ctx = browser.new_context()
-    try:
-        pages = []
-        for _ in range(8):
-            if pages:
-                pages[-1].evaluate(HIDE, True)
-            page = ctx.new_page()
-            page.goto(stack.url, wait_until="domcontentloaded", timeout=6000)
-            page.wait_for_timeout(500)
-            assert page.evaluate(HEALTH) == 200, len(pages) + 1
-            pages.append(page)
-        pages[-1].evaluate(HIDE, True)
-        with pages[0].expect_navigation(
-            timeout=6000
-        ):  # 놓았던 첫 탭이 보이면 새로 그린다
-            pages[0].evaluate(HIDE, False)
-        assert pages[0].evaluate(HEALTH) == 200
-    finally:
-        ctx.close()
+    t = Tabs(stack, browser)
+    yield t
+    t.ctx.close()
+
+
+def test_going_back_and_forth_between_two_tabs(tabs):
+    """한도를 넘지 않으면 아무도 놓지 않는다 — 오가도 새로 그리지 않는다(v10.192.0, 종전엔 오갈 때마다)."""
+    tabs.open()
+    tabs.open()
+    assert tabs.holding() == [0, 1] and tabs.streams() == 2
+    for i in (0, 1, 0):
+        tabs.show(i)
+    assert tabs.drawn() == [1, 1]
+    assert tabs.holding() == [0, 1] and tabs.streams() == 2
+
+
+def test_eight_tabs_opened_one_by_one_hold_four_streams(tabs):
+    """다섯째부터는 가장 먼저 숨은 탭이 하나씩 놓는다 — 6번째 이후도 요청이 돌아온다."""
+    held = []
+    for _ in range(8):
+        tabs.open()
+        held.append(tabs.holding())
+        assert tabs.pages[-1].evaluate(HEALTH) == 200
+        assert tabs.streams() == len(held[-1])
+    assert held == [
+        [0],
+        [0, 1],
+        [0, 1, 2],
+        [0, 1, 2, 3],
+        [1, 2, 3, 4],
+        [2, 3, 4, 5],
+        [3, 4, 5, 6],
+        [4, 5, 6, 7],
+    ]
+    assert tabs.drawn() == [1] * 8
+
+
+def test_a_released_tab_is_redrawn_when_seen_and_the_least_recently_seen_lets_go(tabs):
+    for _ in range(5):
+        tabs.open()
+    assert tabs.holding() == [1, 2, 3, 4]
+    tabs.show(1)  # 붙어 있는 탭 — 그대로다. 이제 가장 오래 안 본 것은 2 다
+    assert tabs.drawn() == [1] * 5
+    tabs.show(0)  # 놓은 탭 — 이 탭만 새로 그린다
+    assert tabs.drawn() == [2, 1, 1, 1, 1]
+    assert tabs.holding() == [0, 1, 3, 4] and tabs.streams() == 4
+    for i in (1, 3, 4, 0):
+        tabs.show(i)
+    assert tabs.drawn() == [2, 1, 1, 1, 1]
+
+
+def test_a_repeated_hidden_event_does_not_make_a_tab_look_recently_seen(tabs):
+    for _ in range(4):
+        tabs.open()
+    tabs.pages[0].evaluate(HIDE, True)  # 이미 숨어 있다 — 보인 적은 없다
+    tabs.open()
+    assert tabs.holding() == [1, 2, 3, 4]
+
+
+def test_tabs_that_start_together_still_hold_four_streams(tabs):
+    for _ in range(4):
+        tabs.open()
+    tabs.hide_all()
+    for _ in range(3):
+        tabs._new("commit")
+    tabs.settle()
+    assert tabs.holding() == [3, 4, 5, 6] and tabs.streams() == 4
+    assert tabs.pages[-1].evaluate(HEALTH) == 200
+
+
+def test_visible_tabs_never_let_go(tabs):
+    """놓을 숨은 탭이 없으면 한도를 넘어도 그대로다."""
+    for _ in range(5):
+        tabs._new("load")
+        tabs.settle()
+    assert tabs.holding() == [0, 1, 2, 3, 4] and tabs.streams() == 5
+    assert tabs.pages[-1].evaluate(HEALTH) == 200
+
+
+def test_a_freezing_tab_lets_go_and_is_redrawn_when_it_resumes_in_view(tabs):
+    """헤드리스 크롬은 탭을 얼리지 않는다 — 이벤트를 내어 우리 쪽 배선만 본다."""
+    tabs.open()
+    tabs.open()
+    first = tabs.pages[0]
+    first.evaluate("() => document.dispatchEvent(new Event('freeze'))")
+    tabs.settle()
+    assert tabs.holding() == [1] and tabs.streams() == 1
+    first.evaluate("() => document.dispatchEvent(new Event('resume'))")
+    tabs.settle()
+    assert tabs.drawn() == [1, 1]  # 숨은 채 깨어났다 — 볼 때 그린다
+    tabs.show(0)
+    assert tabs.drawn() == [2, 1]
+    assert tabs.holding() == [0, 1]
+
+
+def test_a_tab_that_already_let_go_is_not_counted(tabs):
+    for _ in range(4):
+        tabs.open()
+    tabs.pages[2].evaluate("() => document.dispatchEvent(new Event('freeze'))")
+    tabs.settle()
+    tabs.open()  # 잡고 있는 셋 + 나 = 4 — 아무도 더 놓지 않는다
+    assert tabs.holding() == [0, 1, 3, 4] and tabs.streams() == 4
