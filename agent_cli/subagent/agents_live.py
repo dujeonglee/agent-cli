@@ -280,6 +280,12 @@ class AgentInstance:
         # 이 런의 회신 빚은 여기 없다 — 레지스트리의 주소별 장부
         # (`AgentRegistry._post` — 약속 장부, v10.145.0) 가 main 과 같은 자리에서 든다.
 
+    @property
+    def alive(self) -> bool:
+        """살아 있는가 — 죽지 않았고 평생 정지(✕·run 의 ■·세션 종료)가 서지 않았다. 멈추는 중이면 지금 도구를 마치기 전에도
+        죽은 것이다: 더 받지 않는다. 로스터·살아 있는 수·`status`·`message`·`resume` 이 같은 답을 읽는다 (v10.194.0)."""
+        return self.state != "dead" and not self.stop_event.is_set()
+
     def snapshot(self, *, pending_requests: int, waiting: bool) -> dict:
         """status 표시용 스냅샷 (락 없는 근사값 — 표시 용도). ``pending_requests`` 는 레지스트리가 센 앞에 쌓인
         할 일(`AgentRegistry.backlog_of` — 받은편지함은 레지스트리의 우편에 있다), ``waiting`` 은 우편의 기다림 표시."""
@@ -293,9 +299,8 @@ class AgentInstance:
             "key": self.key,
             "profile": self.profile_name,
             "name": self.instance_name,
-            # 끝나는 중(✕·run 의 ■·세션 종료 — 평생 정지가 섰다)은 더 받지 않는다: 워커가 지금 도구를 마치기
-            # 전에도 끝난 것으로 보인다 — 멈춘 회신을 읽는 요청자가 "busy · 1 queued" 를 보지 않게 (v10.142.0)
-            "state": "dead" if self.stop_event.is_set() else self.state,
+            # 끝나는 중이면 끝난 것으로 보인다 — 멈춘 회신을 읽는 요청자가 "busy · 1 queued" 를 보지 않게 (v10.142.0)
+            "state": self.state if self.alive else "dead",
             "handled": self.handled,
             "pending_requests": pending_requests,
             "waiting": waiting,
@@ -434,7 +439,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
             pass  # 표시용 — 실행 경로를 막지 않는다
 
     def alive_count(self) -> int:
-        return sum(1 for t in list(self._agents.values()) if t.state != "dead")
+        return sum(1 for t in list(self._agents.values()) if t.alive)
 
     #: "작업 중" 판정 — 어휘의 단일 소유는 `agents_state.state_is_active` (메일의 글도 읽는다).
     state_is_active = staticmethod(agents_state.state_is_active)
@@ -673,7 +678,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         if not addr.startswith("agent:"):
             return True
         tm = self._agents.get(addr.split(":", 1)[1])
-        return tm is not None and tm.state != "dead" and not tm.stop_event.is_set()
+        return tm is not None and tm.alive
 
     def _queued(self, tm: AgentInstance) -> list[dict]:
         """``tm`` 의 받은편지함에 들어 있고 아직 런이 집지 않은 항목(옛 dict 모양 사본, 도착 순서)."""
@@ -2072,8 +2077,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         if not items:
             return 'no live agents. Spawn one with `mode` "spawn".'
         cap = self.max_agents or "∞"
-        alive = sum(1 for t in agents if t.state != "dead")
-        lines = [f"agents ({alive}/{cap} alive):"]
+        lines = [f"agents ({self.alive_count()}/{cap} alive):"]
         for tm in items:
             s = self._snapshot_of(tm)
             role = s["profile"] or "anon"
@@ -2424,10 +2428,13 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
         tm = self._agents.get(key)
         if tm is None:
             return f'unknown agent "{key}"'
-        if tm.state != "dead":
+        if tm.alive:
             return (
                 f'agent "{key}" is still alive ({tm.state}) — send it a request instead'
             )
+        if tm.worker is not None and tm.worker.is_alive():
+            # 옛 워커의 정리는 키로 움직인다 — 겹치면 새 워커 앞의 요청·질문·작업을 치운다 (v10.194.0)
+            return f'agent "{key}" is still stopping — resume it once its current step ends'
         if self._at_agent_limit():
             return (
                 f"agent limit reached ({self.max_agents} alive). "

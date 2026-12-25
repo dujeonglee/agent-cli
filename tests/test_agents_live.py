@@ -3006,7 +3006,8 @@ class TestRendererSignatureRegression:
 
 
 def test_an_agent_that_is_still_stopping(tmp_path):
-    """도구를 마치지 않은 채 지워진 에이전트 — 로스터·`message` 는 죽었다 하는데 수·머리·`resume` 은 살았다 한다."""
+    """도구를 마치지 않은 채 지워진 에이전트 — 로스터·`message`·수·머리가 모두 죽었다 하고,
+    `resume` 은 옛 워커가 끝날 때까지 거절한다(둘이 한 폴더를 쓰고, 옛 워커의 정리가 새 워커 앞의 요청을 버린다)."""
     block = threading.Event()
     reg = make_registry(tmp_path, runner=lambda *a: block.wait(20) or None)
     key, _ = reg.spawn(name="slow")
@@ -3019,11 +3020,12 @@ def test_an_agent_that_is_still_stopping(tmp_path):
         assert old.worker.is_alive()  # 아직 틈 안이다
         assert reg.roster_snapshot()[0]["state"] == "dead"
         assert "is dead" in reg.request(key, "hi")
-        assert reg.alive_count() == 1
-        assert reg.format_status().startswith("agents (1/10 alive):")
+        assert reg.alive_count() == 0
+        assert reg.format_status().startswith("agents (0/10 alive):")
         assert reg.resume_teammate(key) == (
-            f'agent "{key}" is still alive (busy) — send it a request instead'
+            f'agent "{key}" is still stopping — resume it once its current step ends'
         )
+        assert reg.get(key) is old  # 새 워커를 세우지 않았다
     finally:
         block.set()
     old.worker.join(5)
