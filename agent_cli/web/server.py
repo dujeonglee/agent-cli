@@ -1237,21 +1237,12 @@ def create_app(server: WebServer) -> FastAPI:
     @app.get("/api/workspace/tree")
     async def workspace_tree(path: str = Query("")):
         """List one directory level of the workspace (lazy tree expansion).
-        Returns ``{path, entries:[{name, type, size}]}`` — dirs first, then
-        files, name-sorted. Read-only, token-auth."""
+        Returns ``{path, entries:[{name, rel, type, size}]}`` — dirs first, then
+        files, name-sorted. 폴더는 ``size`` 를 싣지 않는다 — 재려면 하위 트리를
+        다 걷는다 (v10.194.0). Read-only, token-auth."""
         d = server._safe_workspace_path(path)
         if not d.is_dir():
             raise HTTPException(status_code=400, detail="not a directory")
-
-        def _dir_size(p: Path) -> int:
-            total = 0
-            for f in p.rglob("*"):
-                try:
-                    if f.is_file():
-                        total += f.stat().st_size
-                except OSError:
-                    pass
-            return total
 
         # 항목의 ``rel`` 은 **어휘적**이다 (v10.113.1): 요청 ``path`` 밑의 이름 — 사용자가
         # 본 트리 위치가 곧 rel. 종전엔 ``child.resolve().relative_to(workspace)`` 라
@@ -1288,24 +1279,19 @@ def create_app(server: WebServer) -> FastAPI:
                 if link is not None:
                     entries.append({"name": child.name, "rel": rel, **link})
                     continue
-                is_dir = child.is_dir()
+                if child.is_dir():
+                    entries.append({"name": child.name, "rel": rel, "type": "dir"})
+                    continue
                 try:
-                    size = _dir_size(child) if is_dir else child.stat().st_size
+                    size = child.stat().st_size
                 except OSError:
                     size = 0
                 entries.append(
-                    {
-                        "name": child.name,
-                        "rel": rel,
-                        "type": "dir" if is_dir else "file",
-                        "size": size,
-                    }
+                    {"name": child.name, "rel": rel, "type": "file", "size": size}
                 )
             return entries
 
-        # Recursive dir sizing walks the whole subtree (node_modules/.git …) —
-        # run it in the executor so the asyncio thread (and every viewer's SSE
-        # delivery) is not stalled for the duration.
+        # 파일시스템 읽기는 실행기에서 — 이벤트 루프(모든 뷰어의 SSE)를 막지 않게.
         entries = await asyncio.get_event_loop().run_in_executor(None, _scan)
         return JSONResponse({"path": path, "entries": entries})
 

@@ -2311,8 +2311,8 @@ class TestWorkspaceDownload:
         assert names == [".agent-cli", "src", "README.md"]
         src = next(e for e in entries if e["name"] == "src")
         assert src["type"] == "dir" and src["rel"] == "src"
-        # directories report a recursive size too (not None)
-        assert src["size"] > 0
+        # 크기는 파일만 — 폴더 크기를 재면 하위 트리를 다 걷는다 (v10.194.0)
+        assert "size" not in src
 
     def test_tree_lazy_subdir(self, server_and_client, tmp_path):
         server, _, client = server_and_client
@@ -2614,8 +2614,6 @@ class TestWorkspaceDelete:
         assert "api/workspace/delete" in js
         # destructive → must confirm before deleting
         assert "confirm(" in js
-        # root row shows the total workspace size (sum of top-level entries)
-        assert "rootSize" in js or "totalSize" in js
 
 
 class TestJsonObjectBody:
