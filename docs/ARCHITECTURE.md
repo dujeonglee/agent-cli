@@ -577,7 +577,8 @@ assistant 레코드를 읽는 곳은 `session/records.py::iter_record_ops` 하�
 - **텍스트 방언** (`json_fc`·`xml_fc`·`hermes_json`·`glm_argkey`): 모델이 본문에 호출을 쓰고 하니스가 파싱한다. 서버가 문법을 강제할 수 있으면
   (`supports_grammar`) 방언의 EBNF(`dialects/grammar.py`)를 `guided_grammar` 로 싣는다(OpenAI 호환만 — Anthropic 은 받을 곳이 없다).
 - **서버 네이티브** (`native_fc`, `server_parsed`): 요청에 함수 스키마(`tools`, `tool_choice: "auto"`)를 싣고 서버가 파싱한 `tool_calls` 를 받는다.
-  루프는 `ops_from_server_calls` 로 op 를 만든다 (docs/dialects/NATIVE.md).
+  루프는 `ops_from_server_calls` 로 op 를 만든다 (docs/dialects/NATIVE.md). 디코딩 문법은 없다.
+- 문법이 실리는가는 `context/manager.grammar_active` 하나가 답한다(방언·지원 기록·노브) — 루프와 📐 노브가 같이 부르고, health·`status.json` 은 노브의 답을 읽는다.
 - 텍스트 방언인데 서버가 `tool_calls` 를 돌려주면 루프가 그 방언의 모양으로 렌더해 본문 뒤에 붙인다(`_render_server_tool_calls`).
 
 방언은 모델에 묶인다: `--dialect` 강제 > models.json 엔트리의 `dialect` 키 > 없으면 `DialectUnbound` (`dialects.resolve_dialect`). 기본값은 없다.

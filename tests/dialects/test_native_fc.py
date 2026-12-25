@@ -208,6 +208,28 @@ class TestLoop:
         provider.call.side_effect = responses
         return provider
 
+    def test_no_grammar_even_when_support_is_recorded(self, tmp_path, wf, monkeypatch):
+        """지원이 기록되고 노브가 `on` 이어도 요청과 화면 스냅샷 어디에도 문법이 없다."""
+        ctx = ContextManager(session_dir=tmp_path, dialect=wf)
+        ctx.set_grammar_override(True)
+        done = {"id": "x", "name": "complete", "input": {"result": "done"}}
+        provider = self._provider([LLMResponse(content="", tool_calls=[done])])
+        shown = []
+        monkeypatch.setattr(
+            "agent_cli.loop.llm.render_system_prompt_snapshot",
+            lambda *_a, grammar, **_k: shown.append(grammar),
+        )
+        run_loop(
+            ports=TEST_PORTS,
+            query="Q",
+            provider=provider,
+            capabilities=ModelCapabilities(32768, 4096, False, supports_grammar=True),
+            model="m",
+            ctx=ctx,
+        )
+        assert provider.call.call_args.kwargs["settings"].grammar is None
+        assert shown == [None]
+
     def test_tool_calls_drive_the_loop_and_tools_are_sent(self, tmp_path, caps, wf):
         ctx = ContextManager(session_dir=tmp_path, dialect=wf)
         provider = self._provider(

@@ -20,6 +20,7 @@ from typer.testing import CliRunner
 
 from agent_cli import knobs as K
 from agent_cli.context.manager import ContextManager
+from agent_cli.dialects import get as get_dialect
 from agent_cli.knobs import KNOB_BY_NAME, KNOBS, KnobSession, apply_all, resolve_all
 from tests.endpoint_files import point_models
 
@@ -532,6 +533,26 @@ class TestChipShapeIsDeclaredInTheTable:
         s = self._session(tmp_path)
         s.ctx.set_grammar_override(False)
         assert K.web_state(KNOB_BY_NAME["grammar"], s)["badge"] == "off"
+
+    def test_grammar_knob_of_a_server_parsed_dialect(self, tmp_path):
+        """호출을 서버가 파싱하는 방언에는 문법이 없다 — 지원 기록이 무엇이든 꺼져 있고 그
+        사유로 잠긴다(v10.193.0). 텍스트 방언은 그대로다."""
+        for supported in (True, False, None):
+            s = self._session(tmp_path, supports_grammar=supported)
+            s.binding.dialect = get_dialect("native_fc")
+            s.ctx.set_grammar_override(True)
+            st = K.web_state(KNOB_BY_NAME["grammar"], s)
+            assert st["active"] is False and st["on"] is False, supported
+            assert st["locked"] == (
+                "this dialect has no decoding grammar — the server parses tool calls"
+            )
+            assert st["badge"] == "unsupported" and "server parses" in st["note"]
+        for dialect in ("json_fc", "xml_fc", "hermes_json", "glm_argkey"):
+            s = self._session(tmp_path)
+            s.binding.dialect = get_dialect(dialect)
+            st = K.web_state(KNOB_BY_NAME["grammar"], s)
+            assert st["active"] is True and st["on"] is True, dialect
+            assert st["locked"] is None and st["badge"] == "enforced", dialect
 
     def test_model_options_are_bound_to_the_session_dialect(
         self, tmp_path, monkeypatch

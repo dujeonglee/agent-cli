@@ -88,6 +88,12 @@ def list_names() -> list[str]:
     return sorted(_registry)
 
 
+def has_grammar(name: str) -> bool:
+    """이 방언에 디코딩 문법이 있는가 — 호출을 서버가 파싱하는 방언에는 없다(v10.193.0, 보드의
+    모델 화면이 읽는다). 등록되지 않은 이름은 :func:`get` 처럼 ``KeyError``."""
+    return not get(name).server_parsed
+
+
 # ── 모델별 바인딩 (Phase 1 — docs/dialects/DESIGN.md) ─
 
 
@@ -244,6 +250,7 @@ __all__ = [
     "all_system_user_prefixes",
     "dialect_for_model",
     "get",
+    "has_grammar",
     "list_names",
     "register",
     "resolve_dialect",

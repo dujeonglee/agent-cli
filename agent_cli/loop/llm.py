@@ -186,8 +186,7 @@ class LLMCaller:
         return self._function_schemas_cache
 
     def _decoding_grammar(self, thinking: bool) -> tuple[bool, str] | None:
-        """이 콜의 디코딩 문법 (v9.24.0) — 서버가 강제하고(capabilities
-        ``supports_grammar``) 세션이 끄지 않았을 때만. 도구 집합과 스키마는
+        """이 콜의 디코딩 문법 (v9.24.0) — `grammar_active` 가 참일 때만. 도구 집합과 스키마는
         **프롬프트와 같은 함수**에서 나온다(`effective_tool_names` ·
         `flat_param_schemas`) — 문법이 프롬프트가
         가르친 것을 막거나 안 가르친 것을 허용하면 안 된다. `<think>` 블록이
@@ -196,9 +195,8 @@ class LLMCaller:
 
         caps = self.cfg.capabilities
         override = self.ctx.grammar_override if self.ctx else None
-        if getattr(self.cfg.dialect, "server_parsed", False):
-            return None  # v10.2.0: 서버가 파싱한다 — 문법 없음
-        if not grammar_active(override, caps.supports_grammar):
+        server_parsed = self.cfg.dialect.server_parsed
+        if not grammar_active(override, caps.supports_grammar, server_parsed):
             return None
         if self._grammar_cache is None:
             from agent_cli.tools.registry import (

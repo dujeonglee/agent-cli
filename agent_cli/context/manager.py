@@ -135,13 +135,16 @@ def clamp_stream_max_attempts(attempts: int) -> int:
     return max(1, min(int(attempts), STREAM_MAX_ATTEMPTS_MAX))
 
 
-def grammar_active(override: bool | None, supports: bool | None) -> bool:
+def grammar_active(
+    override: bool | None, supports: bool | None, server_parsed: bool = False
+) -> bool:
     """문법 제약이 이 콜에 실리는가 — 루프(llm.py)와 웹(칩·status.json·health)이
-    **같은 규칙**을 읽는다. 지원으로 **기록된**(models.json `supports_grammar:
+    **같은 규칙**을 읽는다. 호출을 서버가 파싱하는 방언(``server_parsed``)에는 문법이
+    없으니 언제나 거짓이다. 그 밖에는 지원으로 **기록된**(models.json `supports_grammar:
     true`) 모델에서만 켜지고, 거기서 세션/env 가 off 로 끌 수 있다. 미지원(False)
     은 물론 미확인(None)에도 어떤 값으로도 켜지지 않는다 — 지원 여부는 모델
     감지 때 판정하는 것이지 켜기 요청이 덮어쓰는 것이 아니다."""
-    return supports is True and override is not False
+    return not server_parsed and supports is True and override is not False
 
 
 # ── Observation complete-nudge ───────────────────────────────

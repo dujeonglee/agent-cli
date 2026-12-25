@@ -340,6 +340,12 @@
 > 창을 6개 이상 나란히 띄우면 여전히 멈출 수 있습니다. 새 규칙은 이 버전의 방끼리만 통합니다 — 종전 버전으로 떠 있는 방은
 > 다시 띄워야 합니다. agent-board 는 바뀌지 않습니다.
 
+> **v10.193.0 — 문법이 없는 방언에서 문법 노브가 켜져 있다고 말하지 않는다.** `native_fc` 는 호출을 서버가 파싱해 디코딩
+> 문법을 싣지 않는데, 모델에 `supports_grammar: true` 가 기록돼 있으면 📐 칩·`status.json`·`/api/health` 가 켜져 있다고 했고
+> 값을 고르는 칸도 열려 있었습니다. 이제 셋 다 꺼짐이고 칩은 `this dialect has no decoding grammar — the server parses tool
+> calls` 로 잠깁니다. 모델에 보내는 요청은 그대로입니다(종전에도 문법은 실리지 않았습니다). 텍스트 방언은 바뀌지 않습니다.
+> 보드가 읽을 `agent_cli.dialects.has_grammar(name)` 이 생겼습니다.
+
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
 > 본문(`gh release view vX.Y.Z`)이 단일 소스이고, 그 재료는 커밋 메시지입니다.
 > 아래 8.x 기록은 그대로 보존합니다 — 되살리려면 v9.0.0~ 를 소급해 채워야

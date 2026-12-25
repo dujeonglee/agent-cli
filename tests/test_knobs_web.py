@@ -15,6 +15,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agent_cli.context.manager import ContextManager
+from agent_cli.dialects import get as get_dialect
+from agent_cli.instance_file import read_status_file
 from agent_cli.knobs import KNOBS
 from agent_cli.providers.capabilities import ModelCapabilities
 from agent_cli.render.web import WebRenderer
@@ -182,6 +184,16 @@ class TestLockedReasonsComeFromTheServer:
         from agent_cli.instance_file import read_status_file
 
         assert read_status_file(tmp_path / "c")["grammar"] is False
+
+    def test_grammar_of_a_server_parsed_dialect_on_every_surface(self, tmp_path):
+        """native_fc 방은 📐·health·status.json 이 모두 "문법이 실리지 않는다" 고 말한다."""
+        server, _r, client = _full(tmp_path)
+        server.binding.dialect = get_dialect("native_fc")
+        st = _post(client, "grammar", "on")
+        assert st["ok"] is True and st["active"] is False
+        assert "no decoding grammar" in st["locked"]
+        assert client.get("/api/health").json()["grammar"] is False
+        assert read_status_file(tmp_path)["grammar"] is False
 
     def test_model_state_carries_dialect_and_window(self, tmp_path):
         _s, _r, client = _full(tmp_path)
