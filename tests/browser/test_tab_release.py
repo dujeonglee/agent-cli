@@ -365,7 +365,7 @@ def test_a_repeated_hidden_event_does_not_make_a_tab_look_recently_seen(tabs):
     assert tabs.holding() == [1, 2, 3, 4]
 
 
-def test_tabs_that_start_together_are_counted_together(tabs):
+def test_tabs_that_start_together_still_hold_four_streams(tabs):
     for _ in range(4):
         tabs.open()
     tabs.hide_all()

@@ -44,7 +44,7 @@ if (typeof BroadcastChannel !== "undefined") {
         nonce: d.nonce,
         id: me,
         hidden: hidden,
-        seen: hidden ? seen : Date.now(),
+        seen: seen,
       });
     } else if (d.type === "release" && d.id === me && hidden) {
       release();
@@ -59,21 +59,18 @@ if (typeof BroadcastChannel !== "undefined") {
   document.addEventListener("freeze", release);
   document.addEventListener("resume", redrawIfReleased);
 
-  // 뜰 때 한 번 묻는다. 같은 때 뜨는 탭도 곧 스트림을 잡으므로, 그 탭의 who 를 들어 함께 센다
-  const held = new Map(); // 탭 id → 답
-  const starting = new Set(); // 같은 때 뜨는 탭의 id
+  // 뜰 때 한 번 묻는다. 여러 탭이 같은 때 떠도 늦게 물은 탭이 먼저 뜬 탭의 held 까지 받으므로 모자라게 세지 않는다
+  const held = [];
   function collect(e) {
     const d = e.data || {};
-    if (d.type === "held" && d.nonce === me) held.set(d.id, d);
-    else if (d.type === "who") starting.add(d.nonce);
+    if (d.type === "held" && d.nonce === me) held.push(d);
   }
   ch.addEventListener("message", collect);
   setTimeout(function () {
     ch.removeEventListener("message", collect);
-    const holding = new Set([me, ...held.keys(), ...starting]);
-    const over = holding.size - LIMIT;
+    const over = held.length + 1 - LIMIT; // 1 은 나
     if (over <= 0) return;
-    Array.from(held.values())
+    held
       .filter(function (h) { return h.hidden; })
       .sort(function (a, b) { return a.seen - b.seen; })
       .slice(0, over)
