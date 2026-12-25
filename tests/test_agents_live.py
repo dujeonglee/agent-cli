@@ -3306,6 +3306,43 @@ class TestConversationReplay:
         assert replayed == []
         reg2.shutdown_all()
 
+    @staticmethod
+    def _windows_after_restarts(tmp_path, renderer, key, times=2):
+        """다시 연 세션마다 ``key`` 의 창에 채워진 줄 — 묘비가 다음 저장에도 같은 말을 하는지까지 본다."""
+        seen = []
+        for _ in range(times):
+            with renderer.lock:
+                renderer.calls.clear()
+            reg = make_registry(tmp_path)
+            reg.restore()
+            assert reg.get(key).state == "dead"
+            seen.append(
+                [
+                    c[1]["text"]
+                    for c in renderer.named("agent_message")
+                    if c[1]["key"] == key
+                ]
+            )
+            reg.shutdown_all()
+        return seen
+
+    @pytest.mark.parametrize("when", ["finished", "working"])
+    def test_session_restore_of_a_killed_run_agent(self, tmp_path, renderer, when):
+        """✕ 로 지운 일회용 에이전트 — 일을 마친 뒤 지웠든 도중에 지웠든 다시 연 세션에서 창이 되살아난다."""
+        block = threading.Event()
+        if when == "finished":
+            block.set()
+        reg = make_registry(tmp_path, runner=make_runner(block=block))
+        key, _ = reg.spawn(ends_after_task=True)
+        reg.request(key, "run job")
+        want = "dead" if when == "finished" else "busy"
+        assert wait_until(lambda: reg.get(key).state == want)
+        threading.Timer(0.1, block.set).start()
+        assert reg.kill(key) == ""
+        reg.shutdown_all()
+        for window in self._windows_after_restarts(tmp_path, renderer, key):
+            assert "run job" in window
+
 
 # ── 멤버십 변화의 인스펙터 즉시 반영 (v4.61.0) ──
 
