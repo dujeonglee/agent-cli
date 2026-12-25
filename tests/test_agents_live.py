@@ -3002,6 +3002,35 @@ class TestRendererSignatureRegression:
         assert "📨" in out and "agt-9" in out, out
 
 
+# ── 멈추는 틈 — 정지 요청부터 워커가 끝날 때까지 (v10.194.0) ──
+
+
+def test_an_agent_that_is_still_stopping(tmp_path):
+    """도구를 마치지 않은 채 지워진 에이전트 — 로스터·`message` 는 죽었다 하는데 수·머리·`resume` 은 살았다 한다."""
+    block = threading.Event()
+    reg = make_registry(tmp_path, runner=lambda *a: block.wait(20) or None)
+    key, _ = reg.spawn(name="slow")
+    assert wait_until(lambda: reg.get(key).state == "idle")
+    reg.request(key, "a long job")
+    assert wait_until(lambda: reg.get(key).state == "busy")
+    old = reg.get(key)
+    try:
+        assert reg.kill(key, by="main") == ""
+        assert old.worker.is_alive()  # 아직 틈 안이다
+        assert reg.roster_snapshot()[0]["state"] == "dead"
+        assert "is dead" in reg.request(key, "hi")
+        assert reg.alive_count() == 1
+        assert reg.format_status().startswith("agents (1/10 alive):")
+        assert reg.resume_teammate(key) == (
+            f'agent "{key}" is still alive (busy) — send it a request instead'
+        )
+    finally:
+        block.set()
+    old.worker.join(5)
+    assert reg.resume_teammate(key) == ""  # 끝난 뒤에는 되살아난다
+    reg.shutdown_all()
+
+
 # ── mode:"resume" — 죽은 teammate 부활 (v4.61.0) ──
 
 
