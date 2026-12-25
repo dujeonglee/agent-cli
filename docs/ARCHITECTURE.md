@@ -351,7 +351,7 @@ agent_cli/
             ├── knob_popup.js    노브 칩 팝업 토글
             ├── mcp.js           🔌 MCP 상태 칩(읽기 전용)
             ├── redraw.js        화면 새로 그리기 — 스트림이 다시 열릴 때, 쓰던 글을 자리(채널·항목 번호)와 함께 지킨다
-            ├── presence.js      탭과 스트림(BroadcastChannel — 다른 탭이 열리면 숨은 탭이 놓는다)
+            ├── presence.js      탭과 스트림(BroadcastChannel — 방 스트림은 4개까지, 넘으면 가장 오래 안 본 숨은 탭이 놓는다)
             ├── schedule.js      ⏰ 예약 서랍·배지·놓친 예약 카드
             └── web_sources.js   🌐 정보원 서랍
 
