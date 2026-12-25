@@ -55,6 +55,9 @@ SAMPLING_RANGES: dict[str, tuple[float, float]] = {
     "temperature": (0.0, 2.0),
     "top_p": (0.0, 1.0),
 }
+# 압축 비율 노브의 값 영역 — 노브 표가 이 범위 밖을 거절한다.
+COMPACTION_RATIO_MIN = 0.5
+COMPACTION_RATIO_MAX = 1.0
 # P3 (v8.55.0): 스트림 무진전(no-token) 한도의 기본/상한. 유휴는 "마지막
 # **진전**(실제 토큰/종결 이벤트) 이후"로 잰다 — keep-alive 프레임은 진전이
 # 아니다(omlx hang 실측 2회: keep-alive 가 종전 줄-기준 감지를 무력화).

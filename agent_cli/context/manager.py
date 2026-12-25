@@ -46,6 +46,7 @@ from pathlib import Path
 from agent_cli import images as _images
 from agent_cli import item_ids
 from agent_cli import media as _media
+from agent_cli.constants import COMPACTION_RATIO_MAX
 from agent_cli.context import store
 from agent_cli.context.render import (
     _estimate_message_tokens,
@@ -97,7 +98,7 @@ _SUMMARY_CHAR_CAP = 8000  # ≈ 2000 tokens at 4 chars/token
 # Lives on the ContextManager (not a loop constant) so the web UI can adjust it
 # live — the loop and the web server share one ctx instance, so a slider write
 # is read by the next LLM call with no dirty-flag rebuild. The knob
-# table rejects values outside [_MIN, _MAX].
+# table rejects values outside its range (`constants.COMPACTION_RATIO_MIN`/`_MAX`).
 #
 # v10.11.0: default and max are 1.0 — "compact when the window is actually
 # needed". The loop's request clamp (``max_tokens = window − prompt − margin``)
@@ -108,9 +109,7 @@ _SUMMARY_CHAR_CAP = 8000  # ≈ 2000 tokens at 4 chars/token
 # request's minimum output (``LLMCaller._MIN_REQUEST_OUTPUT_TOKENS`` +
 # margin) so a full cache never produces an over-window request. Lower
 # ratios keep the old behaviour: compact ahead of need, at a fixed fraction.
-DEFAULT_COMPACTION_RATIO = 1.0
-COMPACTION_RATIO_MIN = 0.5
-COMPACTION_RATIO_MAX = 1.0
+DEFAULT_COMPACTION_RATIO = COMPACTION_RATIO_MAX
 
 
 def grammar_active(

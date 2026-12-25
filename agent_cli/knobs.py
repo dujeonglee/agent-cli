@@ -30,12 +30,13 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from agent_cli.constants import (
+    COMPACTION_RATIO_MAX,
+    COMPACTION_RATIO_MIN,
     SAMPLING_RANGES,
     STREAM_IDLE_TIMEOUT_MAX_S,
     STREAM_IDLE_TIMEOUT_MIN_S,
     STREAM_MAX_ATTEMPTS_MAX,
 )
-from agent_cli.context.manager import COMPACTION_RATIO_MAX, COMPACTION_RATIO_MIN
 
 # ── 종류 — 문자열 ↔ 값 ───────────────────────────────────────────────────
 
