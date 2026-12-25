@@ -13,6 +13,8 @@ from __future__ import annotations
 import socket
 import threading
 
+import pytest
+
 from tests.browser.test_channel_jump import _wait
 from tests.browser.test_tray_answers import AGT, PEER, _publish, _row
 
@@ -30,6 +32,13 @@ HEALTH = """async () => {
   catch (e) { return "stalled"; }
 }"""
 CARDS = "() => document.querySelectorAll('#messages > .card').length"
+# 페이지가 연 EventSource 를 붙들어 둔다 — 그 탭이 스트림을 놓았는지(닫았는지) 본다
+KEEP_ES = """(() => {
+  const Real = window.EventSource;
+  window.EventSource = class extends Real {
+    constructor(url) { super(url); window.__es = this; }
+  };
+})()"""
 
 
 class Relay:
@@ -240,6 +249,77 @@ def test_a_browser_that_blocks_storage_still_opens_and_redraws(stack, page):
         assert _wait(lambda: page.evaluate(CARDS) == before)
     finally:
         relay.close()
+
+
+class Tabs:
+    """한 브라우저의 방 탭들 — 여는 탭·보는 탭 하나만 보이고 나머지는 숨는다."""
+
+    def __init__(self, stack, browser) -> None:
+        self.stack = stack
+        self.ctx = browser.new_context()
+        self.ctx.add_init_script(KEEP_ES)
+        self.pages: list = []
+        self.loads: list[dict] = []
+
+    def _new(self, wait_until: str) -> None:
+        page = self.ctx.new_page()
+        self.pages.append(page)
+        self.loads.append(_loads(page))
+        page.goto(self.stack.url, wait_until=wait_until, timeout=6000)
+
+    def open(self) -> None:
+        self.hide_all()
+        self._new("load")
+        self.settle()
+
+    def show(self, i: int) -> None:
+        self.hide_all(but=i)
+        self.pages[i].evaluate(HIDE, False)
+        self.settle()
+
+    def hide_all(self, but: int | None = None) -> None:
+        for i, page in enumerate(self.pages):
+            if i != but:
+                page.evaluate(HIDE, True)
+
+    def settle(self) -> None:
+        """묻고 답하고 놓고(또는 새로 그리고) 서버가 끊김을 알 때까지."""
+        self.pages[-1].wait_for_timeout(700)
+
+    def holding(self) -> list[int]:
+        """스트림을 잡고 있는 탭의 번호."""
+        return [
+            i
+            for i, page in enumerate(self.pages)
+            if page.evaluate("() => window.__es.readyState !== 2")
+        ]
+
+    def drawn(self) -> list[int]:
+        return [n["loads"] for n in self.loads]
+
+    def streams(self) -> int:
+        return self.pages[-1].evaluate(
+            "async () => (await (await fetch('api/health')).json()).viewers"
+        )
+
+
+@pytest.fixture
+def tabs(stack, browser):
+    stack.emit_ready()
+    t = Tabs(stack, browser)
+    yield t
+    t.ctx.close()
+
+
+def test_going_back_and_forth_between_two_tabs(tabs):
+    """지금: 둘째 탭이 열리면 첫 탭이 놓고, 돌아가면 새로 그리며 이번엔 둘째 탭이 놓는다 — 오갈 때마다 새로 그린다."""
+    tabs.open()
+    tabs.open()
+    assert tabs.holding() == [1] and tabs.streams() == 1
+    for i in (0, 1, 0):
+        tabs.show(i)
+    assert tabs.drawn() == [3, 2]
+    assert tabs.holding() == [0] and tabs.streams() == 1
 
 
 def test_eight_tabs_of_one_room_all_answer_when_the_earlier_ones_are_hidden(
