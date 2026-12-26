@@ -103,7 +103,7 @@ agent_cli/
 │   ├── state.py             `LoopConfig`(런 시작 때 계산한 것)와 `LoopState`(협력자들이 공유하는 per-run 가변 상태)
 │   ├── ports.py             루프에 주입되는 능력 포트 묶음 `LoopPorts` — 기본값 없음, 비움 사유·훅 포트·세션 자원 확인 (docs/wiring/DESIGN.md)
 │   ├── prompt.py            `SystemPromptSvc` — 이름 붙은 섹션 리스트가 진실, 시스템 프롬프트 문자열은 그 join
-│   ├── llm.py               `LLMCaller` — 스트리밍 호출·예방 압축·오버플로 재시도·압축 요약 호출
+│   ├── llm.py               `LLMCaller` — 본 대화의 스트리밍 호출·예방 압축·오버플로 재시도, 압축 요약과 매체 설명(`side_call` 로)
 │   ├── dispatch.py          `TurnDispatcher` — 파싱된 턴의 op 순회·가드·배치·관찰 조립·recovery, `ask`·`say`·`complete` 처리
 │   ├── wait_sentences.py    `wait` 가 모델에게 말하는 문장(이미 도착·서로 기다림·갚지 않은 회신·기다릴 것 없음·깸) — 판정 없이 글만, 의존 없는 잎
 │   ├── tool_bridge.py       `ToolBridge` — 훅·도구 실행(일반·delegate)·`RunContext`·결과→관찰
@@ -140,7 +140,8 @@ agent_cli/
 │   └── stats.py             `agent-cli stats` — turns.jsonl 만 읽는 본문 없는 집계
 ├── providers/               LLM 프로바이더 어댑터
 │   ├── __init__.py          프로바이더 self-register 와 `create_provider` 팩토리
-│   ├── base.py              `LLMProvider` 프로토콜, `LLMResponse`·`TokenUsage`·`CallSettings`, 샘플링·사고 스위치
+│   ├── base.py              `LLMProvider` 프로토콜, `LLMResponse`·`TokenUsage`·`CallSettings`, 세션 노브 `session_settings`, 샘플링·사고 스위치
+│   ├── side_call.py         본 대화 밖의 모델 호출 한 길 `side_call`·`side_text` (§7.1)
 │   ├── binding.py           `ModelBinding` — 세션이 지금 쓰는 모델 하나(이름·능력·방언·예산)
 │   ├── capabilities.py      `ModelCapabilities` 조회(models.json > 런타임 탐지 > 기본값), vision·문법 프로브
 │   ├── credentials.py       `Credentials` — API 키 + 추가 헤더, 요청 헤더를 만드는 유일한 곳·`extra_headers` 검증
@@ -811,6 +812,20 @@ class LLMProvider(Protocol):
 
 프로바이더 경계를 건너는 호출별 설정은 `CallSettings`(frozen) 하나에 담는다 — `thinking`·스트림 무진전 타임아웃·재시도 횟수·`max_output_tokens`(클램프)·
 `grammar`·`tools`(native_fc 함수 스키마)·`sampling`. 루프가 매 호출 스냅샷을 만들어 넘긴다.
+
+루프가 모델을 부르는 길은 둘이다.
+
+- **본 대화** — `loop/llm.py` 의 `LLMCaller._call_llm`. 도구를 쓰는 루프(main·에이전트·스킬·감사자)는 전부 이 길이다.
+- **옆 호출** — `providers/side_call.py` 의 `side_call(binding, messages, …)`. 사고 끔(명시)·문법 없음·스트리밍이고, 글은
+  `side_text(response)` 로 읽는다 — `server_error`·`incomplete_tool_call`·`runaway` 로 끝난 부분 글은 예외다.
+
+| 옆 호출 | 시스템 · 메시지 | `max_tokens` |
+|---|---|---|
+| 압축 요약, 경계 모양 | 본 호출과 같은 머리(`_request_head`: 시스템·`tools[]`·샘플링)와 메시지의 앞부분 + 지침 — 서버의 접두 캐시가 듣는다 | min(등록값, 16,384) |
+| 압축 요약, 전사 모양 | 요약 지시문 · 발췌 전사 하나 | min(등록값, 16,384) |
+| 매체 설명 | 시스템 없음 · 그 매체와 지침 | 1,024 |
+
+세션의 ⏳ 무진전 노브와 🎲 샘플링은 본 호출과 옆 호출이 `session_settings(ctx)` 한 곳에서 읽는다.
 
 ### 7.2 프로바이더별 구현
 

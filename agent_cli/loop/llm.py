@@ -9,20 +9,19 @@ from agent_cli import images as _images
 from agent_cli import media as _media
 from agent_cli import verbose as _verbose
 from agent_cli import video as _video
-from agent_cli.constants import (
-    DEFAULT_STREAM_IDLE_TIMEOUT_S,
-    STOP_INCOMPLETE_TOOL_CALL,
-    STOP_SERVER_ERROR,
-    STREAM_MAX_ATTEMPTS,
-)
 from agent_cli.context.overflow import classify_overflow
 from agent_cli.context.render import request_bytes
 from agent_cli.loop.prompt import SystemPromptSvc
 from agent_cli.loop.state import _RETRY, LoopConfig, LoopState
 from agent_cli.prompts.compaction import SUMMARY_HEADINGS, SUMMARY_IMAGES_LINE
 from agent_cli.prompts.session_state import COMPACTION_NOTICE_STEPS
-from agent_cli.providers.base import CallSettings, thinking_switch
+from agent_cli.providers.base import (
+    CallSettings,
+    session_settings,
+    thinking_switch,
+)
 from agent_cli.providers.capabilities import binding_sees_kind
+from agent_cli.providers.side_call import side_call, side_text
 from agent_cli.recovery.observability import CallMetrics
 from agent_cli.render import (
     render_media_view,
@@ -611,16 +610,9 @@ class LLMCaller:
         - ``sampling``: 🎲 (v10.69.0) — 세션이 정한 키만; 나머지는 프로바이더가 모델
           엔트리에서(resolve_sampling).
         """
-        ctx = self.ctx
         return self.prompt.system, {
-            "stream_idle_timeout_s": (
-                ctx.stream_idle_timeout_s if ctx else DEFAULT_STREAM_IDLE_TIMEOUT_S
-            ),
-            "stream_max_attempts": (
-                ctx.stream_max_attempts if ctx else STREAM_MAX_ATTEMPTS
-            ),
+            **session_settings(self.ctx),
             "tools": self._function_schemas(),
-            "sampling": ctx.sampling if ctx else None,
             # 밀린 매체의 설명 뒤 "다시 보려면" 안내 — 그 루프에 보는 도구가 있는 종류만 (§18)
             "media_viewers": frozenset(
                 kind for kind in _media.KINDS if f"view_{kind}" in self.cfg.tools_list
@@ -665,7 +657,16 @@ class LLMCaller:
         output is capped at :data:`SUMMARY_MAX_OUTPUT_TOKENS`.
         """
         if shape == "boundary":
-            return self._summary_text(self._boundary_summary_call(messages))
+            system, shared = self._request_head()
+            return side_text(
+                side_call(
+                    self.cfg.kind.binding,
+                    _media.with_marks(messages, "blocked", self._leave_out),
+                    system=system,
+                    max_tokens=summary_max_output_tokens(self.cfg.capabilities),
+                    shared=shared,
+                )
+            )
         if shape != "transcript":
             raise ValueError(f"unknown summary shape: {shape!r}")
 
@@ -686,29 +687,15 @@ class LLMCaller:
             "Plain text only — no JSON, no code fences except to quote a "
             "short critical snippet."
         )
-        # 사고 끔은 **명시**한다 (v10.122.3, docs/context-compaction/DESIGN.md §8.10).
-        # 종전엔 ``supports_thinking=False`` 로 capabilities 를 덮어 스위치가 요청에서
-        # 빠졌다 → 서버 기본값. 기본이 켬인 모델(Qwen 35B)은 요약마다 사고 ~2,300
-        # 토큰을 썼고, 18회 중 3회는 max_tokens 전부를 사고에 쓰고 본문 없이 끝났다.
-        # 실제 capabilities + ``thinking=False`` 면 공급자가 지원 모델에 끔을 싣고
-        # (OpenAI ``enable_thinking: false``, Anthropic 은 ``thinking`` 블록 없음),
-        # 미지원 모델엔 종전대로 아무것도 안 싣는다(``thinking_switch``).
-        caps = self.cfg.capabilities
-        # 요약기도 그림을 본다 (v10.77.0) — 압축이 내보내는 구간의 그림을
-        # ContextManager 가 요약 입력에 붙인다(못 본다고 알려진 모델은 안 붙임).
-        # 공급자 경계 ``media.expand`` 가 다른 요청처럼 조각으로 펼친다.
-        # 🎲 세션 샘플링은 요약 호출에도 같이 간다 (v10.69.0) — "다음 LLM 요청부터"
-        # 라는 칩의 약속에 요약이 예외가 아니게.
-        # 스트리밍으로 부른다 (v10.122.1): 공급자는 ``on_chunk`` 가 있을 때만
-        # ``stream: true`` 로 보낸다. 종전엔 콜백 없이 불러 비스트리밍 요청이
-        # 나갔고, 캐시 0% 인 수만 토큰 prefill + 요약 생성이 끝날 때까지 바이트가
-        # 하나도 안 흘러 게이트웨이(LiteLLM)가 504 로 끊었다(5xx 재시도도 같은
-        # 결과). 본 호출과 같은 ``stream_with_reconnect`` 경로·같은 무진전 노브를
-        # 탄다. 요약 글은 화면에 그리지 않는다 — 콜백은 no-op, 결과는 응답에서.
-        response = self._side_call(
-            summarisation_prompt, messages, summary_max_output_tokens(caps)
+        return side_text(
+            side_call(
+                self.cfg.kind.binding,
+                messages,
+                system=summarisation_prompt,
+                max_tokens=summary_max_output_tokens(self.cfg.capabilities),
+                shared=session_settings(self.ctx),
+            )
         )
-        return self._summary_text(response)
 
     def _describe_pushed_out(self) -> bool:
         """한 호출에 한 종류만 싣는 모델(``separate_media``)에서 이번 본 호출에 처음 밀려 줄이 될 매체에 설명을
@@ -757,17 +744,20 @@ class LLMCaller:
             started = time.monotonic()
             result, text, usage = "failed", "", None
             try:
-                response = self._side_call(
-                    "",
-                    _media.describe_request(ref),
-                    DESCRIBE_MAX_OUTPUT_TOKENS,
+                response = side_call(
+                    binding,
+                    _media.with_marks(
+                        _media.describe_request(ref), "blocked", self._leave_out
+                    ),
+                    max_tokens=DESCRIBE_MAX_OUTPUT_TOKENS,
+                    shared=session_settings(self.ctx),
                     interrupt_check=self._interrupt_check,
                 )
                 usage = response.usage
-                if getattr(response, "stop_reason", None) == "interrupted":
+                if response.stop_reason == "interrupted":
                     result = "stopped"
                 else:
-                    text = " ".join(self._summary_text(response).split())
+                    text = " ".join(side_text(response).split())
                     result = "ok" if text else "failed"
             except Exception as e:  # 설명은 덤이다 — 실패해도 본 호출은 간다
                 _debug_log(f"describe failed: {ref.path}: {e}")
@@ -791,86 +781,6 @@ class LLMCaller:
             self.ctx.record_on_media("description", written)
         return written
 
-    def _side_call(
-        self,
-        system: str,
-        messages: list[dict],
-        max_tokens: int,
-        *,
-        interrupt_check=None,
-    ):
-        """옆 호출 하나 — 본 호출이 아닌 짧은 요청(전사 모양 요약, 매체 설명). 사고는 끄고(명시), 출력은
-        ``max_tokens`` 까지, 도구·문법 없음, 스트리밍(콜백은 버린다 — 글은 응답에서). 세션의 샘플링·무진전
-        노브는 본 호출과 같다. 재시도 대기 중인 뺌(`_leave_out`)도 같이 얹는다.
-
-        ``interrupt_check``: 사람의 정지를 볼지 — 요약은 보지 않고(종전 그대로), 설명은 본다."""
-        caps = self.cfg.capabilities
-        return self.provider.call(
-            messages=_media.with_marks(messages, "blocked", self._leave_out),
-            system=system,
-            model=self.cfg.model,
-            capabilities=caps,
-            on_chunk=_discard_chunk,
-            interrupt_check=interrupt_check,
-            settings=CallSettings(
-                thinking=False,
-                max_output_tokens=max_tokens,
-                sampling=self.ctx.sampling if self.ctx else None,
-                stream_idle_timeout_s=(
-                    self.ctx.stream_idle_timeout_s
-                    if self.ctx
-                    else DEFAULT_STREAM_IDLE_TIMEOUT_S
-                ),
-                stream_max_attempts=(
-                    self.ctx.stream_max_attempts if self.ctx else STREAM_MAX_ATTEMPTS
-                ),
-            ),
-        )
-
-    def _boundary_summary_call(self, messages: list[dict]):
-        """경계 모양 요청 (v10.123.0) — 본 호출과 같은 머리, 사고 끔, 출력 상한.
-
-        본 호출과 다른 것: ``thinking=False``(세션 🧠 이 켜져 있으면 스위치 값이 다르다 —
-        템플릿이 그 값을 접두에 그리는지는 실측 대상, DESIGN §8.11), ``max_tokens``,
-        문법 없음, 화면 콜백 없음.
-        """
-        caps = self.cfg.capabilities
-        system, shared = self._request_head()
-        return self.provider.call(
-            messages=_media.with_marks(messages, "blocked", self._leave_out),
-            system=system,
-            model=self.cfg.model,
-            capabilities=caps,
-            on_chunk=_discard_chunk,
-            settings=CallSettings(
-                thinking=False,
-                max_output_tokens=summary_max_output_tokens(caps),
-                **shared,
-            ),
-        )
-
-    @staticmethod
-    def _summary_text(response) -> str:
-        """두 모양이 공유하는 응답 처리 — 비정상 종료는 예외, 아니면 본문.
-
-        native_fc 응답의 ``tool_calls`` 는 버린다 — 본문만 요약이다(본문이 비면
-        ContextManager 가 빈 요약으로 판정한다)."""
-        # 스트림은 오류를 예외가 아니라 응답 필드로 돌려준다 — 스트림 안 오류
-        # 이벤트(LiteLLM 의 mid-stream timeout)·폭주 감지·도구 호출 도중 끊김은
-        # 부분 글만 남긴다. 그 글을 요약으로 저장하면 내보낸 구간이 조용히
-        # 사라지므로 실패로 올린다(``_summarize_messages`` 가 CompactionError 로).
-        # 알려진 비정상 모양만 막는다: finish_reason 을 안 보내는 서버도 있어
-        # stop_reason 없음(None)·"length" 는 종전대로 통과.
-        stop = getattr(response, "stop_reason", None)
-        if stop in _SUMMARY_ABNORMAL_STOPS:
-            detail = getattr(response, "stop_detail", "") or ""
-            raise RuntimeError(
-                "summary stream ended abnormally ("
-                + (f"{stop}: {detail}" if detail else stop)
-                + ")"
-            )
-        return response.content if hasattr(response, "content") else str(response)
-
 
 #: 요약 호출의 출력 상한 (v10.122.3) — ``min(모델 등록값, 이 값)``. 요약 지시는
 #: 2000 토큰 이하라 본문은 여기 한참 못 미친다. 사고를 못 끄는 서버(스위치를 모르는
@@ -884,18 +794,8 @@ def summary_max_output_tokens(capabilities) -> int:
     return min(capabilities.max_output_tokens, SUMMARY_MAX_OUTPUT_TOKENS)
 
 
-#: 요약 호출을 실패로 보는 stop_reason — 부분 글만 남는 스트림 종료들.
-_SUMMARY_ABNORMAL_STOPS = frozenset(
-    {STOP_SERVER_ERROR, STOP_INCOMPLETE_TOOL_CALL, "runaway"}
-)
-
-
 #: 설명 호출의 출력 상한 (영상 입력 4단계) — 지침이 200 단어 이하라 그 두 배 남짓.
 DESCRIBE_MAX_OUTPUT_TOKENS = 1_024
-
-
-def _discard_chunk(_text: str) -> None:
-    """요약 호출의 스트림 콜백 — 요청을 스트리밍으로 만들 뿐 그리지 않는다."""
 
 
 @dataclass

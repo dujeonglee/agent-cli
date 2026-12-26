@@ -83,7 +83,7 @@ def test_a_summary_cut_by_the_server_says_so(loop):
     with pytest.raises(RuntimeError) as e:
         _sent(_call(loop, "transcript"), "TASK - half", error=True)
     assert str(e.value) == (
-        "summary stream ended abnormally (server_error: timeout: upstream timed out)"
+        "stream ended abnormally (server_error: timeout: upstream timed out)"
     )
 
 

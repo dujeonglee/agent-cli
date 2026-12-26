@@ -218,13 +218,15 @@ def test_the_boundary_summary_call_carries_the_pending_leave_out():
     caller = LLMCaller.__new__(LLMCaller)
     caller._leave_out = {"abc": images.SERVER_UNDECODABLE}
     caller.cfg = MagicMock(capabilities=ModelCapabilities(32768, 4096, False))
+    provider = caller.cfg.kind.binding.provider
+    provider.call.return_value = LLMResponse(content="S")
     caller.ctx = None
     caller.prompt = MagicMock(system="s")
     caller._function_schemas = lambda: None
-    caller.provider = MagicMock()
     ref = {"path": "a.png", "mime": "image/png", "bytes": 1, "sha256": "abc"}
-    caller._boundary_summary_call([{"role": "user", "content": "x", "media": [ref]}])
-    (sent,) = caller.provider.call.call_args.kwargs["messages"]
+    messages = [{"role": "user", "content": "x", "media": [ref]}]
+    caller._llm_compact_summarize(messages, shape="boundary")
+    (sent,) = provider.call.call_args.kwargs["messages"]
     assert sent["media"] == [{**ref, "blocked": images.SERVER_UNDECODABLE}]
 
 

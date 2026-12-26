@@ -461,7 +461,7 @@ gcode 과제 `-n 1` 40 트라이얼 중 3회(`tb21-glm53flash-oq4-off-n1-{base-8
   values)`·`media.mark_refs` — 같은 sha 의 참조 모두, 이미 있는 칸은 덮지 않는다(한 번 만든 설명은 다시 만들지 않는다). 캐시 레코드는 제자리에서 고친다.
 - **요청** `media.describe_request(ref)` — 그 매체만 든 user 메시지(글 조각 없음) 다음에 종류의 지침(`KINDS[…].describe_instruction` —
   그림은 측정 `exp.py` 의 지침, 영상은 §6 의 지침). 시스템 프롬프트 없음(공급자가 빈 시스템을 보내지 않는다), 사고 끔, 출력 1,024, 정지를 본다.
-  요약과 같은 옆 호출 `LLMCaller._side_call`.
+  요약과 같은 옆 호출 `providers/side_call.side_call`.
 - **장치** `LLMCaller.describe_media(refs)` — 설명이 있는 것·이 루프에서 실패한 sha·못 보는 종류(`binding_sees_kind`, 결정 17)는 건너뛰고, 같은 sha 는
   한 번. 실패·빈 글·비정상 종료·영상 400 은 아무것도 적지 않는다(막음은 본 호출의 일). 상태 줄 `Describing <path> for later turns...`, 본 호출의
   `CallMetrics.describes` → turns.jsonl `describes`.
