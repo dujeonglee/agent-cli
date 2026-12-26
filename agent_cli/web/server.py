@@ -1209,8 +1209,7 @@ def create_app(server: WebServer) -> FastAPI:
     @app.post("/api/directives/generate")
     async def directives_generate(body: dict):
         """✨ 생성 — 대략적 의도(brief)를 해당 청중(audience)용 directive
-        초안으로. 산문 직접 호출(provider.call + 구조적 새니타이저 — Qwen3.6
-        재실측 16/16 무누출, 5.7.0), 결과는 **미저장** 반환(에디터가 활성 탭에
+        초안으로. 결과는 **미저장** 반환(에디터가 활성 탭에
         반영, 사용자 검토 후 저장). Body: ``{audience, brief, current?}``.
         LLM 미배선 503. 수십 초 블로킹 — executor 오프로드."""
         if server.binding is None or server.binding.provider is None:
@@ -1222,6 +1221,7 @@ def create_app(server: WebServer) -> FastAPI:
                 str(body.get("brief") or ""),
                 str(body.get("current") or ""),
                 binding=server.binding,
+                ctx=server.ctx,
             )
 
         try:

@@ -5,14 +5,21 @@
 
 from __future__ import annotations
 
+import ast
 import dataclasses
 import json
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
 
+import agent_cli
 from agent_cli import media
+from agent_cli.providers.base import LLMResponse
+from agent_cli.render.web import WebRenderer
 from agent_cli.web.directives import generate_directive_section
+from agent_cli.web.server import WebServer, create_app
 from tests.test_compaction_boundary import _POST, _loop
 from tests.test_media_describe import png
 
@@ -93,7 +100,7 @@ class TestDirectiveDraft:
     @staticmethod
     def _draft(loop):
         return lambda: generate_directive_section(
-            "main", "brief", "", binding=loop._config.kind.binding
+            "main", "brief", "", binding=loop._config.kind.binding, ctx=loop.ctx
         )
 
     def test_request(self, loop):
@@ -101,13 +108,54 @@ class TestDirectiveDraft:
         assert out == "- a"
         assert body["chat_template_kwargs"] == {"enable_thinking": False}
         assert body["max_tokens"] == 65_536  # 등록값
-        assert "stream" not in body
-        assert "temperature" not in body and "top_p" not in body
+        assert body["stream"] is True
+        assert (body["temperature"], body["top_p"]) == (0.2, 0.9)
+
+    def test_the_session_stall_settings_reach_the_stream(self, loop):
+        loop.ctx.stream_idle_timeout_s, loop.ctx.stream_max_attempts = 90, 2
+        binding = loop._config.kind.binding
+        with patch.object(binding.provider, "call") as call:
+            call.return_value = LLMResponse(content="- a")
+            self._draft(loop)()
+        settings = call.call_args.kwargs["settings"]
+        assert (settings.stream_idle_timeout_s, settings.stream_max_attempts) == (90, 2)
+
+    def test_the_web_endpoint_uses_the_session_knobs(self, loop):
+        binding = loop._config.kind.binding
+        server = WebServer(WebRenderer(), token="t", ctx=loop.ctx, binding=binding)
+        client = TestClient(create_app(server), base_url="http://localhost")
+        payload = {"audience": "main", "brief": "b"}
+        url = "/api/directives/generate?token=t"
+        body, r = _sent(lambda: client.post(url, json=payload), "- a")
+        assert r.json() == {"content": "- a"}
+        assert body["temperature"] == 0.2
+        _, r = _sent(lambda: client.post(url, json=payload), "- half", error=True)
+        assert r.status_code == 502 and "upstream timed out" in r.json()["detail"]
 
     def test_leaked_thinking_is_not_in_the_draft(self, loop):
         _, out = _sent(self._draft(loop), "<think>plan</think>\n- a")
         assert out == "- a"
 
     def test_a_cut_draft(self, loop):
-        _, out = _sent(self._draft(loop), "- half", error=True)
-        assert out == "- half"
+        with pytest.raises(RuntimeError, match=r"\(server_error: timeout: upstream"):
+            _sent(self._draft(loop), "- half", error=True)
+
+    def test_a_draft_cut_by_length_is_kept(self, loop):
+        with patch.object(loop._config.kind.binding.provider, "call") as call:
+            call.return_value = LLMResponse(content="- half", stop_reason="length")
+            assert self._draft(loop)() == "- half"
+
+
+def test_only_two_places_call_the_provider():
+    """본 대화와 옆 호출 — 셋째 자리가 생기면 설정과 끝맺음의 규칙이 다시 갈라진다."""
+    root = Path(agent_cli.__file__).parent
+    found = {
+        p.relative_to(root).as_posix()
+        for p in root.rglob("*.py")
+        for node in ast.walk(ast.parse(p.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "call"
+        and "provider" in ast.unparse(node.func.value)
+    }
+    assert found == {"loop/llm.py", "providers/side_call.py"}

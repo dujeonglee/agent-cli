@@ -813,7 +813,7 @@ class LLMProvider(Protocol):
 프로바이더 경계를 건너는 호출별 설정은 `CallSettings`(frozen) 하나에 담는다 — `thinking`·스트림 무진전 타임아웃·재시도 횟수·`max_output_tokens`(클램프)·
 `grammar`·`tools`(native_fc 함수 스키마)·`sampling`. 루프가 매 호출 스냅샷을 만들어 넘긴다.
 
-루프가 모델을 부르는 길은 둘이다.
+`provider.call` 을 부르는 곳은 둘뿐이다(`tests/test_side_call.py` 가 지킨다).
 
 - **본 대화** — `loop/llm.py` 의 `LLMCaller._call_llm`. 도구를 쓰는 루프(main·에이전트·스킬·감사자)는 전부 이 길이다.
 - **옆 호출** — `providers/side_call.py` 의 `side_call(binding, messages, …)`. 사고 끔(명시)·문법 없음·스트리밍이고, 글은
@@ -824,6 +824,7 @@ class LLMProvider(Protocol):
 | 압축 요약, 경계 모양 | 본 호출과 같은 머리(`_request_head`: 시스템·`tools[]`·샘플링)와 메시지의 앞부분 + 지침 — 서버의 접두 캐시가 듣는다 | min(등록값, 16,384) |
 | 압축 요약, 전사 모양 | 요약 지시문 · 발췌 전사 하나 | min(등록값, 16,384) |
 | 매체 설명 | 시스템 없음 · 그 매체와 지침 | 1,024 |
+| 지시문 초안(웹 ✨, `web/directives.py`) | 작성 지시문 · 의도와 기존 내용 | 등록값 |
 
 세션의 ⏳ 무진전 노브와 🎲 샘플링은 본 호출과 옆 호출이 `session_settings(ctx)` 한 곳에서 읽는다.
 
