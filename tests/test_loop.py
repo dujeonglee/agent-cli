@@ -2870,7 +2870,7 @@ class TestAskTool:
         ]
         ctx = ContextManager(session_dir=tmp_path)
         run_loop(
-            ports=TEST_PORTS,
+            ports=make_ports(questions=MagicMock()),
             query="Q",
             provider=provider,
             capabilities=caps,

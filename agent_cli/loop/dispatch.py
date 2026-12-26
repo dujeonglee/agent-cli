@@ -1169,7 +1169,8 @@ class TurnDispatcher:
         if op.action == "say":
             return self._op_say(turn, op, accumulate)
 
-        if op.action == "ask":
+        # 이 런의 도구 목록에 없으면 가로채지 않는다 — 다른 모르는 도구와 같은 거절(`detect_unknown_tool`)로 간다
+        if op.action == "ask" and "ask" in self.cfg.tools_list:
             handled = self._op_ask(llm_text, turn, op, accumulate)
             if handled is not _NOT_HANDLED:
                 return handled

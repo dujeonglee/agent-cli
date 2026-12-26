@@ -65,6 +65,7 @@ def test_the_input_table_covers_every_special_cased_op():
 def test_server_parsed_special_op_is_recorded_with_its_ops(tmp_path, action):
     action_input = SPECIAL_OP_INPUTS[action]
     d, ctx, _st = _dispatcher(tmp_path, "native_fc", **_ports())
+    d.cfg.tools_list.append("ask")  # `ask` 는 도구 목록에 있을 때만 가로챈다
     d._handle_text_path("", server_ops=[Op(action=action, action_input=action_input)])
     recs = _records(ctx)
     assistant = [r for r in recs if r.get("role") == "assistant"][-1]
