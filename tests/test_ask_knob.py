@@ -9,13 +9,19 @@ import io
 import json
 
 import pytest
+import typer
 from rich.console import Console
+from typer.testing import CliRunner
 
 import agent_cli.render as render_mod
 from agent_cli.context.manager import ContextManager
-from agent_cli.knobs import KNOB_BY_NAME
+from agent_cli.dialects import get as get_dialect
+from agent_cli.instance_file import read_status_file
+from agent_cli.knobs import KNOB_BY_NAME, KnobSession, apply_all, knob_options
 from agent_cli.loop.core import AgentLoop
 from agent_cli.loop.kind import Start
+from agent_cli.loop.ledger import Ledger
+from agent_cli.prompts.system_prompt import function_schemas_for
 from agent_cli.providers.capabilities import ModelCapabilities
 from agent_cli.render.minimal import MinimalRenderer
 from agent_cli.runtime import MainLoop
@@ -27,6 +33,7 @@ from tests.loopkit import make_loop
 from tests.test_agent_questions import _run_scripted, spawn_idle
 from tests.test_agents_live import make_registry
 from tests.test_answer_paths import _observations
+from tests.test_knobs_web import _full, _post
 
 KINDS = ("main", "resident", "run", "skill")
 SENTENCE = "To ask the person, use `ask`."
@@ -103,7 +110,7 @@ def _ask(text: str = "which name?") -> str:
     return "t\n\n" + json.dumps([{"action": "ask", "question": text}])
 
 
-# ── 지금 값 ──────────────────────────────────────────────────
+# ── 켜짐(기본) ──────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -113,8 +120,103 @@ def test_every_loop_that_talks_to_the_person_offers_ask(kind, reg, tmp_path):
     assert "- ask: Ask the person one question" in _prompt(loop)
 
 
-def test_there_is_no_ask_knob():
-    assert "ask" not in KNOB_BY_NAME
+# ── 꺼짐 ─────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_off_no_loop_offers_ask(kind, reg, tmp_path):
+    reg.may_ask = False
+    loop = _loop(kind, reg, tmp_path)
+    tools = loop._config.tools_list
+    assert "ask" not in tools
+    # 에이전트끼리의 `message`·`reply` 와 `wait` 는 그대로다(스킬 런은 원래 앞의 둘이 없다)
+    assert "wait" in tools
+    assert ("message" in tools and "reply" in tools) is (kind != "skill")
+    # 안내(`_ASK_INLINE`)도 도구를 따라 빠진다 — 프롬프트에도, 서버가 파싱하는 방언의 함수 목록에도
+    prompt = _prompt(loop)
+    assert "- ask:" not in prompt and "`ask` does not block you" not in prompt
+    schemas = function_schemas_for(
+        tools, get_dialect("native_fc"), ask_guide=loop._config.kind.ports.ask_guide()
+    )
+    assert "ask" not in [f["function"]["name"] for f in schemas]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_on_is_what_it_was(kind, reg, tmp_path):
+    """켜진 노브의 도구 목록과 프롬프트는 노브를 건드리지 않은 것과 같다 — 껐다 켜도."""
+    knob = KNOB_BY_NAME["ask"]
+    before = _loop(kind, reg, tmp_path)
+    prompt = _prompt(before)
+    knob.set(KnobSession(registry=reg), False)
+    assert _prompt(_loop(kind, reg, tmp_path)) != prompt
+    knob.set(KnobSession(registry=reg), True)
+    after = _loop(kind, reg, tmp_path)
+    assert after._config.tools_list == before._config.tools_list
+    assert _prompt(after) == prompt
+
+
+def test_off_the_reply_and_the_open_items_still_work(reg):
+    """질문 포트는 그대로다 — 갚을 회신·기다리는 회신이 보이고 `reply` 가 배달된다."""
+    reg.may_ask = False
+    asker, worker = spawn_idle(reg), spawn_idle(reg)
+    reg.note_owes(f"agent:{worker}", f"agent:{asker}", "count the files", id="r-900")
+    ports = ResidentLoop(reg.get(worker), reg, disp="w").ports
+    ledger = Ledger()
+    ledger.bind_questions(ports.questions)
+    assert [d["id"] for d in ledger.debts()] == ["r-900"]
+    assert ports.questions.reply("12 files", id="r-900") == ""
+    assert ledger.debts() == []
+
+
+def test_off_an_open_question_can_still_be_answered(reg):
+    """떠 있는 세션에서 끄면 다음 런부터 — 이미 열린 질문은 남고, 답하면 닫힌다."""
+    qid, err = reg.question_port(spawn_idle(reg)).ask("which name?")
+    assert not err
+    KNOB_BY_NAME["ask"].set(KnobSession(registry=reg), False)
+    assert [q.id for q in reg.open_human_questions()] == [qid]
+    assert reg.answer_question(qid, "alpha", by="user:dj") == ""
+    assert reg.open_human_questions() == []
+
+
+# ── 노브 ─────────────────────────────────────────────────────
+
+
+def test_the_knob_is_on_unless_told_otherwise(monkeypatch):
+    knob = KNOB_BY_NAME["ask"]
+    monkeypatch.delenv("AGENT_CLI_ASK", raising=False)
+    assert AgentRegistry(None).may_ask is True and knob.resolve() is True
+    monkeypatch.setenv("AGENT_CLI_ASK", "0")
+    assert knob.resolve() is False
+    assert knob.resolve(True) is True  # 플래그가 앞선다
+
+
+def test_the_flag_reaches_the_registry_at_boot(reg, tmp_path):
+    seen: dict = {}
+    app = typer.Typer()
+
+    @app.command()
+    @knob_options
+    def go(knob_args=None):
+        seen.update(knob_args)
+
+    assert CliRunner().invoke(app, ["--no-ask"]).exit_code == 0
+    assert seen == {"ask": False}
+    apply_all(KnobSession(registry=reg), seen)
+    assert reg.may_ask is False
+
+
+def test_the_web_chip_and_the_status_file_carry_it(tmp_path):
+    server, _renderer, client = _full(tmp_path)
+    server.broadcast_knobs()
+    assert read_status_file(tmp_path)["knobs"]["ask"] is True
+    state = _post(client, "ask", "off")
+    assert state["ok"] is True and state["value"] is False and state["badge"] == "off"
+    assert "From the next run" in state["note"]
+    assert server.agent_registry.may_ask is False
+    assert read_status_file(tmp_path)["knobs"]["ask"] is False
+
+
+# ── 도구 목록에 없는 `ask` ───────────────────────────────────
 
 
 def test_an_ask_outside_the_tool_list_still_opens_a_question(reg, tmp_path, can_answer):
@@ -132,8 +234,3 @@ def test_the_reply_discipline_names_ask_even_without_the_tool(reg, tmp_path):
     loop = _loop("resident", reg, tmp_path, tools=["read_file", "message"])
     assert "ask" not in loop._config.tools_list
     assert SENTENCE in _prompt(loop)
-
-
-def test_an_idle_agent_can_open_a_question(reg):
-    qid, err = reg.question_port(spawn_idle(reg)).ask("which name?")
-    assert not err and [q.id for q in reg.open_human_questions()] == [qid]

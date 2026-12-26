@@ -91,12 +91,18 @@ class LoopPorts:
         종전엔 `loop/core.py` 안에 3키짜리 dict 리터럴이었다. 파생으로
         바꾸면 새 포트가 도구 마운트 규칙에 **자동으로** 편입된다.
         `ctx` 는 포트가 아니므로 호출부가 얹는다.
+
+        노브 `ask` 가 꺼져 있으면 ``questions`` 는 None 이다 — `ask` 가 어느 루프에도 붙지 않는다. 포트 자체는
+        그대로다: `reply` 와 장부(갚을 회신·기다리는 회신)도 그 포트로 읽는다.
         """
-        return {
+        resources = {
             f.name: getattr(self, f.name)
             for f in fields(self)
             if f.name not in self._NON_RESOURCE
         }
+        if self.agent_registry is not None and not self.agent_registry.may_ask:
+            resources["questions"] = None
+        return resources
 
 
 # ── 루프 포트 — 종류마다 `make_ports` (v10.87.0 LoopKind; 종전 `ports_for_*` 넷) ──

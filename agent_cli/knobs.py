@@ -389,6 +389,20 @@ def _grammar_note(s: KnobSession) -> str:
     return "No grammar is sent in this session."
 
 
+def _ask_set(s: KnobSession, v: bool) -> bool:
+    s.registry.may_ask = v
+    return v
+
+
+def _ask_note(s: KnobSession) -> str:
+    if s.registry.may_ask:
+        return "Agents can ask you questions; they wait in the question tray."
+    return (
+        "From the next run, no agent can ask you a question. A question that is "
+        "already open can still be answered or closed."
+    )
+
+
 def _auditor_badge(s: KnobSession) -> str:
     if s.auditor.in_flight > 0:
         return "auditing"
@@ -755,6 +769,26 @@ KNOBS: tuple[Knob, ...] = (
         ui=KnobUI(icon="⚡", placement="header"),
         badge=lambda s: "no confirmations",
         on=lambda s: bool(s.renderer.auto_approve),
+    ),
+    Knob(
+        name="ask",
+        owner="registry",
+        flag="--ask",
+        env="AGENT_CLI_ASK",
+        label="Questions",
+        help=(
+            "Whether agents in this session can ask you questions. Off: the ask "
+            "tool is not offered; messages between agents are unchanged. Applies "
+            "from the next run. Default on."
+        ),
+        kind=Bool(),
+        default=True,
+        get=lambda s: s.registry.may_ask,
+        set=_ask_set,
+        ui=KnobUI(icon="🙋", choice_labels={"off": "off", "on": "on (default)"}),
+        badge=lambda s: "on" if s.registry.may_ask else "off",
+        note=_ask_note,
+        on=lambda s: s.registry.may_ask,
     ),
     Knob(
         name="auditor",

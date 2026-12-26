@@ -176,6 +176,7 @@ def _renderer():
 class _Registry:
     def __init__(self):
         self.max_agents = 10
+        self.may_ask = True
 
     def set_max_agents(self, v):
         self.max_agents = max(0, int(v))
