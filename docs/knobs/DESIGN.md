@@ -34,7 +34,7 @@ v10.42.0 까지 같은 노브가 세 표면에 손으로 따로 배선돼 있었
 - **두 방향으로 서로 모른다.** `Knob` 는 typer·FastAPI·sticky 를 모르고, 표면은 어떤 노브가 있는지 모른다. 새 노브는 선언 한 줄이고 어느 표면에도 코드가 늘지 않는다 — 이것이 "구조로 강제" 다. 표에서 파생하는 테스트(§4)는 그 위의 보험이다.
 - **상태 소유자는 흩어져 있다**(ctx·registry·renderer·auditor). `KnobSession` 이 넷을 한 묶음으로 들고, 각 노브의 `set` 은 자기 소유자 하나만 만진다. 소유자가 None 이면(headless 부트·세션 없음) `apply_all` 이 그 노브를 건너뛴다(`Knob.available`).
 
-### 2.1 열 축 (v10.69.0: 🎲 둘 추가 — §7 · v10.72.0: `reasoning_effort` 제거 — §8)
+### 2.1 노브 표 (v10.69.0: 🎲 둘 추가 — §7 · v10.72.0: `reasoning_effort` 제거 — §8 · v10.195.0: `ask` 추가 — §9)
 
 | name | flag | env | kind | default | owner |
 |---|---|---|---|---|---|
@@ -47,6 +47,7 @@ v10.42.0 까지 같은 노브가 세 표면에 손으로 따로 배선돼 있었
 | `stall` | `--stall` | `AGENT_CLI_STREAM_IDLE_TIMEOUT_S` | 600 · 10m · 0 | 600 | ctx |
 | `stall_attempts` | `--stall-attempts` | `AGENT_CLI_STREAM_MAX_ATTEMPTS` | int 1–10 | 4 | ctx |
 | `auto_approve` | `--auto-approve/--no-auto-approve` | `AGENT_CLI_AUTO_APPROVE` | bool | off | renderer |
+| `ask` | `--ask/--no-ask` | `AGENT_CLI_ASK` | bool | on | registry |
 | `auditor` | `--auditor/--no-auditor` | `AGENT_CLI_AUDITOR` | bool | off | auditor |
 | `model` | `--model` / `-m` | `AGENT_CLI_MODEL` | 이름 | None(config `default_model` → 프로바이더 기본) | binding |
 
@@ -208,3 +209,16 @@ Harbor 어댑터는 `--ae AGENT_CLI_TEMPERATURE=0.2`(①층) 또는 바인딩 �
 ### 8.3 테스트
 
 `tests/test_knobs.py::TestApplyReachesTheOwners::test_thinking_is_a_plain_switch`(선택지 둘·`auto` 거절·`reasoning_effort` 부재), `TestChipShapeIsDeclaredInTheTable`(배지 off/on/unsupported, 묶음 아님, `KNOB_GROUPS` 에 thinking 없음), `tests/test_providers.py::TestOpenAIProvider::test_thinking_switch_is_always_explicit_and_effort_never_sent` · `TestThinkingSwitch`(Anthropic adaptive·예산 없음·끔은 블록 없음) · `TestThinkingSwitchGate`(정책 객체·budget 표가 되살아나면 실패), `tests/test_decoding_grammar.py::TestProviderBody`(문법 변형과 스위치가 같이 간다), `tests/test_capabilities.py`(재프로브 모양), `tests/browser/test_knob_chips.py`(🧠 셀렉트 하나·옵션 둘).
+
+## 9. 🙋 질문 — `ask` (v10.195.0)
+
+> 결정(사용자, 2026-12-27): 사람이 답할 수 없는 자리(보드의 흐름)에서는 `ask` 를 **아예 붙이지 않는다**. 그래도 부르면 까닭과 함께 거절한다. 에이전트끼리의 `message`·`reply` 는 그대로다. agent-cli 의 기본은 켜짐.
+
+- 값의 주인은 `AgentRegistry.may_ask`, 루프는 `LoopPorts.may_ask` 로만 읽는다. 꺼져 있으면 `handler_resources` 의 자원 `questions` 가 None 이라 `ask` 가 main·상주·일회용·스킬 어디에도 붙지 않고, 안내(`_ASK_INLINE`)와 Reply Discipline 의 `ask` 문장도 도구 목록을 따라 빠진다.
+- **질문 포트를 없애지 않는다.** `reply` 와 장부(갚을 회신·기다리는 회신)가 같은 포트로 읽는다 — 포트를 빼면 회신이 배달되지 않는다.
+- **끈 세션의 시스템 프롬프트에 한 절** `## No questions to the person`(`NO_QUESTIONS_SECTION`, `Environment` 바로 앞)을 모든 루프에 싣는다 — 정할 것이 남았으면 그럴듯한 기본값을 골라 일하고 가정을 결과에 적으라. 도구만 뺀 실측에서 정보가 모자란 과제를 "할 수 없다" 로 끝낸 런이 있었다(11런 중 4런). 조건은 노브이지 도구 목록이 아니다: 켜진 세션에서 `ask` 가 없는 프로파일은 받지 않는다. 글자는 실측한 그대로라 바꾸면 다시 잰다.
+- 도구 목록은 런마다 정해지므로 세션 중에 끄면 도구가 빠지고 위의 절이 실리는 것은 **다음 런부터**, 부르면 거절하는 것은 **바로**다. 다시 켜면 거절은 바로 풀리고 나머지는 다음 런부터다. (런 도중에 DIRECTIVE.md 를 고치면 시스템 프롬프트가 그때 다시 조립되므로, 절은 그때 함께 바뀐다.) 이미 열린 질문은 남고 종전대로 답하거나 닫는다.
+- 거절(`ASK_REFUSED_SWITCHED_OFF`)은 답할 사람이 없는 세션의 거절과 같은 자리(`TurnDispatcher._op_ask`)·같은 모양이다. 지난 대화에 `ask` 가 남아 있으면 모델이 다시 부를 수 있어, `Unknown tool` 보다 까닭을 말한다.
+- 켜진 노브의 가로채기는 도구 목록을 보지 않는다 — `ask` 가 없는 프로파일(`orchestrator`)이 부르면 종전대로 질문이 올라간다.
+- 위험한 명령의 확인은 이 노브의 일이 아니다(`auto_approve`).
+- 테스트: `tests/test_ask_knob.py`.

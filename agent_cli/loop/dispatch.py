@@ -98,6 +98,12 @@ ASK_REFUSED_NOBODY_CAN_ANSWER = (
     "viewer. Go on with what you have and say what you assumed in your result."
 )
 
+#: 노브 `ask` 를 끈 세션의 `ask` — 도구는 다음 런부터 빠지지만, 하던 런의 목록이나 지난 대화를 보고 부를 수 있다
+ASK_REFUSED_SWITCHED_OFF = (
+    "ask refused — questions are switched off for this session. Go on with what "
+    "you have and say what you assumed in your result."
+)
+
 
 def _ops_shape(ops, *, broken_as_empty: bool = False) -> list[dict]:
     """op 들의 ops shape 레코드 — 층이 바꾼 op 는 ``rewritten_from`` 을 함께
@@ -1603,6 +1609,10 @@ class TurnDispatcher:
                 if isinstance(op.action_input, dict)
                 else str(op.action_input),
             )
+            if not self.cfg.kind.ports.may_ask():
+                return self._emit_obs(
+                    turn.record, accumulate, "ask", ASK_REFUSED_SWITCHED_OFF, False
+                )
             # 답이 올 수 없으면 묻지 않는다 — 갈래(막음/올림) 앞 한 곳(6c)
             if not render_surface.get_renderer().can_prompt():
                 return self._emit_obs(

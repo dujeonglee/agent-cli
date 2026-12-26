@@ -506,8 +506,9 @@ class ParsedTurn:              # 응답 하나
 `tools/registry.py` 가 `_ALL_TOOLS` 를 한 번 인스턴스화해 `TOOLS` 를 만들고, 시스템 프롬프트의 도구 설명·입력 검증·액션 추론을 그 하나에서 파생한다.
 `TOOLS` 의 순서가 프롬프트의 도구 순서다(`effective_tool_names`, MCP 도구는 내장 뒤).
 
-- **광고 조건 `requires_handler`**: 루프에 그 자원이 없으면 도구가 프롬프트에서 빠진다(예: `ask`→`ctx`, `browser`→`browser`, `snapshot`→`snapshot`, `view_image`→`vision`, `view_video`→`video`, `run_skill`→`skills`, `wait`→`wake`, `reply`→`questions`, `say`→`enqueue_user_message` — 사람의 말을 받는 main 만 그 포트를 단다).
+- **광고 조건 `requires_handler`**: 루프에 그 자원이 없으면 도구가 프롬프트에서 빠진다(예: `ask`→`questions`, `browser`→`browser`, `snapshot`→`snapshot`, `view_image`→`vision`, `view_video`→`video`, `run_skill`→`skills`, `wait`→`wake`, `reply`→`message_handler`, `say`→`enqueue_user_message` — 사람의 말을 받는 main 만 그 포트를 단다).
   세션 자원은 `loop.ports.browser_resource`·`snapshot_resource`·`skills_resource` 가 답한다.
+  노브 `ask` 가 꺼져 있으면 `LoopPorts.handler_resources` 가 `questions` 를 주지 않는다 — `ask` 만 빠지고, 같은 포트로 읽는 `reply` 와 장부는 그대로다. 그래도 불린 `ask` 는 `TurnDispatcher._op_ask` 가 거절하고, 시스템 프롬프트에 `No Questions` 절이 실린다(판정은 셋 다 `LoopPorts.may_ask`).
 - **지연 설명 `deferred`**: 지연 도구는 프롬프트에 한 줄 요약과 인자 뼈대만 싣고, 전문은 `tool_help` 가 관찰로 준다 (docs/tool-help/DESIGN.md).
 - **`RunContext`** (frozen): 루프가 도구 호출마다 아는 값(`session_dir`·`oversized_cap` 등)을 한 객체로 넘긴다. `ToolBridge._run_ctx()` 가 단일 생성점이다.
 - **가상 도구** (`tools/virtual.py`): `complete`·`say`·`wait`·`ask`·`message`·`reply`·`run_skill` 은 스키마만 있고 루프가 이름으로 가로채 처리한다.
@@ -694,9 +695,9 @@ fork 모드 서브에이전트는 부모의 history.jsonl 과 compaction.json �
 | `snapshot` | `tools/snapshot_tool.py` | 지연 설명 · `snapshot` — 저장소가 섰을 때만 |
 | `history` | `tools/history.py` | 지연 설명 — 세션 기록을 SQL 로 |
 | `memory` | `tools/memory_tool.py` | 지연 설명 |
-| `ask` | `tools/virtual.py` | 가상 · `ctx` |
+| `ask` | `tools/virtual.py` | 가상 · `questions` — 노브 `ask` 가 켜져 있을 때만 |
 | `message` | `tools/virtual.py` | 가상 · 지연 설명 · `message_handler` — main·에이전트 모두(요청·통지) |
-| `reply` | `tools/virtual.py` | 가상 · 지연 설명 · `questions` |
+| `reply` | `tools/virtual.py` | 가상 · 지연 설명 · `message_handler` |
 | `agent` | `tools/agent_tool.py` | 지연 설명 — 모드 run·spawn·status·resume·kill, 실행은 `subagent/agent_modes.py::tool_agent`(run 은 `subagent/run_agent.py`) |
 | `run_skill` | `tools/virtual.py` | 가상 · `skills` — 실행은 `loop/skill_invoke.py` |
 | `say` | `tools/virtual.py` | 가상 · `enqueue_user_message`(main 만) — `complete` 와 같고 런이 끝나지 않는다: 글을 보이고(렌더 `say`), `answers` 의 열린 `u-`·`n-` 를 `complete` 와 같은 장부 정산으로 닫는다. `r-`·빈 글은 거절(`say_refusal` — 웹 재생이 같은 판정으로 카드를 고른다) |
@@ -1003,6 +1004,7 @@ Skills               run_skill 이 있을 때만
 Agent Profiles       agent 가 있을 때만
 Live Agents          상주 에이전트에게 주는 로스터가 있을 때만
 Reply Discipline     (Live Agents 와 함께)
+No Questions         노브 `ask` 가 꺼진 세션에만 — 묻지 말고 기본값을 골라 일하고 가정을 적으라
 Environment          작업 디렉터리·플랫폼 — 날짜는 일부러 뺀다(자정마다 프리픽스가 깨진다)
 Context Recovery     세션이 있고 history 도구가 있을 때만
 Directives           DIRECTIVE.md 의 해당 청중(main / agents) 몫

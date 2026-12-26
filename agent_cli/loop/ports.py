@@ -79,6 +79,11 @@ class LoopPorts:
         (``mailbox.has_inbox`` — main 은 main 상자, 상주·private(하니스·스킬 런)는 자기 주소의 상자)."""
         return self.mailbox.has_inbox
 
+    def may_ask(self) -> bool:
+        """노브 `ask` 가 켜져 있는가 — 도구를 붙이는 자리(`handler_resources`), 부르면 거절하는 자리(`_op_ask`), 시스템 프롬프트의
+        절(`NO_QUESTIONS_SECTION`)이 함께 읽는다. 레지스트리가 없는 루프에는 노브도 없다."""
+        return self.agent_registry is None or self.agent_registry.may_ask
+
     def ask_guide(self) -> bool:
         """`ask` 안내(`_ASK_INLINE`)를 싣는가 — 에이전트만: 질문 포트가 에이전트 키로 묻는 루프. main(키 없음)과 스킬
         런(자기 주소 ``skill:…``)은 아니다 — 안내의 "For an agent, send a `message`" 가 `message` 없는 스킬에는 거짓이다."""
@@ -91,12 +96,18 @@ class LoopPorts:
         종전엔 `loop/core.py` 안에 3키짜리 dict 리터럴이었다. 파생으로
         바꾸면 새 포트가 도구 마운트 규칙에 **자동으로** 편입된다.
         `ctx` 는 포트가 아니므로 호출부가 얹는다.
+
+        노브 `ask` 가 꺼져 있으면 ``questions`` 는 None 이다 — `ask` 가 어느 루프에도 붙지 않는다. 포트 자체는
+        그대로다: `reply` 와 장부(갚을 회신·기다리는 회신)도 그 포트로 읽는다.
         """
-        return {
+        resources = {
             f.name: getattr(self, f.name)
             for f in fields(self)
             if f.name not in self._NON_RESOURCE
         }
+        if not self.may_ask():
+            resources["questions"] = None
+        return resources
 
 
 # ── 루프 포트 — 종류마다 `make_ports` (v10.87.0 LoopKind; 종전 `ports_for_*` 넷) ──

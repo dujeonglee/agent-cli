@@ -437,6 +437,8 @@ def _load_directives(audience: str = "main") -> str:
 # 돌아가게 한다. 배관 사실과 정합: `complete` 는 국소(v9.21.0 — 아무에게도
 # 배달되지 않는다; v10.177.8 부터 `reply` 없이 끝난 요청엔 "답하지 않았다" 회신만 간다), 배달은 `reply`/`message` 뿐이고, 요청은 런 도중에도
 # 도착한다(v9.25.0 — 턴 경계 흡수, 요청마다 번호가 붙은 빚).
+# ``{ask}`` 자리는 `ask` 가 도구 목록에 있을 때만 채운다(`_ASK_SENTENCE`) — 없는 도구를 쓰라고 하지 않는다.
+_ASK_SENTENCE = " To ask the person, use `ask`."
 _REPLY_DISCIPLINE_SECTION = """## Reply Discipline (your core duty)
 Requests reach you from DIFFERENT requesters — main, the user in your chat
 window, or peer agents — and they can arrive WHILE you work: a new request is
@@ -453,13 +455,19 @@ its own answer back; never let one end silently:
 2. A request that arrives mid-run does not replace the one you are on: finish
    or explicitly decline both, each with its own reply.
 3. When you NEED something from a requester or a peer, use `message` — it
-   becomes a request they owe you a `reply` for. To ask the person, use `ask`.
+   becomes a request they owe you a `reply` for.{ask}
 4. If you cannot do what was asked, still reply: say what failed and why.
    No requester should ever have to ask twice or poll you.
 5. To TELL someone something that needs no answer — a status note, a
    hand-off, a goodbye — use `message` with `expects_reply` false. A
    delivered reply or notice is not a request: never answer it with thanks or
    an acknowledgement; use it, and `complete` when nothing else remains."""
+
+
+# 노브 `ask` 를 끈 세션의 모든 루프에 (v10.195.0) — 실측한 글자 그대로다. 도구만 빼면 정보가 모자란 과제를 "할 수 없다"
+# 로 끝내는 런이 남는다(docs/knobs/DESIGN.md §9).
+NO_QUESTIONS_SECTION = """## No questions to the person
+You cannot ask the person in this session. When something you need has not been decided, choose a reasonable default, do the work, and say what you assumed in your result."""
 
 
 def build_peer_roster_intro() -> str:
@@ -492,6 +500,7 @@ def build_system_prompt_sections(
     max_depth: int = 0,
     peer_agents_section: str = "",
     ask_guide: bool = False,
+    may_ask: bool = True,
 ) -> list[tuple[str, str]]:
     """Build the system prompt as an ordered list of ``(name, text)`` sections.
 
@@ -577,9 +586,14 @@ def build_system_prompt_sections(
         # 그때 다른 대기자가 있으면 message 로 명시 보고해야 한다. 이
         # 규율이 peer 조율(orchestrator 설계)의 핵심 계약이라 프로필 md 가
         # 아닌 고정 섹션으로 — 커스텀/instant-agent 포함 전 상주에 적용.
-        sections.append(("Reply Discipline", _REPLY_DISCIPLINE_SECTION))
+        ask = _ASK_SENTENCE if "ask" in active_tools else ""
+        discipline = _REPLY_DISCIPLINE_SECTION.replace("{ask}", ask)
+        sections.append(("Reply Discipline", discipline))
 
     # ── Recency: passive reference → active rules → immediate constraint ──
+    # 조건은 노브(`LoopPorts.may_ask`)다 — `ask` 가 도구 목록에 없다는 것만으로는 싣지 않는다(프로파일이 뺐을 수 있다).
+    if not may_ask:
+        sections.append(("No Questions", NO_QUESTIONS_SECTION))
     sections.append(("Environment", _build_environment_section()))
 
     # Context Recovery Guide (replaces session_id + git context)
