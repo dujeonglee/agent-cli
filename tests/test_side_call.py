@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 import dataclasses
 import json
+import threading
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -84,6 +85,21 @@ def test_the_loop_side_calls_send_one_shape(loop, name, max_tokens):
     assert (body["temperature"], body["top_p"]) == (0.2, 0.9)
     assert body["max_tokens"] == max_tokens
     assert "guided_grammar" not in body and "tools" not in body
+
+
+def test_a_stop_reaches_the_description_call(loop):
+    """설명은 사람의 정지를 본다 — 요약은 보지 않는다."""
+    loop._state.stop_event = threading.Event()
+    call = _call(loop, "describe")
+    with patch.object(loop._config.kind.binding.provider, "call") as provider_call:
+        provider_call.return_value = LLMResponse(content="D")
+        call()
+        check = provider_call.call_args.kwargs["interrupt_check"]
+        assert check() is False
+        loop._state.stop_event.set()
+        assert check() is True
+        _call(loop, "transcript")()
+        assert provider_call.call_args.kwargs["interrupt_check"] is None
 
 
 def test_a_summary_cut_by_the_server_says_so(loop):
