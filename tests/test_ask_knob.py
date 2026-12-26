@@ -237,7 +237,12 @@ def test_off_a_made_up_ask_is_an_unknown_tool(reg, tmp_path, can_answer):
     _asked_out_of_the_list(reg, tmp_path, agent_registry=reg)
 
 
-def test_the_reply_discipline_names_ask_even_without_the_tool(reg, tmp_path):
-    loop = _loop("resident", reg, tmp_path, tools=["read_file", "message"])
-    assert "ask" not in loop._config.tools_list
-    assert SENTENCE in _prompt(loop)
+@pytest.mark.parametrize("kind", ["resident", "run"])
+def test_the_reply_discipline_names_ask_only_with_the_tool(kind, reg, tmp_path):
+    """없는 도구를 쓰라고 하지 않는다 — 노브를 껐을 때도, 프로파일의 도구 목록에 `ask` 가 없을 때도."""
+    line = "   becomes a request they owe you a `reply` for."
+    assert f"{line} {SENTENCE}\n4. If" in _prompt(_loop(kind, reg, tmp_path))
+    narrow = _loop(kind, reg, tmp_path, tools=["read_file", "message"])
+    assert f"{line}\n4. If" in _prompt(narrow)
+    reg.may_ask = False
+    assert f"{line}\n4. If" in _prompt(_loop(kind, reg, tmp_path))
