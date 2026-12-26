@@ -508,7 +508,7 @@ class ParsedTurn:              # 응답 하나
 
 - **광고 조건 `requires_handler`**: 루프에 그 자원이 없으면 도구가 프롬프트에서 빠진다(예: `ask`→`questions`, `browser`→`browser`, `snapshot`→`snapshot`, `view_image`→`vision`, `view_video`→`video`, `run_skill`→`skills`, `wait`→`wake`, `reply`→`message_handler`, `say`→`enqueue_user_message` — 사람의 말을 받는 main 만 그 포트를 단다).
   세션 자원은 `loop.ports.browser_resource`·`snapshot_resource`·`skills_resource` 가 답한다.
-  노브 `ask` 가 꺼져 있으면 `LoopPorts.handler_resources` 가 `questions` 를 주지 않는다 — `ask` 만 빠지고, 같은 포트로 읽는 `reply` 와 장부는 그대로다. 그래도 불린 `ask` 는 `TurnDispatcher._op_ask` 가 거절한다(판정은 둘 다 `LoopPorts.may_ask`).
+  노브 `ask` 가 꺼져 있으면 `LoopPorts.handler_resources` 가 `questions` 를 주지 않는다 — `ask` 만 빠지고, 같은 포트로 읽는 `reply` 와 장부는 그대로다. 그래도 불린 `ask` 는 `TurnDispatcher._op_ask` 가 거절하고, 시스템 프롬프트에 `No Questions` 절이 실린다(판정은 셋 다 `LoopPorts.may_ask`).
 - **지연 설명 `deferred`**: 지연 도구는 프롬프트에 한 줄 요약과 인자 뼈대만 싣고, 전문은 `tool_help` 가 관찰로 준다 (docs/tool-help/DESIGN.md).
 - **`RunContext`** (frozen): 루프가 도구 호출마다 아는 값(`session_dir`·`oversized_cap` 등)을 한 객체로 넘긴다. `ToolBridge._run_ctx()` 가 단일 생성점이다.
 - **가상 도구** (`tools/virtual.py`): `complete`·`say`·`wait`·`ask`·`message`·`reply`·`run_skill` 은 스키마만 있고 루프가 이름으로 가로채 처리한다.
@@ -1004,6 +1004,7 @@ Skills               run_skill 이 있을 때만
 Agent Profiles       agent 가 있을 때만
 Live Agents          상주 에이전트에게 주는 로스터가 있을 때만
 Reply Discipline     (Live Agents 와 함께)
+No Questions         노브 `ask` 가 꺼진 세션에만 — 묻지 말고 기본값을 골라 일하고 가정을 적으라
 Environment          작업 디렉터리·플랫폼 — 날짜는 일부러 뺀다(자정마다 프리픽스가 깨진다)
 Context Recovery     세션이 있고 history 도구가 있을 때만
 Directives           DIRECTIVE.md 의 해당 청중(main / agents) 몫

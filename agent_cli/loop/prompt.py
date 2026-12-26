@@ -43,6 +43,7 @@ class SystemPromptSvc:
             max_depth=self.cfg.kind.max_depth,
             peer_agents_section=profile.peer_section,
             ask_guide=self.cfg.kind.ports.ask_guide(),
+            may_ask=self.cfg.kind.ports.may_ask(),
         )
         self.sections += hook_sections
         self.system = "\n\n".join(t for _, t in self.sections)

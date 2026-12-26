@@ -80,8 +80,8 @@ class LoopPorts:
         return self.mailbox.has_inbox
 
     def may_ask(self) -> bool:
-        """노브 `ask` 가 켜져 있는가 — 도구를 붙이는 자리(`handler_resources`)와 부르면 거절하는 자리(`_op_ask`)가 함께
-        읽는다. 레지스트리가 없는 루프에는 노브도 없다."""
+        """노브 `ask` 가 켜져 있는가 — 도구를 붙이는 자리(`handler_resources`), 부르면 거절하는 자리(`_op_ask`), 시스템 프롬프트의
+        절(`NO_QUESTIONS_SECTION`)이 함께 읽는다. 레지스트리가 없는 루프에는 노브도 없다."""
         return self.agent_registry is None or self.agent_registry.may_ask
 
     def ask_guide(self) -> bool:

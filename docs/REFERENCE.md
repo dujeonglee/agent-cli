@@ -692,7 +692,7 @@ agent-cli run "task description" [options]
 | `--temperature` | 샘플링 temperature 0~2 또는 `auto`(기본 — 보내지 않음: `models.json` 엔트리 → 서버 기본) — 다음 LLM 요청부터 (v10.69.0; env `AGENT_CLI_TEMPERATURE`, 웹 🎲 칩의 첫 입력) | `auto` |
 | `--top-p` | 샘플링 top_p 0~1 또는 `auto`(기본 — 보내지 않음) (env `AGENT_CLI_TOP_P`, 웹 🎲 칩의 둘째 입력) | `auto` |
 | `--auto-approve` / `--no-auto-approve` | 확인 프롬프트를 묻지 않고 허용 (env `AGENT_CLI_AUTO_APPROVE`, 웹 ⚡ 노브) | 꺼짐 |
-| `--ask` / `--no-ask` | 에이전트가 사람에게 물을 수 있는가 — `--no-ask` 면 `ask` 도구를 main·상주·일회용 에이전트·스킬 어디에도 붙이지 않는다. 에이전트끼리의 `message`·`reply` 는 그대로다. 세션 중에 끄면 부르는 것은 바로 거절하고, 도구는 다음 런부터 빠진다 (v10.195.0; env `AGENT_CLI_ASK`, 웹 🙋 칩) | 켜짐 |
+| `--ask` / `--no-ask` | 에이전트가 사람에게 물을 수 있는가 — `--no-ask` 면 `ask` 도구를 main·상주·일회용 에이전트·스킬 어디에도 붙이지 않는다. 에이전트끼리의 `message`·`reply` 는 그대로다. 시스템 프롬프트에는 그럴듯한 기본값을 골라 일하고 가정을 결과에 적으라는 절이 실린다. 세션 중에 끄면 부르는 것은 바로 거절하고, 도구와 그 절은 다음 런부터다 (v10.195.0; env `AGENT_CLI_ASK`, 웹 🙋 칩) | 켜짐 |
 | `--auditor` / `--no-auditor` | 세션 감사 (env `AGENT_CLI_AUDITOR`, 웹 🔎 칩; 아래 "세션 감사자") | 꺼짐 |
 | `--image PATH` | QUERY 에 이미지를 붙인다 (PNG/JPEG/GIF/WebP, 반복 가능). 워크스페이스 밖 파일은 `.agent-cli/tmp/uploads/` 로 복사. 모델이 이미지를 못 보면 즉시 오류 (v10.59.0, 아래 "이미지 입력") | |
 | `--video PATH` | QUERY 에 영상을 붙인다 (MP4/MOV/WebM/MKV, 반복 가능) — 변환 없이 그대로 보낸다. 워크스페이스 밖 파일은 `.agent-cli/tmp/uploads/` 로 복사. 모델이 영상을 받지 않으면(models.json `video_input`) 즉시 오류 | |

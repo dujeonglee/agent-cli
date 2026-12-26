@@ -155,6 +155,33 @@ def test_on_is_what_it_was(kind, reg, tmp_path):
     assert _prompt(after) == prompt
 
 
+NO_QUESTIONS = (
+    "## No questions to the person\n"
+    "You cannot ask the person in this session. When something you need has not been "
+    "decided, choose a reasonable default, do the work, and say what you assumed in "
+    "your result."
+)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_off_the_prompt_says_to_go_on_with_a_default(kind, reg, tmp_path):
+    """끈 세션의 모든 루프 — `Environment` 바로 앞. 도구 목록에서 `ask` 를 뺀 프로파일도 같다(조건은 노브다)."""
+    reg.may_ask = False
+    for tools in (None, ["read_file", "message"]):
+        loop = _loop(kind, reg, tmp_path, tools=tools)
+        assert f"\n\n{NO_QUESTIONS}\n\n## Environment\n" in _prompt(loop)
+        names = [name for name, _ in loop._prompt.sections]
+        assert names[names.index("Environment") - 1] == "No Questions"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_on_the_prompt_does_not_say_so(kind, reg, tmp_path):
+    """켜진 세션에는 없다 — `ask` 가 없는 프로파일의 루프에도."""
+    for tools in (None, ["read_file", "message"]):
+        prompt = _prompt(_loop(kind, reg, tmp_path, tools=tools))
+        assert "No questions to the person" not in prompt
+
+
 def test_off_the_reply_and_the_open_items_still_work(reg):
     """질문 포트는 그대로다 — 갚을 회신·기다리는 회신이 보이고 `reply` 가 배달된다."""
     reg.may_ask = False

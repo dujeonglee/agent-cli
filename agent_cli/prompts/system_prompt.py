@@ -464,6 +464,12 @@ its own answer back; never let one end silently:
    an acknowledgement; use it, and `complete` when nothing else remains."""
 
 
+# 노브 `ask` 를 끈 세션의 모든 루프에 (v10.195.0) — 실측한 글자 그대로다. 도구만 빼면 정보가 모자란 과제를 "할 수 없다"
+# 로 끝내는 런이 남는다(docs/knobs/DESIGN.md §9).
+NO_QUESTIONS_SECTION = """## No questions to the person
+You cannot ask the person in this session. When something you need has not been decided, choose a reasonable default, do the work, and say what you assumed in your result."""
+
+
 def build_peer_roster_intro() -> str:
     """상주 에이전트 시스템 프롬프트의 `## Live Agents` — **안내만** (v10.1.0).
 
@@ -494,6 +500,7 @@ def build_system_prompt_sections(
     max_depth: int = 0,
     peer_agents_section: str = "",
     ask_guide: bool = False,
+    may_ask: bool = True,
 ) -> list[tuple[str, str]]:
     """Build the system prompt as an ordered list of ``(name, text)`` sections.
 
@@ -584,6 +591,9 @@ def build_system_prompt_sections(
         sections.append(("Reply Discipline", discipline))
 
     # ── Recency: passive reference → active rules → immediate constraint ──
+    # 조건은 노브(`LoopPorts.may_ask`)다 — `ask` 가 도구 목록에 없다는 것만으로는 싣지 않는다(프로파일이 뺐을 수 있다).
+    if not may_ask:
+        sections.append(("No Questions", NO_QUESTIONS_SECTION))
     sections.append(("Environment", _build_environment_section()))
 
     # Context Recovery Guide (replaces session_id + git context)
