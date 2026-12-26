@@ -212,11 +212,12 @@ Harbor 어댑터는 `--ae AGENT_CLI_TEMPERATURE=0.2`(①층) 또는 바인딩 �
 
 ## 9. 🙋 질문 — `ask` (v10.195.0)
 
-> 결정(사용자, 2026-12-27): 사람이 답할 수 없는 자리(보드의 흐름)에서는 `ask` 를 **아예 붙이지 않는다** — 부르면 거절하는 것이 아니다. 에이전트끼리의 `message`·`reply` 는 그대로다. agent-cli 의 기본은 켜짐.
+> 결정(사용자, 2026-12-27): 사람이 답할 수 없는 자리(보드의 흐름)에서는 `ask` 를 **아예 붙이지 않는다**. 그래도 부르면 까닭과 함께 거절한다. 에이전트끼리의 `message`·`reply` 는 그대로다. agent-cli 의 기본은 켜짐.
 
-- 값의 주인은 `AgentRegistry.may_ask`, 읽는 곳은 `LoopPorts.handler_resources` 하나다. 꺼져 있으면 자원 `questions` 가 None 이라 `ask` 가 main·상주·일회용·스킬 어디에도 붙지 않고, 안내(`_ASK_INLINE`)와 Reply Discipline 의 `ask` 문장도 도구 목록을 따라 빠진다.
+- 값의 주인은 `AgentRegistry.may_ask`, 루프는 `LoopPorts.may_ask` 로만 읽는다. 꺼져 있으면 `handler_resources` 의 자원 `questions` 가 None 이라 `ask` 가 main·상주·일회용·스킬 어디에도 붙지 않고, 안내(`_ASK_INLINE`)와 Reply Discipline 의 `ask` 문장도 도구 목록을 따라 빠진다.
 - **질문 포트를 없애지 않는다.** `reply` 와 장부(갚을 회신·기다리는 회신)가 같은 포트로 읽는다 — 포트를 빼면 회신이 배달되지 않는다.
-- 도구 목록은 런마다 정해지므로 세션 중에 바꾸면 **다음 런부터**다. 이미 열린 질문은 남고 종전대로 답하거나 닫는다.
-- 모델이 없는 `ask` 를 지어내 부르면 다른 모르는 도구와 같은 `Unknown tool` 이다. 가로채기(`TurnDispatcher._dispatch_op`)가 이 런의 도구 목록을 먼저 본다.
+- 도구 목록은 런마다 정해지므로 세션 중에 끄면 도구가 빠지는 것은 **다음 런부터**, 부르면 거절하는 것은 **바로**다. 다시 켜면 거절은 바로 풀리고 도구는 다음 런부터 붙는다. 이미 열린 질문은 남고 종전대로 답하거나 닫는다.
+- 거절(`ASK_REFUSED_SWITCHED_OFF`)은 답할 사람이 없는 세션의 거절과 같은 자리(`TurnDispatcher._op_ask`)·같은 모양이다. 지난 대화에 `ask` 가 남아 있으면 모델이 다시 부를 수 있어, `Unknown tool` 보다 까닭을 말한다.
+- 켜진 노브의 가로채기는 도구 목록을 보지 않는다 — `ask` 가 없는 프로파일(`orchestrator`)이 부르면 종전대로 질문이 올라간다.
 - 위험한 명령의 확인은 이 노브의 일이 아니다(`auto_approve`).
 - 테스트: `tests/test_ask_knob.py`.

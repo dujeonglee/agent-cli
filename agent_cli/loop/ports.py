@@ -79,6 +79,11 @@ class LoopPorts:
         (``mailbox.has_inbox`` — main 은 main 상자, 상주·private(하니스·스킬 런)는 자기 주소의 상자)."""
         return self.mailbox.has_inbox
 
+    def may_ask(self) -> bool:
+        """노브 `ask` 가 켜져 있는가 — 도구를 붙이는 자리(`handler_resources`)와 부르면 거절하는 자리(`_op_ask`)가 함께
+        읽는다. 레지스트리가 없는 루프에는 노브도 없다."""
+        return self.agent_registry is None or self.agent_registry.may_ask
+
     def ask_guide(self) -> bool:
         """`ask` 안내(`_ASK_INLINE`)를 싣는가 — 에이전트만: 질문 포트가 에이전트 키로 묻는 루프. main(키 없음)과 스킬
         런(자기 주소 ``skill:…``)은 아니다 — 안내의 "For an agent, send a `message`" 가 `message` 없는 스킬에는 거짓이다."""
@@ -100,7 +105,7 @@ class LoopPorts:
             for f in fields(self)
             if f.name not in self._NON_RESOURCE
         }
-        if self.agent_registry is not None and not self.agent_registry.may_ask:
+        if not self.may_ask():
             resources["questions"] = None
         return resources
 

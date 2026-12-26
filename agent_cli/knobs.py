@@ -398,8 +398,8 @@ def _ask_note(s: KnobSession) -> str:
     if s.registry.may_ask:
         return "Agents can ask you questions; they wait in the question tray."
     return (
-        "From the next run, no agent can ask you a question. A question that is "
-        "already open can still be answered or closed."
+        "No agent can ask you a question. One that is already open can still be "
+        "answered or closed."
     )
 
 
@@ -777,9 +777,9 @@ KNOBS: tuple[Knob, ...] = (
         env="AGENT_CLI_ASK",
         label="Questions",
         help=(
-            "Whether agents in this session can ask you questions. Off: the ask "
-            "tool is not offered; messages between agents are unchanged. Applies "
-            "from the next run. Default on."
+            "Whether agents in this session can ask you questions. Off: a call to "
+            "ask is refused at once, and from the next run the tool is not "
+            "offered. Messages between agents are unchanged. Default on."
         ),
         kind=Bool(),
         default=True,

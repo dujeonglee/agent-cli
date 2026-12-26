@@ -352,7 +352,7 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
             _DEFAULT_MAX_AGENTS if max_agents is None else max_agents
         )
 
-        #: 이 세션의 루프가 사람에게 물을 수 있는가 — 노브 `ask` 의 값. 읽는 곳은 `LoopPorts.handler_resources` 하나다.
+        #: 이 세션의 루프가 사람에게 물을 수 있는가 — 노브 `ask` 의 값. 루프는 `LoopPorts.may_ask` 로만 읽는다.
         self.may_ask = True
 
         self._agents: dict[str, AgentInstance] = {}

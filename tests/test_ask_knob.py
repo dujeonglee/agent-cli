@@ -1,4 +1,4 @@
-"""노브 `ask` (v10.195.0) — 꺼지면 사람에게 묻는 도구를 어느 루프에도 붙이지 않는다.
+"""노브 `ask` (v10.195.0) — 꺼지면 사람에게 묻는 도구를 어느 루프에도 붙이지 않고, 불러도 까닭과 함께 거절한다.
 
 질문 포트는 언제나 있다: `reply`·갚을 회신·기다리는 회신도 그 포트로 읽는다. 빠지는 것은 도구가 보는 자원
 (`LoopPorts.handler_resources`) 하나다."""
@@ -169,7 +169,7 @@ def test_off_the_reply_and_the_open_items_still_work(reg):
 
 
 def test_off_an_open_question_can_still_be_answered(reg):
-    """떠 있는 세션에서 끄면 다음 런부터 — 이미 열린 질문은 남고, 답하면 닫힌다."""
+    """떠 있는 세션에서 꺼도 이미 열린 질문은 남고, 답하면 닫힌다."""
     qid, err = reg.question_port(spawn_idle(reg)).ask("which name?")
     assert not err
     KNOB_BY_NAME["ask"].set(KnobSession(registry=reg), False)
@@ -211,16 +211,53 @@ def test_the_web_chip_and_the_status_file_carry_it(tmp_path):
     assert read_status_file(tmp_path)["knobs"]["ask"] is True
     state = _post(client, "ask", "off")
     assert state["ok"] is True and state["value"] is False and state["badge"] == "off"
-    assert "From the next run" in state["note"]
+    assert "No agent can ask you a question." in state["note"]
     assert server.agent_registry.may_ask is False
     assert read_status_file(tmp_path)["knobs"]["ask"] is False
 
 
-# ── 도구 목록에 없는 `ask` ───────────────────────────────────
+# ── 꺼졌는데 부른다 ──────────────────────────────────────────
+
+REFUSED = (
+    "Observation: ask refused — questions are switched off for this session. Go on "
+    "with what you have and say what you assumed in your result."
+)
+
+
+def test_off_a_call_is_refused_with_the_reason(reg, tmp_path, can_answer):
+    """도구 목록에 없어도 부를 수 있다(지난 대화를 보고) — 질문을 올리지 않고 까닭을 말한다."""
+    reg.may_ask = False
+    ctx = ContextManager(tmp_path / "s")
+    _run_scripted(ctx, [_ask()], questions=reg.question_port(None), agent_registry=reg)
+    (obs,) = _observations(ctx)
+    assert obs["content"] == REFUSED and obs["success"] is False
+    assert reg.open_human_questions() == []
+
+
+def test_switching_off_reaches_the_run_in_progress(
+    reg, tmp_path, can_answer, monkeypatch
+):
+    """런 도중에 끄면 그 런의 다음 `ask` 부터 거절한다 — 도구 목록은 그 런이 끝날 때까지 그대로다."""
+    register = reg.register_question
+
+    def register_then_off(*a, **kw):
+        out = register(*a, **kw)
+        reg.may_ask = False
+        return out
+
+    monkeypatch.setattr(reg, "register_question", register_then_off)
+    ctx = ContextManager(tmp_path / "s")
+    port = reg.question_port(None)
+    asks = [_ask("first?"), _ask("second?")]
+    _run_scripted(ctx, asks, questions=port, agent_registry=reg)
+    first, second = _observations(ctx)
+    assert first["success"] is True and "sent" in first["content"]
+    assert second["content"] == REFUSED and second["success"] is False
+    assert [q.text for q in reg.open_human_questions()] == ["first?"]
 
 
 def test_an_ask_outside_the_tool_list_still_opens_a_question(reg, tmp_path, can_answer):
-    """도구 목록을 보기 전에 가로챈다 — 광고하지 않은 `ask` 도 질문을 올린다."""
+    """켜진 노브의 가로채기는 도구 목록을 보지 않는다 — `ask` 가 없는 프로파일의 `ask` 도 질문을 올린다."""
     ctx = ContextManager(tmp_path / "s")
     _run_scripted(
         ctx, [_ask()], questions=reg.question_port(None), active_tools=["shell"]
