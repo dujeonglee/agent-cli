@@ -32,6 +32,7 @@ from tests.binding_support import make_binding
 from tests.loopkit import make_loop
 from tests.test_agent_questions import _run_scripted, spawn_idle
 from tests.test_agents_live import make_registry
+from tests.test_answer_paths import _observations
 from tests.test_knobs_web import _full, _post
 
 KINDS = ("main", "resident", "run", "skill")
@@ -218,23 +219,15 @@ def test_the_web_chip_and_the_status_file_carry_it(tmp_path):
 # ── 도구 목록에 없는 `ask` ───────────────────────────────────
 
 
-def _asked_out_of_the_list(reg, tmp_path, **kw) -> None:
+def test_an_ask_outside_the_tool_list_still_opens_a_question(reg, tmp_path, can_answer):
+    """도구 목록을 보기 전에 가로챈다 — 광고하지 않은 `ask` 도 질문을 올린다."""
     ctx = ContextManager(tmp_path / "s")
-    port = reg.question_port(None)
-    _, provider = _run_scripted(ctx, [_ask()], questions=port, **kw)
-    # 거절은 기록되지 않고 다음 호출의 꼬리에 실린다(형식 거절과 같다)
-    assert "Unknown tool `ask`. Available: " in str(provider.call.call_args_list[1])
-    assert reg.open_human_questions() == []
-
-
-def test_an_ask_outside_the_tool_list_is_an_unknown_tool(reg, tmp_path, can_answer):
-    """광고하지 않은 `ask` 는 질문을 올리지 않는다 — 프로파일·스킬의 도구 목록에 없을 때도."""
-    _asked_out_of_the_list(reg, tmp_path, active_tools=["shell"])
-
-
-def test_off_a_made_up_ask_is_an_unknown_tool(reg, tmp_path, can_answer):
-    reg.may_ask = False
-    _asked_out_of_the_list(reg, tmp_path, agent_registry=reg)
+    _run_scripted(
+        ctx, [_ask()], questions=reg.question_port(None), active_tools=["shell"]
+    )
+    (obs,) = _observations(ctx)
+    assert obs["success"] is True and "sent" in obs["content"]
+    assert len(reg.open_human_questions()) == 1
 
 
 @pytest.mark.parametrize("kind", ["resident", "run"])
