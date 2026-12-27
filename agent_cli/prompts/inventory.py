@@ -827,7 +827,7 @@ def _wiki_samples() -> list[tuple[str, str, str]]:
     from agent_cli.prompts import system_prompt as sp
     from agent_cli.tools import wiki_note as wn
     from agent_cli.wiki import NOTE_MAX
-    from agent_cli.wiki_tidy import RETRY, TASK, TASK_NOTE, query
+    from agent_cli.wiki_tidy import RETRY, TASK, TASK_NOTE, UNCHANGED, query
 
     folder = "/home/me/.agent-cli/wikis/agent-cli"
     note = TOOLS["wiki_note"]
@@ -875,6 +875,11 @@ def _wiki_samples() -> list[tuple[str, str, str]]:
             "wiki_tidy_retry",
             "The same run asked once more, when the index and the pages do not match",
             RETRY.format(problems="index.md has no line for ports.md"),
+        ),
+        (
+            "wiki_tidy_unchanged",
+            "The same run asked once more, when the note changed no page",
+            UNCHANGED,
         ),
         ("wiki_note_result", "`wiki_note` accepted", wn.NOTED),
         (

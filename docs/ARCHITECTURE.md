@@ -83,7 +83,7 @@ agent_cli/
 ├── media.py                 매체 입력 — 종류 표 `KINDS`, 참조 `MediaRef`·보관본(`.agent-cli/media/`)·올리기·공급자 경계 `expand` (docs/vision/DESIGN.md §14)
 ├── memory.py                세션 메모리 `memory.jsonl` — 압축·resume 를 넘기는 노트와 꼬리 색인 (docs/session-memory/DESIGN.md)
 ├── wiki.py                  LLM wiki 의 폴더 `~/.agent-cli/wikis/<이름>/` — 이름의 규칙, 문서·메모·목차의 사실, 메모 쓰기, 묶음(`AGENT_CLI_WIKI_BUNDLE` — 흐름의 건 하나의 메모)
-├── wiki_tidy.py             정리(`agent-cli wiki tidy`) — 잠금, 메모마다 사본에서 도는 런 하나(별도 프로세스), 검사, 통과한 문서만 옮기고 그 메모를 지운다
+├── wiki_tidy.py             정리(`agent-cli wiki tidy`) — 잠금, 메모마다 사본에서 도는 런 하나(별도 프로세스), 검사(어긋났거나 문서가 안 바뀌었으면 까닭마다 한 번 되묻는다), 통과한 문서만 옮기고 그 메모를 지운다
 ├── jobs.py                  백그라운드 작업 `JobRegistry` — `shell` `background` 의 자식 프로세스·로그·종료 통지 (docs/jobs/DESIGN.md)
 ├── snapshot.py              워크스페이스 git 그림자 저장소 스냅샷 `GitSnapshot` (docs/snapshot/DESIGN.md)
 ├── snapshot_nested.py       하위 git 저장소의 기준점 기록·판정·비교 `NestedRepos`, 스냅샷 색인의 저장소 경계 — `snapshot` 만 import (§8·§9)

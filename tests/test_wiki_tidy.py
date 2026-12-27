@@ -169,7 +169,7 @@ class TestDone:
             monkeypatch,
             tmp_path,
             f"with open({str(tmp_path / 'seen')!r}, 'a', encoding='utf-8') as f:\n"
-            "    f.write(Path('inbox/note.md').read_text(encoding='utf-8'))\n"
+            "    f.write('' if RESUME else Path('inbox/note.md').read_text(encoding='utf-8'))\n"
             "assert sorted(os.listdir()) == ['a.md', 'b.md', 'inbox', 'index.md']\n"
             "assert os.environ['AGENT_CLI_SNAPSHOT'] == '0'\n"
             "assert os.environ['AGENT_CLI_WORKSPACE_CONFINE'] == '1'\n"
@@ -213,8 +213,9 @@ class TestTasks:
             tmp_path,
             "from itertools import count\n"
             f"i = next(i for i in count(1) if not Path({str(seen)!r} + str(i)).exists())\n"
-            f"w({str(seen)!r} + str(i), Path('inbox/note.md').read_text(encoding='utf-8'))\n"
-            f"w({str(task)!r} + str(i), TASK)\n{GOOD}",
+            "if not RESUME:\n"
+            f"    w({str(seen)!r} + str(i), Path('inbox/note.md').read_text(encoding='utf-8'))\n"
+            f"    w({str(task)!r} + str(i), TASK)\n{GOOD}",
         )
         # 묶음의 둘째 메모에도 결정이 앞에 온다
         text = (bundles / "f-1" / "2026-12-27-b.md").read_text(encoding="utf-8")
@@ -325,6 +326,84 @@ class TestAskedOnceMore:
         assert calls.read_text() == "x"
 
 
+class TestAskedWhenNothingChanged:
+    """메모가 문서를 바꾸지 않았으면 같은 세션에 한 번 되묻는다 — 그대로 지우면 메모의 내용이 사라진다."""
+
+    def _calls(self, box, monkeypatch, tmp_path, *steps: str) -> Path:
+        """메모 하나에 런이 불릴 때마다 ``steps`` 를 차례로 — 부른 것은 (이은 세션, 글)로 적힌다."""
+        wiki.notes(box)[0].unlink()
+        calls = tmp_path / "calls"
+        body = "".join(f"if n == {i}:\n    {step}\n" for i, step in enumerate(steps, 1))
+        _fake(
+            monkeypatch,
+            tmp_path,
+            f"with open({str(calls)!r}, 'a', encoding='utf-8') as f:\n"
+            "    f.write(f'[{RESUME}] {TASK}\\0')\n"
+            f"n = Path({str(calls)!r}).read_text(encoding='utf-8').count('\\0')\n{body}",
+        )
+        return calls
+
+    def _asked(self, calls: Path) -> list[str]:
+        return calls.read_text(encoding="utf-8").split("\0")[1:-1]
+
+    def test_worked_in_the_second_time(self, box, monkeypatch, tmp_path):
+        calls = self._calls(
+            box,
+            monkeypatch,
+            tmp_path,
+            "done('Left out.')",
+            "w('a.md', 'n'); done('In.')",
+        )
+        lines = CliRunner().invoke(app, ["wiki", "tidy", "x"]).output.splitlines()
+        assert lines[1] == "Asking the model once more: no page changed."
+        assert lines[-1] == "Tidied x: 1 note. Changed `a.md`."
+        assert self._asked(calls) == [f"[77] {wiki_tidy.UNCHANGED}"]
+        assert (box / "log.md").read_text().endswith("\n\nIn.\n")
+
+    def test_still_nothing(self, box, monkeypatch, tmp_path):
+        """둘째 답이 기록에 남고 메모는 지워진다. 더 묻지 않는다."""
+        calls = self._calls(
+            box, monkeypatch, tmp_path, "done('Left out.')", "done('`a.md` says it.')"
+        )
+        assert _tidy() == (0, "Tidied x: 1 note. No page changed.")
+        assert len(self._asked(calls)) == 1 and wiki.notes(box) == []
+        log = (box / "log.md").read_text()
+        assert log.endswith("\n\n`a.md` says it.\n") and "Left out." not in log
+
+    def test_a_mismatch_after_it_fails(self, box, monkeypatch, tmp_path):
+        before = _files(box)
+        calls = self._calls(
+            box,
+            monkeypatch,
+            tmp_path,
+            "done('Left out.')",
+            "w('c.md', 'c'); done('In.')",
+        )
+        [note] = wiki.notes(box)
+        assert _tidy() == (
+            1,
+            f"Could not tidy x: index.md has no line for c.md. Stopped at note 1 of 1 "
+            f"(`inbox/{note.name}`): 0 done, 1 kept.",
+        )
+        assert len(self._asked(calls)) == 1
+        assert _files(box).items() <= before.items()
+
+    def test_each_reason_once(self, box, monkeypatch, tmp_path):
+        """어긋남을 고치느라 처음으로 돌아갔으면 그다음에 되묻는다. 답 없이 끝난 되묻기에 앞의 답을 쓰지 않는다."""
+        calls = self._calls(
+            box,
+            monkeypatch,
+            tmp_path,
+            "w('c.md', 'c'); done('New.')",
+            "w('c.md', ''); done('Removed.')",
+            "pass",
+        )
+        assert "the model gave no answer (agent-cli exit 0: )" in _tidy()[1]
+        first, second = self._asked(calls)
+        assert "index.md has no line for c.md" in first
+        assert second == f"[77] {wiki_tidy.UNCHANGED}"
+
+
 class TestNotDone:
     """못 한 정리 — 까닭을 말하고 아무것도 바꾸지 않는다."""
 
@@ -423,7 +502,7 @@ class TestNotDone:
         lines = CliRunner().invoke(app, ["wiki", "tidy", "x"]).output.splitlines()
         assert lines[0] == "Tidying x: 2 notes."
         assert re.fullmatch(rf"Note 1 of 2 \({MINUTE}\): Changed `a\.md`\..*", lines[1])
-        assert re.fullmatch(rf"Note 2 of 2 \({MINUTE}\): No page changed\.", lines[2])
+        assert re.fullmatch(rf"Note 2 of 2 \({MINUTE}\): No page changed\.", lines[3])
 
     def test_two_at_once(self, box, monkeypatch, tmp_path):
         fd = os.open(box / ".tidy.lock", os.O_RDWR | os.O_CREAT)
