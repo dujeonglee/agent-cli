@@ -32,7 +32,7 @@
 - `agent_cli/resource_loader.py` — 공유 파일 로더 (스킬/에이전트/지시사항)
 - `tests/` — 유닛 + 통합 테스트
 - `docs/` — 아키텍처 문서 + 설계 문서 (`delegate-redesign/` 등)
-- `~/.agent-cli/` — 유저(머신) 설정: `config.json` · `models.json`(자동 저장 대상). **이것뿐** (v9.0.0, docs/config-scopes)
+- `~/.agent-cli/` — 유저(머신) 설정: `config.json` · `models.json`(자동 저장 대상) · `wikis/<이름>/`(이름 붙은 wiki, v10.198.0). **이것뿐** (v9.0.0, docs/config-scopes)
 - `.agent-cli/` — 프로젝트 설정 (.gitignore 대상, skills/ 만 커밋): `mcp.json` · `skills/` · `agents/` · `hooks/` · `hooks.json` · `DIRECTIVE.md`
 - `.agent-cli/sessions/` — 세션 + `chat_history` (`AGENT_CLI_SESSIONS_DIR` 로 이전 가능)
 - `.agent-cli/images/` — 기록된 그림의 보관본 `<sha256>.<ext>` (v10.101.0, `images.make_ref` 가 씀; 지워도 안전 — `paths.images_dir()`)
