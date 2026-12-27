@@ -21,17 +21,17 @@ VALID_AUDIENCES = ("common", "main", "agents")
 # (U-C, docs/agent-unification/DESIGN.md §3.7)과 일치해야 한다.
 _AUDIENCE_FRAMING = {
     "common": (
-        "AUDIENCE: every LLM in the session — the main conversation loop AND "
+        "Audience: every LLM in the session, the main conversation loop and "
         "all subagents. Write rules that hold everywhere (coding conventions, "
         "verification discipline, project constraints)."
     ),
     "main": (
-        "AUDIENCE: the MAIN conversation LLM only (subagents never see this). "
+        "Audience: the main conversation LLM only (subagents never see this). "
         "Good fits: user-facing reporting style/voice/language, when to ask "
         "vs. proceed, how to summarize results for the user."
     ),
     "agents": (
-        "AUDIENCE: subagents only (one-shot runs and persistent agents — the "
+        "Audience: subagents only (one-shot runs and persistent agents — the "
         "main LLM never sees this). Good fits: result format returned to the "
         "caller, scope discipline, citation/verification requirements."
     ),
@@ -41,13 +41,13 @@ _AUDIENCE_FRAMING = {
 _WRITER_SYSTEM = (
     "You turn a rough intent into a DIRECTIVE.md section — persistent "
     "operating rules injected into an LLM system prompt.\n"
-    "Output ONLY the directive body as short markdown bullets (optionally "
+    "Answer with the directive body and nothing else: short markdown bullets (optionally "
     "under `##` subheadings). No preamble, no explanation, no code fences, "
-    "no reasoning text. NEVER emit scope markers (`## @main`, `## @agents`). "
+    "no reasoning text. Do not write scope markers (`## @main`, `## @agents`). "
     "Imperative, specific, testable. Only rules that generalize beyond a "
     "single task. Prefer 3-8 bullets. Write in the language of the user's "
     "intent.\n"
-    "When EXISTING directive content is given, produce the UPDATED full "
+    "When existing directive content is given, write the updated full "
     "body: keep rules that still apply, merge duplicates, integrate the new "
     "intent — your output replaces it."
 )
@@ -57,12 +57,12 @@ def build_generation_task(audience: str, brief: str, current: str) -> str:
     """✨ 생성 메타-콜의 user 메시지."""
     parts = [
         _AUDIENCE_FRAMING[audience],
-        f"USER INTENT (rough — turn this into directive rules):\n{brief.strip()}",
+        f"The user's intent (rough — turn this into directive rules):\n{brief.strip()}",
     ]
     current = (current or "").strip()
     if current:
         parts.append(
-            "EXISTING directive content for this audience (revise/merge — "
+            "Existing directive content for this audience (revise/merge — "
             f"your output replaces it):\n{current}"
         )
     return "\n\n".join(parts)

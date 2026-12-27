@@ -93,7 +93,7 @@ class TestProfile:
         body, _, _ = load_harness_profile(AUDITOR_NAME)
         for phrase in (
             "seq BETWEEN",  # 서수 구간만
-            'sessions:"<main session id from the task>"',  # 자기 history 가 아니라 main 의
+            "give `sessions` the main session id from the task",  # 자기 history 가 아니라 main 의
             "loc LIKE '<session id>/history.jsonl:%'",  # 다른 에이전트 파일을 뺀다
             "unverifiable",  # 근거 없는 주장
             "A `met` without a seq is not a `met`",  # 예스맨 방지

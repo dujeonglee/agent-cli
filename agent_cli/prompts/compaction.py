@@ -108,7 +108,7 @@ def transcript_message(transcript: str, prior_summary: str) -> str:
         return (
             "## Running summary of earlier conversation\n\n"
             f"{prior_summary}\n\n"
-            "Below is a transcript of NEW messages to fold into the running "
+            "Below is a transcript of new messages to fold into the running "
             "summary. Produce one updated summary under the same section "
             "headings.\n\n"
             f"{transcript}"
