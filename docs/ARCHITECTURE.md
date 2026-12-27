@@ -205,6 +205,7 @@ agent_cli/
 │   ├── agent_tool.py        `agent` — 스키마·의미 검증(실행은 `subagent/agent_modes.py`)
 │   ├── history.py           `history` — 세션 기록을 SQL 로 조회
 │   ├── memory_tool.py       `memory` — 세션 메모리 add·get·update·delete
+│   ├── wiki_note.py         `wiki_note` — 뒤에 올 일을 위한 메모 하나를 wiki 의 `inbox/` 에
 │   ├── code_index.py        `code_index` — `agent_cli.code_index` 패키지의 도구 표면, 색인 DB 는 `with _ensure_index()` 로만 열고 블록을 나오면 닫는다
 │   └── tool_help.py         `tool_help` — 지연 도구 하나의 전문을 관찰로
 ├── monitor/                 조건 → 보고 감시 (docs/monitor/DESIGN.md)
@@ -697,6 +698,7 @@ fork 모드 서브에이전트는 부모의 history.jsonl 과 compaction.json �
 | `snapshot` | `tools/snapshot_tool.py` | 지연 설명 · `snapshot` — 저장소가 섰을 때만 |
 | `history` | `tools/history.py` | 지연 설명 — 세션 기록을 SQL 로 |
 | `memory` | `tools/memory_tool.py` | 지연 설명 |
+| `wiki_note` | `tools/wiki_note.py` | `wiki` — wiki 를 가리킨 세션(노브 `wiki`)에만 · 강제 탑재 |
 | `ask` | `tools/virtual.py` | 가상 · `questions` |
 | `message` | `tools/virtual.py` | 가상 · 지연 설명 · `message_handler` — main·에이전트 모두(요청·통지) |
 | `reply` | `tools/virtual.py` | 가상 · 지연 설명 · `message_handler` |
@@ -1024,6 +1026,7 @@ Reply Discipline     (Live Agents 와 함께)
 Tools Switched Off   꺼진 도구(노브 `tools_off`) 중 이 루프가 가졌을 것과, 도구마다 대신 할 일 — 뺀 것이 있을 때만
 Environment          작업 디렉터리·플랫폼 — 날짜는 일부러 뺀다(자정마다 프리픽스가 깨진다)
 Context Recovery     세션이 있고 history 도구가 있을 때만
+Wiki                 wiki 를 가리킨 세션(노브 `wiki`)만 — 문서의 목차(상한까지)와, 메모를 남기라는 한 줄
 Directives           DIRECTIVE.md 의 해당 청중(main / agents) 몫
 Execution Context    호출 스택이 있을 때만(서브에이전트·스킬) — 재귀 금지 목록
 ```

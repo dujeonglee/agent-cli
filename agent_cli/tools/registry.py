@@ -38,6 +38,7 @@ from agent_cli.tools.virtual import (
     SayTool,
     WaitTool,
 )
+from agent_cli.tools.wiki_note import WikiNoteTool
 from agent_cli.tools.write_file import WriteFileTool
 
 # ── 기록에서 건드린 파일 뽑기 ─────────────────────────────────
@@ -106,7 +107,7 @@ def extract_file_paths(messages: list[dict[str, Any]]) -> list[str]:
 #   execution  shell, fetch, browser (fetch's pair for JavaScript pages),
 #              the two that act later: monitor, schedule — and
 #              snapshot, the way back after shell damaged an input (v10.36.0)
-#   memory     history, memory
+#   memory     history, memory, wiki_note
 #   people     ask, message/reply, agent, run_skill (``answer`` removed v10.77.0)
 #   finish     complete
 _ALL_TOOLS: list[Tool] = [
@@ -134,6 +135,8 @@ _ALL_TOOLS: list[Tool] = [
     SnapshotTool(),
     HistoryTool(extract_paths=extract_file_paths),
     MemoryTool(),
+    # 📚 memory 의 짝: 세션을 넘어 남는 메모. ``requires_handler="wiki"`` — wiki 를 가리킨 세션에만 붙는다.
+    WikiNoteTool(),
     AskTool(),
     # 💬 비동기 질문의 짝(docs/agent-ask/DESIGN.md §3.1). ``requires_handler``
     # 가 포트 없는 루프에서 알아서 뗀다.

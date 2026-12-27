@@ -100,6 +100,8 @@ class RunContext:
     #: ``None`` 을 돌려주면 상한 없음). 과대 출력 넛지의 갈래 수가 이 수를 넘지 않는다 —
     #: 따를 수 없는 수를 권하지 않는다. 같은 이유로 콜러블.
     agent_slots: Callable[[], int | None] | None = None
+    #: 이 런의 wiki 폴더 (`LoopConfig.wiki`), 없으면 None — `wiki_note` 가 메모를 남기는 자리.
+    wiki: Path | None = None
 
 
 # ── Oversized-output policy (ONE policy, every tool) ─────────────
