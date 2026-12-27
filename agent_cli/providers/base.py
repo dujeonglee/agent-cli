@@ -128,6 +128,18 @@ class CallSettings:
     media_viewers: frozenset[str] = frozenset()
 
 
+def session_settings(ctx) -> dict:
+    """본 호출과 옆 호출이 같이 쓰는 세션 노브 — `CallSettings` 의 칸 이름 그대로(⏳ 무진전 한도·시도, 🎲 샘플링).
+    세션이 없으면(``ctx`` None) 빈 dict: `CallSettings` 의 기본값."""
+    if ctx is None:
+        return {}
+    return {
+        "stream_idle_timeout_s": ctx.stream_idle_timeout_s,
+        "stream_max_attempts": ctx.stream_max_attempts,
+        "sampling": ctx.sampling,
+    }
+
+
 #: 샘플링 노브 이름 — 요청 본문 키와 같다 (OpenAI·Anthropic 둘 다 이 이름).
 SAMPLING_KEYS: tuple[str, ...] = ("temperature", "top_p")
 

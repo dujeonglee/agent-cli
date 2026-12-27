@@ -32,6 +32,7 @@ from fastapi.testclient import TestClient
 
 import agent_cli
 from agent_cli.main_input import CLOSED
+from agent_cli.providers.base import LLMResponse
 from agent_cli.render.web import WebRenderer
 from agent_cli.web.server import (
     WebServer,
@@ -2989,7 +2990,7 @@ class TestDirectivesScopeContract:
 class TestDirectivesGenerate:
     """POST /api/directives/generate — 산문 직접 호출 (5.7.0, Qwen3.6
     재실측 16/16 무누출로 사용자 결정). provider fake 로 계약 고정:
-    메타-콜 프롬프트 구성·새니타이저·400/502 분리."""
+    메타-콜 프롬프트 구성·펜스 벗기기·400/502 분리."""
 
     def test_503_without_runtime(self, server_and_client):
         _, _, client = server_and_client  # 기본 픽스처는 runtime 미배선
@@ -3007,12 +3008,7 @@ class TestDirectivesGenerate:
         def call(self, messages, system, model, capabilities, **kw):
             self.calls.append({"messages": messages, "system": system, "model": model})
 
-            class R:
-                pass
-
-            r = R()
-            r.content = self._content
-            return r
+            return LLMResponse(content=self._content)
 
     def _client_with(self, provider):
         renderer = WebRenderer()
@@ -3056,11 +3052,8 @@ class TestDirectivesGenerate:
         assert "기존" in user  # 기존 내용 병합 지시
         assert call["model"] == "m1"
 
-    def test_sanitizer_strips_think_and_fences(self):
-        # 미래 모델 교체로 CoT 누출이 재발해도 조용히 오염되지 않는다.
-        fake = self._FakeProvider(
-            "<think>사용자는 규칙을 원한다...</think>\n```markdown\n- 규칙 하나\n- 규칙 둘\n```"
-        )
+    def test_fence_is_stripped(self):
+        fake = self._FakeProvider("```markdown\n- 규칙 하나\n- 규칙 둘\n```")
         _, client = self._client_with(fake)
         r = client.post(
             "/api/directives/generate?token=t",
@@ -3081,7 +3074,7 @@ class TestDirectivesGenerate:
         assert r.status_code == 502
 
     def test_empty_result_is_502(self):
-        _, client = self._client_with(self._FakeProvider("<think>only</think>"))
+        _, client = self._client_with(self._FakeProvider(""))
         r = client.post(
             "/api/directives/generate?token=t",
             json={"audience": "agents", "brief": "영어로"},

@@ -734,7 +734,7 @@ finally:
   - `too_large` — 경계 messages 추정(접두 레코드는 `_scaled_tokens`, 머리 합성 메시지·
     지침은 `estimate_text_tokens`) > 창 − system·tools − 출력 상한(`boundary_room`).
     이때는 호출 없이 바로 전사 모양.
-  - `error: …` — 호출 예외·비정상 종료(`_SUMMARY_ABNORMAL_STOPS`, 공유).
+  - `error: …` — 호출 예외·비정상 종료(`providers/side_call.side_text`, 공유).
   - `empty` — 본문이 빔(native_fc 에서 도구 호출만 한 응답 포함 — `tool_calls` 는 버린다).
   - `not_summary` — 일곱 제목 중 두 개 미만이 줄 머리에 있음(과제를 이어 한 응답).
     줄 머리의 공백·마크다운 장식(`##`·`**`·`-`·`>`)은 허용한다.
