@@ -44,6 +44,7 @@ class SystemPromptSvc:
             peer_agents_section=profile.peer_section,
             ask_guide=self.cfg.kind.ports.ask_guide(),
             tools_off=self.cfg.tools_off,
+            wiki=self.cfg.wiki,
         )
         self.sections += hook_sections
         self.system = "\n\n".join(t for _, t in self.sections)

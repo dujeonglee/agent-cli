@@ -43,6 +43,9 @@ from agent_cli.tools.registry import (
     strip_depth_gated,
 )
 
+#: What a loop without a wiki has (knob `wiki` unset) — the scenarios and samples below.
+_NO_WIKI = [n for n in _BUILTIN_ORDER if n != "wiki_note"]
+
 #: Depth ceiling used for every scenario (the CLI default is the same order).
 _MAX_DEPTH = 3
 
@@ -53,7 +56,7 @@ class Scenario:
 
     key: str
     title: str
-    tools: tuple[str, ...] | None  # None = every built-in tool
+    tools: tuple[str, ...] | None  # None = every built-in tool (no wiki)
     depth: int
     session_dir: str = ""
 
@@ -88,7 +91,7 @@ def _scenario(dialect, sc: Scenario) -> dict:
         function_schemas_for,
     )
 
-    tools = list(sc.tools) if sc.tools is not None else list(_BUILTIN_ORDER)
+    tools = list(sc.tools) if sc.tools is not None else list(_NO_WIKI)
     # 루프 조립과 같은 판정 — 상한 시나리오엔 `run_skill`·`agent` 와 그 절이 없다
     tools = strip_depth_gated(tools, sc.depth, _MAX_DEPTH)
     sections = [
@@ -800,7 +803,7 @@ def _tool_help_samples(dialect) -> list[tuple[str, str, str]]:
     from agent_cli.prompts.system_prompt import tool_guide_text
     from agent_cli.tools.base import RunContext
 
-    names = list(_BUILTIN_ORDER)
+    names = list(_NO_WIKI)
     ctx = RunContext(
         tools_available=frozenset(names),
         tool_guide=lambda n: tool_guide_text(n, names, dialect),
@@ -815,6 +818,54 @@ def _tool_help_samples(dialect) -> list[tuple[str, str, str]]:
             "tool_help_unknown",
             "`tool_help` with a name not in this loop",
             unknown.error,
+        ),
+    ]
+
+
+def _wiki_samples() -> list[tuple[str, str, str]]:
+    """노브 `wiki` 를 준 세션이 더 보는 글 — 프롬프트의 절(시나리오는 wiki 가 없다)과 `wiki_note` 의 결과·거절."""
+    from agent_cli.prompts import system_prompt as sp
+    from agent_cli.tools import wiki_note as wn
+    from agent_cli.wiki import NOTE_MAX
+
+    folder = "/home/me/.agent-cli/wikis/agent-cli"
+    note = TOOLS["wiki_note"]
+    return [
+        (
+            "wiki_section",
+            "System prompt section `Wiki` — the index is longer than the prompt carries",
+            "\n".join(
+                [
+                    "## Wiki",
+                    sp._WIKI_PAGES.format(folder=folder),
+                    "- `testing.md` — read before you run or add tests: the commands.",
+                    sp._WIKI_MORE.format(n=12, index=f"{folder}/index.md"),
+                    sp._WIKI_LEAVE_NOTE,
+                ]
+            ),
+        ),
+        (
+            "wiki_section_no_pages",
+            "The same section before the first tidy",
+            "\n".join(
+                [
+                    "## Wiki",
+                    f"{sp._WIKI_NOTES} {sp._WIKI_NO_PAGES}",
+                    sp._WIKI_LEAVE_NOTE,
+                ]
+            ),
+        ),
+        ("wiki_note_result", "`wiki_note` accepted", wn.NOTED),
+        (
+            "wiki_note_already",
+            "`wiki_note` with a text that is already waiting",
+            wn.ALREADY_WAITING,
+        ),
+        ("wiki_note_empty", "`wiki_note` without words", note.validate({"text": " "})),
+        (
+            "wiki_note_long",
+            "`wiki_note` over the limit",
+            note.validate({"text": "x" * (NOTE_MAX + 100)}),
         ),
     ]
 
@@ -935,6 +986,7 @@ def _runtime_texts(dialect) -> list[dict]:
         *_schedule_result_samples(),
         *_monitor_result_samples(),
         *_tool_help_samples(dialect),
+        *_wiki_samples(),
         (
             "agent_message_field",
             "`agent` called with `message` instead of `task`",
