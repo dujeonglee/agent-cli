@@ -82,7 +82,7 @@ agent_cli/
 ├── video.py                 영상 종류에 고유한 것 — 형식 판정(파일 머리), 자리표시·크기 표기, 못 받는 모델의 줄, 공급자 조각 모양 표 (docs/vision/DESIGN.md §16)
 ├── media.py                 매체 입력 — 종류 표 `KINDS`, 참조 `MediaRef`·보관본(`.agent-cli/media/`)·올리기·공급자 경계 `expand` (docs/vision/DESIGN.md §14)
 ├── memory.py                세션 메모리 `memory.jsonl` — 압축·resume 를 넘기는 노트와 꼬리 색인 (docs/session-memory/DESIGN.md)
-├── wiki.py                  LLM wiki 의 폴더 `~/.agent-cli/wikis/<이름>/` — 이름의 규칙, 문서·메모·목차의 사실, 메모 쓰기
+├── wiki.py                  LLM wiki 의 폴더 `~/.agent-cli/wikis/<이름>/` — 이름의 규칙, 문서·메모·목차의 사실, 메모 쓰기, 묶음(`AGENT_CLI_WIKI_BUNDLE` — 흐름의 건 하나의 메모)
 ├── wiki_tidy.py             정리(`agent-cli wiki tidy`) — 잠금, 사본에서 도는 런(별도 프로세스), 검사, 통과한 문서만 옮기고 메모를 지운다
 ├── jobs.py                  백그라운드 작업 `JobRegistry` — `shell` `background` 의 자식 프로세스·로그·종료 통지 (docs/jobs/DESIGN.md)
 ├── snapshot.py              워크스페이스 git 그림자 저장소 스냅샷 `GitSnapshot` (docs/snapshot/DESIGN.md)
@@ -206,7 +206,7 @@ agent_cli/
 │   ├── agent_tool.py        `agent` — 스키마·의미 검증(실행은 `subagent/agent_modes.py`)
 │   ├── history.py           `history` — 세션 기록을 SQL 로 조회
 │   ├── memory_tool.py       `memory` — 세션 메모리 add·get·update·delete
-│   ├── wiki_note.py         `wiki_note` — 뒤에 올 일을 위한 메모 하나를 wiki 의 `inbox/` 에
+│   ├── wiki_note.py         `wiki_note` — 뒤에 올 일을 위한 메모 하나를 wiki 의 `inbox/`(묶음이면 그 폴더)에
 │   ├── code_index.py        `code_index` — `agent_cli.code_index` 패키지의 도구 표면, 색인 DB 는 `with _ensure_index()` 로만 열고 블록을 나오면 닫는다
 │   └── tool_help.py         `tool_help` — 지연 도구 하나의 전문을 관찰로
 ├── monitor/                 조건 → 보고 감시 (docs/monitor/DESIGN.md)

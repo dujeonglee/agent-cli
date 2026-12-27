@@ -84,6 +84,19 @@ class TestKnob:
         r, seen = self._run(*args, env=env)
         assert r.exit_code == 2 and seen == {}
 
+    @pytest.mark.parametrize("name", ["a/b", "..", "A", "a" * 81])
+    def test_bad_bundle_stops_the_start(self, name):
+        r, seen = self._run(env={"AGENT_CLI_WIKI_BUNDLE": name})
+        assert r.exit_code == 2 and seen == {}
+        assert "AGENT_CLI_WIKI_BUNDLE: use 1-80 lowercase" in " ".join(
+            r.output.replace("│", " ").split()
+        )
+
+    @pytest.mark.parametrize("name", ["", "a" * 80])
+    def test_good_bundle_starts(self, name):
+        r, _seen = self._run(env={"AGENT_CLI_WIKI_BUNDLE": name})
+        assert r.exit_code == 0
+
     def test_table_carries_the_name_rule(self):
         rows = {k["name"]: k["pattern"] for k in table_spec()}
         assert rows.pop("wiki") == wiki.NAME_PATTERN

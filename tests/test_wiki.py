@@ -104,6 +104,40 @@ class TestLeaveNote:
         assert len(list((f / "inbox").iterdir())) == 5
 
 
+class TestBundle:
+    """흐름의 건 하나의 메모 — 사람의 결정(`decisions.md`)이 생겨야 다음 정리에 들어간다."""
+
+    @pytest.fixture
+    def bundle(self, home, monkeypatch):
+        monkeypatch.setenv("AGENT_CLI_WIKI_BUNDLE", "flow-3-20261227-091500")
+        return wiki.folder_of("x") / "inbox" / "flow-3-20261227-091500"
+
+    def test_notes_wait_for_the_decisions(self, bundle, monkeypatch):
+        f = wiki.folder_of("x")
+        assert wiki.leave_note(f, "same", session="") is True
+        assert wiki.leave_note(f, "same", session="") is False
+        [note] = bundle.iterdir()
+        assert wiki.notes(f) == []
+        # 다른 자리의 같은 글은 결정이 다를 수 있다 — 따로 남는다
+        monkeypatch.setenv("AGENT_CLI_WIKI_BUNDLE", "")
+        assert wiki.leave_note(f, "same", session="") is True
+        [loose] = wiki.notes(f)
+        (bundle / "decisions.md").write_text("d", encoding="utf-8")
+        assert wiki.notes(f) == [loose, note]
+
+    def test_a_late_note_keeps_the_decisions(self, bundle):
+        f = wiki.folder_of("x")
+        wiki.leave_note(f, "one", session="")
+        (bundle / "decisions.md").write_text("d", encoding="utf-8")
+        first = wiki.notes(f)
+        wiki.leave_note(f, "late", session="")
+        wiki.delete_notes(first)
+        [late] = wiki.notes(f)
+        assert late.parent == bundle
+        wiki.delete_notes([late])
+        assert list((f / "inbox").iterdir()) == []
+
+
 class TestList:
     def _list(self):
         from agent_cli.main import app

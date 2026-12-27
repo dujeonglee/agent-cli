@@ -155,8 +155,62 @@ class TestDone:
         monkeypatch.setenv("AGENT_CLI_WORKSPACE_ROOT", "/")
         assert _tidy()[0] == 0
         assert (tmp_path / "seen").read_text(encoding="utf-8") == (
-            "# Note 1 — 2026-01-01, written in /no/such (no longer there)\n\nold\n\n"
+            "# Note 1 — 2026-01-01 00:00, written in /no/such (no longer there)\n\nold\n\n"
             "# Note 2\n\nby hand\n"
+        )
+
+
+class TestTasks:
+    """묶음 — 사람의 결정과 함께 정리하고, 닫히지 않은 묶음은 건드리지 않는다."""
+
+    @pytest.fixture
+    def bundles(self, box):
+        for note in wiki.notes(box):
+            note.unlink()
+        note = "---\nat: 2026-12-27T14:0{}:22+09:00\nsession: 1\nfolder: /no/such\n---\n{}\n"
+        inbox = box / "inbox"
+        atomic_write_text(inbox / "2026-12-27-a.md", note.format(1, "loose"))
+        for name in ("f-1", "f-2"):
+            atomic_write_text(inbox / name / "2026-12-27-b.md", note.format(2, name))
+        atomic_write_text(
+            inbox / "f-1" / "decisions.md", "Title\n\n## when — accepted\n"
+        )
+        return inbox
+
+    def test_decisions_come_before_their_notes(
+        self, bundles, box, monkeypatch, tmp_path
+    ):
+        seen, task = tmp_path / "seen", tmp_path / "task"
+        _fake(
+            monkeypatch,
+            tmp_path,
+            f"w({str(seen)!r}, Path('inbox/notes.md').read_text(encoding='utf-8'))\n"
+            f"w({str(task)!r}, TASK)\n{GOOD}",
+        )
+        assert _tidy()[1].startswith("Tidied x: 2 notes. ")
+        assert seen.read_text(encoding="utf-8") == (
+            "# Note 1 — 2026-12-27 14:01, written in /no/such (no longer there)\n\n"
+            "loose\n\n"
+            "# Task f-1 — what a person decided\n\nTitle\n\n## when — accepted\n\n"
+            "# Note 2 — 2026-12-27 14:02, task f-1, written in /no/such (no longer there)"
+            "\n\nf-1\n"
+        )
+        assert task.read_text(encoding="utf-8") == wiki_tidy.query(2, tasks=True)
+        assert [p.name for p in bundles.iterdir()] == ["f-2"]
+        assert [p.name for p in (bundles / "f-2").iterdir()] == ["2026-12-27-b.md"]
+        # 열린 묶음만 남았다 — 모델을 부르지 않는다
+        assert _tidy()[1] == "Nothing to tidy in x: no notes are waiting."
+
+    def test_a_failed_tidy_keeps_the_bundle(self, bundles, box, monkeypatch, tmp_path):
+        before = _files(box)
+        _fake(monkeypatch, tmp_path, "sys.exit(1)")
+        assert _tidy()[0] == 1
+        assert _files(box) == before
+
+    def test_the_query_without_tasks_does_not_mention_them(self):
+        assert wiki_tidy.TASKS in wiki_tidy.query(2, tasks=True)
+        assert wiki_tidy.query(2) == wiki_tidy.query(2, tasks=True).replace(
+            wiki_tidy.TASKS, ""
         )
 
 

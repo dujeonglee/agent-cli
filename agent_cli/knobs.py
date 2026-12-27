@@ -39,7 +39,9 @@ from agent_cli.constants import (
     STREAM_MAX_ATTEMPTS_MAX,
 )
 from agent_cli.tools.registry import TOOLS
+from agent_cli.wiki import BUNDLE_ENV as WIKI_BUNDLE_ENV
 from agent_cli.wiki import NAME_PATTERN as WIKI_NAME_PATTERN
+from agent_cli.wiki import bundle as wiki_bundle
 from agent_cli.wiki import check_name as check_wiki_name
 
 # ── 종류 — 문자열 ↔ 값 ───────────────────────────────────────────────────
@@ -1071,6 +1073,11 @@ def knob_options(fn: Callable) -> Callable:
                 knob.env_value()
             except ValueError as exc:
                 raise typer.BadParameter(f"{knob.env}: {exc}") from None
+        # 노브가 아니라 이 방이 어느 건의 것인가이지만, 틀린 값은 같은 자리에서 거절한다
+        try:
+            wiki_bundle()
+        except ValueError as exc:
+            raise typer.BadParameter(f"{WIKI_BUNDLE_ENV}: {exc}") from None
         return fn(*args, knob_args=knob_args, **kwargs)
 
     wrapper.__signature__ = sig.replace(parameters=base + extra)  # type: ignore[attr-defined]

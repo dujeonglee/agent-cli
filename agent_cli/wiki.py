@@ -5,7 +5,11 @@
       <주제>.md       문서 — 정리(`agent-cli wiki tidy`)와 사람이 고친다
       log.md         정리의 기록
       inbox/<날짜>-<해시>.md   메모 — `wiki_note` 가 남기고 정리가 문서에 녹인 뒤 지운다
+      inbox/<묶음>/   한 건의 메모들 — `decisions.md` 가 생기면 다음 정리에 들어간다
       wiki.json      정리에 쓸 모델 (보드나 사람이 적는다)
+
+묶음은 사람이 결론을 내는 일(보드의 흐름의 건)의 메모다. 방은 환경 변수 ``AGENT_CLI_WIKI_BUNDLE`` 로 이름을 받고, 보드가 건이
+닫히고 그 방들이 내려간 뒤 사람이 한 결정을 ``decisions.md`` 에 적는다. 정리는 그 글을 풀어 읽지 않고 메모 앞에 그대로 놓는다.
 
 폴더는 처음 쓰는 것(첫 메모, 보드의 `wiki.json`)이 만든다 — 세션을 띄우는 것만으로는 생기지 않는다.
 """
@@ -13,7 +17,9 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
+import shutil
 from datetime import datetime
 from pathlib import Path
 
@@ -22,24 +28,40 @@ from agent_cli.fsio import atomic_write_text
 from agent_cli.paths import wikis_dir
 
 #: 이름의 규칙 — 대문자를 받지 않아 대소문자를 가리지 않는 디스크에서 두 이름이 한 폴더가 되지 않는다.
-NAME_PATTERN = "[a-z0-9][a-z0-9-]{0,39}"
+_LETTERS = "[a-z0-9][a-z0-9-]"
+NAME_PATTERN = _LETTERS + "{0,39}"
 INDEX = "index.md"
 LOG = "log.md"
 INBOX = "inbox"
+DECISIONS = "decisions.md"
+BUNDLE_ENV = "AGENT_CLI_WIKI_BUNDLE"
+#: 묶음 이름의 길이 상한 — 흐름 이름(40자까지)에 건 번호와 때가 붙는다.
+_BUNDLE_MAX = 80
 #: 메모 하나의 글자 수 상한.
 NOTE_MAX = 4000
 #: 시스템 프롬프트에 싣는 목차의 글자 수 상한 — 넘는 줄은 어디서 읽는지만 말한다.
 INDEX_MAX = 4000
 
 
-def check_name(name: str) -> str:
+def check_name(name: str, longest: int = 40) -> str:
     """쓸 수 있는 이름이면 그대로, 아니면 까닭을 말하는 ``ValueError``."""
-    if not re.fullmatch(NAME_PATTERN, name) or osdep.file_name_problem(name):
+    if (
+        not re.fullmatch(f"{_LETTERS}*", name)
+        or len(name) > longest
+        or osdep.file_name_problem(name)
+    ):
         raise ValueError(
-            'use 1-40 lowercase letters, digits or "-", starting with a letter or '
+            f'use 1-{longest} lowercase letters, digits or "-", starting with a letter or '
             f"digit; got {name!r}"
         )
     return name
+
+
+def bundle() -> str:
+    """이 프로세스의 메모가 들어갈 묶음의 이름, 없으면 빈 글 — 쓸 수 없는 이름이면 ``ValueError``(뜰 때
+    `knobs.knob_options` 가 먼저 본다)."""
+    name = os.environ.get(BUNDLE_ENV, "")
+    return check_name(name, _BUNDLE_MAX) if name else ""
 
 
 def folder_of(name: str) -> Path:
@@ -65,10 +87,27 @@ def pages(folder: Path) -> list[Path]:
 
 
 def notes(folder: Path) -> list[Path]:
-    """아직 문서에 들어가지 않은 메모 — 이름이 날짜로 시작하므로 날짜 순서다."""
+    """다음 정리에 들어갈 메모 — 낱개, 그 뒤에 닫힌 묶음의 것. 이름이 날짜로 시작하므로 날짜 순서다."""
+    inbox = folder / INBOX
+    closed = sorted(p.parent for p in inbox.glob(f"*/{DECISIONS}"))
+    return [note for place in (inbox, *closed) for note in _notes_in(place)]
+
+
+def _notes_in(place: Path) -> list[Path]:
     return sorted(
-        p for p in (folder / INBOX).glob("*.md") if not p.name.startswith(".")
+        p
+        for p in place.glob("*.md")
+        if p.name != DECISIONS and not p.name.startswith(".")
     )
+
+
+def delete_notes(notes: list[Path]) -> None:
+    """정리한 메모를 지운다. 묶음은 메모가 다 없어지면 폴더째 — 남은 메모가 있으면 ``decisions.md`` 도 남아 다음 정리가 읽는다."""
+    for note in notes:
+        note.unlink(missing_ok=True)
+    for place in {note.parent for note in notes}:
+        if (place / DECISIONS).exists() and not _notes_in(place):
+            shutil.rmtree(place, ignore_errors=True)
 
 
 def index_lines(folder: Path) -> list[str]:
@@ -91,17 +130,17 @@ def last_tidy(folder: Path) -> str:
 
 
 def leave_note(folder: Path, text: str, *, session: str) -> bool:
-    """메모를 남긴다. 같은 글이 이미 기다리면(언제 남겼든) 새로 만들지 않고 거짓.
+    """메모를 `inbox/` 나 이 프로세스의 묶음에 남긴다. 같은 글이 거기 이미 기다리면(언제 남겼든) 새로 만들지 않고 거짓.
 
     있는 파일을 고치지 않으므로 여러 방이 함께 남겨도 잠금이 필요 없다."""
     text = text.strip()
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
-    inbox = folder / INBOX
-    if any(inbox.glob(f"*-{digest}.md")):
+    place = folder / INBOX / bundle()
+    if any(place.glob(f"*-{digest}.md")):
         return False
     now = datetime.now().astimezone()
     atomic_write_text(
-        inbox / f"{now:%Y-%m-%d}-{digest}.md",
+        place / f"{now:%Y-%m-%d}-{digest}.md",
         f"---\nat: {now.isoformat(timespec='seconds')}\nsession: {session}\n"
         f"folder: {Path.cwd()}\n---\n{text}\n",
     )
