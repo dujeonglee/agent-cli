@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -22,6 +23,7 @@ from agent_cli.fsio import atomic_write_text
 from agent_cli.main import app
 from agent_cli.tools import TOOLS
 
+MINUTE = r"\d{4}-\d\d-\d\d \d\d:\d\d"
 INDEX = "- `a.md` — read a\n- `b.md` — read b\n"
 #: 제대로 한 정리: a 를 고치고 c 를 만들고 b 를 지운다
 GOOD = """
@@ -83,19 +85,40 @@ def _tidy(*args: str) -> tuple[int, str]:
     return r.exit_code, r.output.splitlines()[-1]
 
 
+def _stopped(box: Path, reason: str) -> str:
+    """첫 메모에서 멈춘 결과 줄 — 메모 둘이 모두 남았다."""
+    first = wiki.notes(box)[0].name
+    return (
+        f"Could not tidy x: {reason}. Stopped at note 1 of 2 (`inbox/{first}`): "
+        "0 done, 2 kept."
+    )
+
+
 class TestDone:
     def test_pages_index_log_and_notes(self, box, monkeypatch, tmp_path):
         _fake(monkeypatch, tmp_path, GOOD)
         assert _tidy() == (
             0,
-            "Tidied x: 2 notes. Changed `a.md`. New `c.md`. Deleted `b.md`.",
+            (
+                "Tidied x: 2 notes, 1 of them changed no page. "
+                "Changed `a.md`. New `c.md`. Deleted `b.md`."
+            ),
         )
         assert sorted(_files(box)) == ["a.md", "c.md", "index.md", "log.md"]
         assert (box / "a.md").read_text() == "new a\n"
-        head, what, blank, *rest = (box / "log.md").read_text().splitlines()
-        assert head.startswith(f"## {wiki.last_tidy(box)} · 2 notes · default model · ")
-        assert what == "Changed `a.md`. New `c.md`. Deleted `b.md`."
-        assert (blank, rest) == ("", ["Two things.", "Left out nothing."])
+        # 메모마다 한 항목이다
+        _, *entries = re.split("^## ", (box / "log.md").read_text(), flags=re.MULTILINE)
+        for entry, what in zip(
+            entries,
+            ["Changed `a.md`. New `c.md`. Deleted `b.md`.", "No page changed."],
+            strict=True,
+        ):
+            assert re.fullmatch(
+                rf"{MINUTE} · note of {MINUTE} · default model · \d+ s\n"
+                + re.escape(f"{what}\n\nTwo things.\nLeft out nothing.\n")
+                + r"\n?",
+                entry,
+            )
         assert list((tmp_path / "temp").iterdir()) == []
 
     def test_the_log_grows_at_the_end(self, box, monkeypatch, tmp_path):
@@ -145,7 +168,8 @@ class TestDone:
         _fake(
             monkeypatch,
             tmp_path,
-            f"w({str(tmp_path / 'seen')!r}, Path('inbox/notes.md').read_text(encoding='utf-8'))\n"
+            f"with open({str(tmp_path / 'seen')!r}, 'a', encoding='utf-8') as f:\n"
+            "    f.write(Path('inbox/note.md').read_text(encoding='utf-8'))\n"
             "assert sorted(os.listdir()) == ['a.md', 'b.md', 'inbox', 'index.md']\n"
             "assert os.environ['AGENT_CLI_SNAPSHOT'] == '0'\n"
             "assert os.environ['AGENT_CLI_WORKSPACE_CONFINE'] == '1'\n"
@@ -155,8 +179,8 @@ class TestDone:
         monkeypatch.setenv("AGENT_CLI_WORKSPACE_ROOT", "/")
         assert _tidy()[0] == 0
         assert (tmp_path / "seen").read_text(encoding="utf-8") == (
-            "# Note 1 — 2026-01-01 00:00, written in /no/such (no longer there)\n\nold\n\n"
-            "# Note 2\n\nby hand\n"
+            "# Note — 2026-01-01 00:00, written in /no/such (no longer there)\n\nold\n"
+            "# Note — 2026-01-02-by-hand.md\n\nby hand\n"
         )
 
 
@@ -169,7 +193,8 @@ class TestTasks:
             note.unlink()
         note = "---\nat: 2026-12-27T14:0{}:22+09:00\nsession: 1\nfolder: /no/such\n---\n{}\n"
         inbox = box / "inbox"
-        atomic_write_text(inbox / "2026-12-27-a.md", note.format(1, "loose"))
+        # 이름이 아니라 남긴 때의 순서다 — 묶음의 것 뒤에 온다
+        atomic_write_text(inbox / "2026-12-27-a.md", note.format(3, "loose"))
         for name in ("f-1", "f-2"):
             atomic_write_text(
                 inbox / name / "2026-12-27-b.md", note.format(2, f"{name}\n\nmore")
@@ -186,20 +211,38 @@ class TestTasks:
         _fake(
             monkeypatch,
             tmp_path,
-            f"w({str(seen)!r}, Path('inbox/notes.md').read_text(encoding='utf-8'))\n"
-            f"w({str(task)!r}, TASK)\n{GOOD}",
+            "from itertools import count\n"
+            f"i = next(i for i in count(1) if not Path({str(seen)!r} + str(i)).exists())\n"
+            f"w({str(seen)!r} + str(i), Path('inbox/note.md').read_text(encoding='utf-8'))\n"
+            f"w({str(task)!r} + str(i), TASK)\n{GOOD}",
         )
-        assert _tidy()[1].startswith("Tidied x: 2 notes. ")
-        assert seen.read_text(encoding="utf-8") == (
-            "# Note 1 — 2026-12-27 14:01, written in /no/such (no longer there)\n\n"
-            "loose\n\n"
+        # 묶음의 둘째 메모에도 결정이 앞에 온다
+        text = (bundles / "f-1" / "2026-12-27-b.md").read_text(encoding="utf-8")
+        atomic_write_text(
+            bundles / "f-1" / "2026-12-28-c.md", text.replace("14:02", "14:04")
+        )
+        assert _tidy()[1].startswith("Tidied x: 3 notes, 2 of them changed no page. ")
+
+        def read(path: Path, i: int) -> str:
+            return Path(f"{path}{i}").read_text(encoding="utf-8")
+
+        assert read(seen, 1) == (
             "# Task f-1 — what a person decided\n\nTitle\n\n## when — accepted\n\n"
-            "# Note 2 — 2026-12-27 14:02, task f-1, written in /no/such (no longer there)"
+            "# Note — 2026-12-27 14:02, task f-1, written in /no/such (no longer there)"
             "\n\nWhat a room of task f-1 wrote before the person's decisions above. It is "
             "that room's account of its own work, not a fact about the code:\n\n"
             "> f-1\n> \n> more\n"
         )
-        assert task.read_text(encoding="utf-8") == wiki_tidy.query(2, tasks=True)
+        assert read(seen, 2) == (
+            "# Note — 2026-12-27 14:03, written in /no/such (no longer there)\n\nloose\n"
+        )
+        assert read(seen, 3) == read(seen, 1).replace("14:02", "14:04")
+        assert [read(task, i) for i in (1, 2, 3)] == [
+            wiki_tidy.query(task=t) for t in (True, False, True)
+        ]
+        assert (
+            " · note of 2026-12-27 14:04, task f-1 · " in (box / "log.md").read_text()
+        )
         assert [p.name for p in bundles.iterdir()] == ["f-2"]
         assert [p.name for p in (bundles / "f-2").iterdir()] == ["2026-12-27-b.md"]
         # 열린 묶음만 남았다 — 모델을 부르지 않는다
@@ -211,10 +254,10 @@ class TestTasks:
         assert _tidy()[0] == 1
         assert _files(box) == before
 
-    def test_the_query_without_tasks_does_not_mention_them(self):
-        assert wiki_tidy.TASKS in wiki_tidy.query(2, tasks=True)
-        assert wiki_tidy.query(2) == wiki_tidy.query(2, tasks=True).replace(
-            wiki_tidy.TASKS, ""
+    def test_the_query_without_a_task_does_not_mention_it(self):
+        assert wiki_tidy.TASK in wiki_tidy.query(task=True)
+        assert wiki_tidy.query() == wiki_tidy.query(task=True).replace(
+            wiki_tidy.TASK, ""
         )
 
 
@@ -240,10 +283,11 @@ class TestAskedOnceMore:
         calls = self._calls(
             monkeypatch, tmp_path, f"{self.FIX}; w('sub/d.md', ''); done('Fixed.')"
         )
-        assert _tidy() == (0, "Tidied x: 2 notes. New `c.md`.")
+        wiki.notes(box)[0].unlink()
+        assert _tidy() == (0, "Tidied x: 1 note. New `c.md`.")
         assert (box / "log.md").read_text().endswith("\n\nWhat was done.\n")
         first, second, end = calls.read_text(encoding="utf-8").split("\0")
-        assert first == f"[] {wiki_tidy.query(2)}" and end == ""
+        assert first == f"[] {wiki_tidy.query()}" and end == ""
         assert second == (
             "[77] The wiki cannot be saved yet: sub/d.md is in "
             "a subfolder; index.md has no line for c.md. Every page in this folder needs "
@@ -265,7 +309,7 @@ class TestAskedOnceMore:
     def test_only_once(self, box, monkeypatch, tmp_path, second, reason):
         before = _files(box)
         calls = self._calls(monkeypatch, tmp_path, second)
-        assert _tidy() == (1, f"Could not tidy x: {reason}. Nothing was changed.")
+        assert _tidy() == (1, _stopped(box, reason))
         assert _files(box) == before
         assert calls.read_text(encoding="utf-8").count("\0") == 2
 
@@ -311,7 +355,7 @@ class TestNotDone:
     def test_checks(self, box, monkeypatch, tmp_path, body, reason):
         before = _files(box)
         _fake(monkeypatch, tmp_path, body)
-        assert _tidy() == (1, f"Could not tidy x: {reason}. Nothing was changed.")
+        assert _tidy() == (1, _stopped(box, reason))
         assert _files(box) == before
         assert list((tmp_path / "temp").iterdir()) == []
 
@@ -321,10 +365,10 @@ class TestNotDone:
             tmp_path,
             'w("c.md", "c"); w("sub/d.md", "d"); w("a.md", ""); done("ok")',
         )
-        assert _tidy()[1] == (
-            "Could not tidy x: sub/d.md is in a subfolder; "
-            "index.md has no line for c.md; index.md names a.md, which is not a page. "
-            "Nothing was changed."
+        assert _tidy()[1] == _stopped(
+            box,
+            "sub/d.md is in a subfolder; index.md has no line for c.md; "
+            "index.md names a.md, which is not a page",
         )
 
     @pytest.mark.parametrize("page", ["a.md", "index.md", "z.md"])
@@ -333,12 +377,53 @@ class TestNotDone:
         before = _files(box)
         assert _tidy() == (
             1,
-            (
-                f"Could not tidy x: {page} changed while the model was working. "
-                "Nothing was changed."
-            ),
+            _stopped(box, f"{page} changed while the model was working"),
         )
         assert _files(box) == {**before, page: b"by hand"}
+
+    def test_the_first_failure_stops_it(self, box, monkeypatch, tmp_path):
+        """앞의 메모는 문서에 있고, 못 한 메모와 뒤의 메모는 남는다."""
+        wiki.leave_note(box, "three", session="1")
+        first, second, third = wiki.notes(box)
+        calls = tmp_path / "calls"
+        _fake(
+            monkeypatch,
+            tmp_path,
+            f"open({str(calls)!r}, 'a').write('x')\n"
+            f"if len(Path({str(calls)!r}).read_text()) == 2: sys.exit(1)\n{GOOD}",
+        )
+        assert _tidy() == (
+            1,
+            (
+                "Could not tidy x: the model gave no answer (agent-cli exit 1: ). Stopped at "
+                f"note 2 of 3 (`inbox/{second.name}`): 1 done, 2 kept."
+            ),
+        )
+        assert wiki.notes(box) == [second, third] and not first.exists()
+        assert (box / "a.md").read_text() == "new a\n"
+        assert (box / "log.md").read_text().count("## ") == 1
+        assert calls.read_text() == "xx"
+
+    def test_a_person_edits_between_notes(self, box, monkeypatch, tmp_path):
+        """다음 메모의 런은 고친 문서를 읽는다."""
+        real = wiki_tidy._work_in
+
+        def work_in(note, folder, use, say):
+            out = real(note, folder, use, say)
+            atomic_write_text(box / "a.md", "by hand\n")
+            return out
+
+        monkeypatch.setattr(wiki_tidy, "_work_in", work_in)
+        _fake(monkeypatch, tmp_path, 'done("ok")')
+        assert _tidy() == (0, "Tidied x: 2 notes. Changed `a.md`.")
+        assert (box / "a.md").read_text() == "by hand\n"
+
+    def test_each_note_has_a_line(self, box, monkeypatch, tmp_path):
+        _fake(monkeypatch, tmp_path, GOOD)
+        lines = CliRunner().invoke(app, ["wiki", "tidy", "x"]).output.splitlines()
+        assert lines[0] == "Tidying x: 2 notes."
+        assert re.fullmatch(rf"Note 1 of 2 \({MINUTE}\): Changed `a\.md`\..*", lines[1])
+        assert re.fullmatch(rf"Note 2 of 2 \({MINUTE}\): No page changed\.", lines[2])
 
     def test_two_at_once(self, box, monkeypatch, tmp_path):
         fd = os.open(box / ".tidy.lock", os.O_RDWR | os.O_CREAT)
@@ -364,7 +449,7 @@ class TestNotDone:
         _fake(monkeypatch, tmp_path, GOOD)
         assert _tidy() == (
             1,
-            "Could not save all pages of x: disk full. The notes are kept.",
+            _stopped(box, "could not save all pages: disk full"),
         )
         assert len(wiki.notes(box)) == 2
 
@@ -411,7 +496,7 @@ class TestModel:
         """켜진 도구는 넷(과 끌 수 없는 것)뿐이고, `run` 이 아는 플래그만 쓴다."""
         cmd = wiki_tidy._command(
             wiki_tidy.Model("home", "big", "on"),
-            wiki_tidy.query(2),
+            wiki_tidy.query(),
             tmp_path / "s.md",
             "",
         )
@@ -430,7 +515,7 @@ class TestModel:
         run = get_command(app).commands["run"]
         known = {o for p in run.params for o in [*p.opts, *p.secondary_opts]}
         assert {a for a in cmd[4:-1] if a.startswith("--")} <= known
-        assert "holds 2 notes that are not in the pages yet" in cmd[-1]
+        assert "holds one note that is not in the pages yet" in cmd[-1]
 
     def test_bad_thinking_flag(self, box):
         r = CliRunner().invoke(app, ["wiki", "tidy", "x", "--thinking", "maybe"])

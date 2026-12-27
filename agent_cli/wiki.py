@@ -87,10 +87,29 @@ def pages(folder: Path) -> list[Path]:
 
 
 def notes(folder: Path) -> list[Path]:
-    """다음 정리에 들어갈 메모 — 낱개, 그 뒤에 닫힌 묶음의 것. 이름이 날짜로 시작하므로 날짜 순서다."""
+    """다음 정리에 들어갈 메모(낱개와, 닫힌 묶음의 것), 남긴 때의 순서로."""
     inbox = folder / INBOX
-    closed = sorted(p.parent for p in inbox.glob(f"*/{DECISIONS}"))
-    return [note for place in (inbox, *closed) for note in _notes_in(place)]
+    closed = (p.parent for p in inbox.glob(f"*/{DECISIONS}"))
+    found = [note for place in (inbox, *closed) for note in _notes_in(place)]
+    return sorted(found, key=lambda p: (_left_at(p), p))
+
+
+def read_note(path: Path) -> tuple[dict[str, str], str]:
+    """(메모의 머리, 글) — 손으로 쓴 메모에는 머리가 없을 수 있다."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    m = re.match(r"---\n(.*?)\n---\n", text, re.DOTALL)
+    if not m:
+        return {}, text.strip()
+    facts = dict(ln.split(": ", 1) for ln in m[1].splitlines() if ": " in ln)
+    return facts, text[m.end() :].strip()
+
+
+def _left_at(path: Path) -> str:
+    """순서를 견줄 글 — 메모의 ``at``, 없으면 날짜로 시작하는 파일 이름."""
+    try:
+        return read_note(path)[0].get("at") or path.name
+    except OSError:
+        return path.name
 
 
 def _notes_in(place: Path) -> list[Path]:
@@ -101,13 +120,12 @@ def _notes_in(place: Path) -> list[Path]:
     )
 
 
-def delete_notes(notes: list[Path]) -> None:
-    """정리한 메모를 지운다. 묶음은 메모가 다 없어지면 폴더째 — 남은 메모가 있으면 ``decisions.md`` 도 남아 다음 정리가 읽는다."""
-    for note in notes:
-        note.unlink(missing_ok=True)
-    for place in {note.parent for note in notes}:
-        if (place / DECISIONS).exists() and not _notes_in(place):
-            shutil.rmtree(place, ignore_errors=True)
+def delete_note(note: Path) -> None:
+    """정리한 메모를 지운다. 묶음의 마지막 메모였으면 폴더째 — 그때까지는 ``decisions.md`` 가 남아 다음 메모와 함께 읽힌다."""
+    note.unlink(missing_ok=True)
+    place = note.parent
+    if (place / DECISIONS).exists() and not _notes_in(place):
+        shutil.rmtree(place, ignore_errors=True)
 
 
 def index_lines(folder: Path) -> list[str]:

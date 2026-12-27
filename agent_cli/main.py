@@ -1915,15 +1915,18 @@ def wiki_tidy(
         None, "--thinking", help="Thinking for this tidy: on | off (default off)"
     ),
 ):
-    """Work the waiting notes into the pages, with one model run on a copy of the wiki.
+    """Work the waiting notes into the pages, oldest first, one model run for each.
 
     The server, model and thinking come from the wiki's wiki.json unless given here
     (--endpoint or --model replaces both the saved server and the saved model); without
     either, the defaults of 'agent-cli run'. Nothing given here is saved. The last line
     printed is the result.
 
-    Exit status: 0 tidied or no notes were waiting, 1 not tidied, 2 no such wiki or a bad
-    wiki.json"""
+    Each run works on a copy of the wiki. The first note that fails stops the tidy: the
+    notes before it are in the pages, it and the rest are kept.
+
+    Exit status: 0 tidied or no notes were waiting, 1 stopped or not started, 2 no such wiki
+    or a bad wiki.json"""
     from agent_cli.knobs import KNOB_BY_NAME
     from agent_cli.wiki_tidy import tidy
 

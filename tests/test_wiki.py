@@ -123,18 +123,18 @@ class TestBundle:
         assert wiki.leave_note(f, "same", session="") is True
         [loose] = wiki.notes(f)
         (bundle / "decisions.md").write_text("d", encoding="utf-8")
-        assert wiki.notes(f) == [loose, note]
+        assert sorted(wiki.notes(f)) == sorted([loose, note])
 
     def test_a_late_note_keeps_the_decisions(self, bundle):
         f = wiki.folder_of("x")
         wiki.leave_note(f, "one", session="")
         (bundle / "decisions.md").write_text("d", encoding="utf-8")
-        first = wiki.notes(f)
+        [first] = wiki.notes(f)
         wiki.leave_note(f, "late", session="")
-        wiki.delete_notes(first)
+        wiki.delete_note(first)
         [late] = wiki.notes(f)
         assert late.parent == bundle
-        wiki.delete_notes([late])
+        wiki.delete_note(late)
         assert list((f / "inbox").iterdir()) == []
 
 
