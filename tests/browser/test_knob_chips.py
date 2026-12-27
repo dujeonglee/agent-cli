@@ -121,6 +121,42 @@ class TestInputsReachTheOwners:
         page.dispatch_event("#knob-max_agents", "change")
         assert _wait(lambda: stack.server.agent_registry.max_agents == 3)
 
+    def test_tool_boxes_reach_the_registry(self, stack, page):
+        """🧰 체크 = 켜짐. 보내는 것은 꺼진 이름 전체라, 붙지 못한 MCP 도구의 이름도 다른 상자를 누를 때 남는다."""
+        reg = stack.server.agent_registry
+        reg.tools_off = ("ask", "mcp__gh__search")
+        _open(page, stack, "tools_off")
+        badge = lambda: page.inner_text("#knob-tools_off-badge").strip()
+        assert badge() == "2 off"
+        titles = page.locator("#knob-tools_off .knob-list-title").all_inner_texts()
+        assert titles == [
+            *("Files", "Commands", "Web", "People and agents", "Memory"),
+            *("Always on", "Not connected"),
+        ]
+        box = lambda name: page.locator(f"#knob-tools_off input[data-name='{name}']")
+        assert box("shell").is_checked() and not box("ask").is_checked()
+        for name in ("complete", "reply", "message", "wait", "tool_help"):
+            assert box(name).is_checked() and box(name).is_disabled(), name
+        box("shell").click()
+        assert _wait(lambda: reg.tools_off == ("ask", "mcp__gh__search", "shell"))
+        assert _wait(lambda: badge() == "3 off")
+        assert not box("shell").is_checked()
+        assert page.locator("#knob-tools_off-pop").is_visible()
+        box("ask").click()
+        assert _wait(lambda: reg.tools_off == ("mcp__gh__search", "shell"))
+        box("mcp__gh__search").click()
+        assert _wait(lambda: reg.tools_off == ("shell",))
+        assert _wait(lambda: box("mcp__gh__search").count() == 0)
+        box("shell").click()
+        assert _wait(lambda: reg.tools_off == () and badge() == "all on")
+        assert "with shell on, files can be changed" in page.inner_text(
+            "#knob-tools_off-note"
+        )
+        # 팝업이 화면 안에 있다
+        r = page.locator("#knob-tools_off-pop").bounding_box()
+        assert r["x"] >= 0 and r["x"] + r["width"] <= 1500
+        assert r["y"] + r["height"] <= 720
+
     def test_bool_select_reaches_the_auditor(self, stack, page):
         _open(page, stack, "auditor")
         _select(page, "auditor", "on")

@@ -307,6 +307,13 @@ header {
 .knob-pop input[type="text"] { width: 160px; }
 .knob-pop select { font-size: 12px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; }
 .knob-pop input:disabled, .knob-pop select:disabled { opacity: 0.4; cursor: not-allowed; }
+/* 🧰 이름 목록 — 제목 한 줄, 그 아래 체크박스들 */
+.knob-list { width: 292px; max-height: 55vh; overflow-y: auto; }
+.knob-list-title { color: var(--muted); font-size: 11px; font-weight: 600; margin: 6px 0 2px; }
+.knob-list-title:first-child { margin-top: 0; }
+.knob-list-row { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.knob-pop .knob-list label.knob-check { color: var(--text); }
+.knob-pop .knob-list label.is-locked { color: var(--muted); cursor: not-allowed; }
 /* 설명 줄(서버의 note·묶음 note) — 팝업 폭 전체를 차지하는 마지막 줄 */
 .knob-note { flex-basis: 100%; grid-column: 1 / -1; color: var(--text-2); font-size: 11px; line-height: 1.5; }
 /* 묶음 팝업(⏳ 한도 × 시도, 🧠 사고 × 노력) — 한 줄 flex 로는 6칸이 헤더를 넘치므로
