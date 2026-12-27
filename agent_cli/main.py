@@ -1904,6 +1904,39 @@ def wiki_list():
     console.print(table)
 
 
+@wiki_app.command("tidy")
+def wiki_tidy(
+    name: str = typer.Argument(..., help="wiki name"),
+    endpoint: str | None = typer.Option(
+        None, "--endpoint", help="Model server for this tidy, by name"
+    ),
+    model: str | None = typer.Option(None, "--model", "-m", help="Model for this tidy"),
+    thinking: str | None = typer.Option(
+        None, "--thinking", help="Thinking for this tidy: on | off (default off)"
+    ),
+):
+    """Work the waiting notes into the pages, with one model run on a copy of the wiki.
+
+    The server, model and thinking come from the wiki's wiki.json unless given here
+    (--endpoint or --model replaces both the saved server and the saved model); without
+    either, the defaults of 'agent-cli run'. Nothing given here is saved. The last line
+    printed is the result.
+
+    Exit status: 0 tidied or no notes were waiting, 1 not tidied, 2 no such wiki or a bad
+    wiki.json"""
+    from agent_cli.knobs import KNOB_BY_NAME
+    from agent_cli.wiki_tidy import tidy
+
+    if thinking is not None:
+        try:
+            thinking = KNOB_BY_NAME["thinking"].parse(thinking)
+        except ValueError as e:
+            raise typer.BadParameter(f"--thinking: {e}") from None
+    raise typer.Exit(
+        tidy(name, endpoint=endpoint, model=model, thinking=thinking, say=typer.echo)
+    )
+
+
 @app.command()
 def endpoints():
     """List the saved model servers (name, provider, host; the default is marked).

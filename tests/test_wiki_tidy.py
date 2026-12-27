@@ -1,0 +1,340 @@
+"""정리 `agent-cli wiki tidy` — 사본에서 도는 런, 검사, 옮기기 (agent_cli/wiki_tidy.py).
+
+런은 파일을 고치는 작은 스크립트로 대신한다(모델 서버 없음). 못 한 모든 경우에 wiki 폴더가 바이트까지 그대로다."""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from itertools import pairwise
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from agent_cli import osdep, wiki, wiki_tidy
+from agent_cli.fsio import atomic_write_text
+from agent_cli.main import app
+from agent_cli.tools import TOOLS
+
+INDEX = "- `a.md` — read a\n- `b.md` — read b\n"
+#: 제대로 한 정리: a 를 고치고 c 를 만들고 b 를 지운다
+GOOD = """
+w("a.md", "new a\\n"); w("c.md", "c\\n"); w("b.md", "")
+w("index.md", "- `a.md` — read a\\n- `c.md` — read c\\n")
+done("## Two things.\\nLeft out nothing.")
+"""
+
+
+@pytest.fixture
+def box(monkeypatch, tmp_path):
+    """시험의 홈·임시 폴더와 wiki `x`(문서 둘, 메모 둘)."""
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    (tmp_path / "temp").mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "temp"))
+    folder = wiki.folder_of("x")
+    atomic_write_text(folder / "index.md", INDEX)
+    atomic_write_text(folder / "a.md", "a\n")
+    atomic_write_text(folder / "b.md", "b\n")
+    wiki.leave_note(folder, "one", session="1")
+    wiki.leave_note(folder, "two", session="1")
+    return folder
+
+
+def _fake(monkeypatch, tmp_path, body: str) -> None:
+    script = tmp_path / "fake.py"
+    script.write_text(
+        "import os, sys, time\nfrom pathlib import Path\n"
+        "def w(p, t):\n"
+        "    Path(p).parent.mkdir(parents=True, exist_ok=True)\n"
+        "    Path(p).write_text(t, encoding='utf-8')\n"
+        "def done(t): w(sys.argv[1], t)\n" + body,
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        wiki_tidy,
+        "_command",
+        lambda use, n, summary: [sys.executable, str(script), str(summary)],
+    )
+
+
+def _files(folder: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(folder).as_posix(): p.read_bytes()
+        for p in folder.rglob("*")
+        if p.is_file() and p.name != ".tidy.lock"
+    }
+
+
+def _tidy(*args: str) -> tuple[int, str]:
+    """(종료 코드, 표준 출력의 마지막 줄)"""
+    r = CliRunner().invoke(app, ["wiki", "tidy", *(args or ("x",))])
+    assert r.exception is None or isinstance(r.exception, SystemExit), r.exception
+    return r.exit_code, r.output.splitlines()[-1]
+
+
+class TestDone:
+    def test_pages_index_log_and_notes(self, box, monkeypatch, tmp_path):
+        _fake(monkeypatch, tmp_path, GOOD)
+        assert _tidy() == (
+            0,
+            "Tidied x: 2 notes. Changed `a.md`. New `c.md`. Deleted `b.md`.",
+        )
+        assert sorted(_files(box)) == ["a.md", "c.md", "index.md", "log.md"]
+        assert (box / "a.md").read_text() == "new a\n"
+        head, what, blank, *rest = (box / "log.md").read_text().splitlines()
+        assert head.startswith(f"## {wiki.last_tidy(box)} · 2 notes · default model · ")
+        assert what == "Changed `a.md`. New `c.md`. Deleted `b.md`."
+        assert (blank, rest) == ("", ["Two things.", "Left out nothing."])
+        assert list((tmp_path / "temp").iterdir()) == []
+
+    def test_the_log_grows_at_the_end(self, box, monkeypatch, tmp_path):
+        atomic_write_text(box / "log.md", "## old\n")
+        _fake(monkeypatch, tmp_path, GOOD)
+        assert _tidy()[0] == 0
+        assert (box / "log.md").read_text().startswith("## old\n\n## 20")
+
+    def test_no_page_changed_still_clears_the_notes(self, box, monkeypatch, tmp_path):
+        _fake(monkeypatch, tmp_path, 'done("Nothing new.")')
+        assert _tidy() == (0, "Tidied x: 2 notes. No page changed.")
+        assert wiki.notes(box) == []
+
+    def test_first_tidy_of_a_new_wiki(self, box, monkeypatch, tmp_path):
+        wiki.leave_note(wiki.folder_of("new"), "one", session="")
+        _fake(
+            monkeypatch,
+            tmp_path,
+            "assert Path('index.md').read_text() == ''\n"
+            "w('p.md', 'p'); w('index.md', '- `p.md` — read p'); done('ok')",
+        )
+        assert _tidy("new") == (0, "Tidied new: 1 note. New `p.md`.")
+
+    def test_a_note_that_arrives_meanwhile_stays(self, box, monkeypatch, tmp_path):
+        late = box / "inbox" / "2099-01-01-00000000.md"
+        _fake(monkeypatch, tmp_path, f"w({str(late)!r}, 'late')\n{GOOD}")
+        assert _tidy()[0] == 0
+        assert wiki.notes(box) == [late]
+
+    def test_no_notes_no_model(self, box, monkeypatch, tmp_path):
+        for note in wiki.notes(box):
+            note.unlink()
+        monkeypatch.setattr(
+            wiki_tidy, "_run", lambda *a: pytest.fail("the model was called")
+        )
+        assert _tidy() == (0, "Nothing to tidy in x: no notes are waiting.")
+
+    def test_what_the_run_sees(self, box, monkeypatch, tmp_path):
+        gone = box / "inbox" / "2026-01-01-11111111.md"
+        atomic_write_text(
+            gone, "---\nat: 2026-01-01T00:00:00+09:00\nfolder: /no/such\n---\nold\n"
+        )
+        plain = box / "inbox" / "2026-01-02-by-hand.md"
+        atomic_write_text(plain, "by hand")
+        for note in wiki.notes(box)[2:]:
+            note.unlink()
+        _fake(
+            monkeypatch,
+            tmp_path,
+            f"w({str(tmp_path / 'seen')!r}, Path('inbox/notes.md').read_text(encoding='utf-8'))\n"
+            "assert sorted(os.listdir()) == ['a.md', 'b.md', 'inbox', 'index.md']\n"
+            "assert os.environ['AGENT_CLI_SNAPSHOT'] == '0'\n"
+            "assert os.environ['AGENT_CLI_WORKSPACE_CONFINE'] == '1'\n"
+            "assert 'AGENT_CLI_WORKSPACE_ROOT' not in os.environ\n"
+            "done('ok')",
+        )
+        monkeypatch.setenv("AGENT_CLI_WORKSPACE_ROOT", "/")
+        assert _tidy()[0] == 0
+        assert (tmp_path / "seen").read_text(encoding="utf-8") == (
+            "# Note 1 — 2026-01-01, written in /no/such (no longer there)\n\nold\n\n"
+            "# Note 2\n\nby hand\n"
+        )
+
+
+class TestNotDone:
+    """못 한 정리 — 까닭을 말하고 아무것도 바꾸지 않는다."""
+
+    @pytest.mark.parametrize(
+        "body,reason",
+        [
+            (
+                'print("boom")\nw("a.md", "x"); sys.exit(1)',
+                "the model gave no answer (agent-cli exit 1: boom)",
+            ),
+            (
+                (
+                    "sys.stdout.reconfigure(encoding='utf-8')\n"
+                    'print("  ✗ LLM call failed: refused\\nSession 1 saved.")\n'
+                    "sys.exit(1)"
+                ),
+                "the model gave no answer (agent-cli exit 1: LLM call failed: refused)",
+            ),
+            ('w("a.md", "x")', "the model gave no answer (agent-cli exit 0: )"),
+            ('w("c.md", "c"); done("ok")', "index.md has no line for c.md"),
+            ('w("b.md", ""); done("ok")', "index.md names b.md, which is not a page"),
+            (
+                'w("sub/c.md", "c"); done("ok")',
+                "the model made a file in a subfolder: sub/c.md",
+            ),
+        ],
+    )
+    def test_checks(self, box, monkeypatch, tmp_path, body, reason):
+        before = _files(box)
+        _fake(monkeypatch, tmp_path, body)
+        assert _tidy() == (1, f"Could not tidy x: {reason}. Nothing was changed.")
+        assert _files(box) == before
+        assert list((tmp_path / "temp").iterdir()) == []
+
+    @pytest.mark.parametrize("page", ["a.md", "index.md", "z.md"])
+    def test_a_person_edits_meanwhile(self, box, monkeypatch, tmp_path, page):
+        _fake(monkeypatch, tmp_path, f"w({str(box / page)!r}, 'by hand')\n{GOOD}")
+        before = _files(box)
+        assert _tidy() == (
+            1,
+            (
+                f"Could not tidy x: {page} changed while the model was working. "
+                "Nothing was changed."
+            ),
+        )
+        assert _files(box) == {**before, page: b"by hand"}
+
+    def test_two_at_once(self, box, monkeypatch, tmp_path):
+        fd = os.open(box / ".tidy.lock", os.O_RDWR | os.O_CREAT)
+        osdep.try_lock(fd, shared=False)
+        try:
+            before = _files(box)
+            assert _tidy() == (1, "x is being tidied by another process.")
+            assert _files(box) == before
+        finally:
+            os.close(fd)
+        _fake(monkeypatch, tmp_path, GOOD)
+        assert _tidy()[0] == 0
+
+    def test_save_error_keeps_the_notes(self, box, monkeypatch, tmp_path):
+        real = wiki_tidy.atomic_write_text
+
+        def write(path, text):
+            if path.parent == box:
+                raise OSError("disk full")
+            real(path, text)
+
+        monkeypatch.setattr(wiki_tidy, "atomic_write_text", write)
+        _fake(monkeypatch, tmp_path, GOOD)
+        assert _tidy() == (
+            1,
+            "Could not save all pages of x: disk full. The notes are kept.",
+        )
+        assert len(wiki.notes(box)) == 2
+
+    @pytest.mark.parametrize("name", ["nope", "../x", "My Wiki"])
+    def test_unknown_name(self, box, name):
+        assert _tidy(name) == (2, f"There is no wiki named {name!r}.")
+
+    @pytest.mark.parametrize(
+        "text", ["{", "[]", '{"model": 3}', '{"thinking": "maybe"}']
+    )
+    def test_bad_config(self, box, text):
+        atomic_write_text(box / "wiki.json", text)
+        code, last = _tidy()
+        assert code == 2
+        assert last.startswith(f"Could not read {box / 'wiki.json'}: ")
+        assert last.endswith(". Fix or delete the file.")
+
+
+SAVED = {"endpoint": "home", "model": "big", "thinking": "on"}
+
+
+class TestModel:
+    @pytest.mark.parametrize(
+        "saved,flags,expected",
+        [
+            (None, {}, ("", "", "off")),
+            (SAVED, {}, ("home", "big", "on")),
+            (SAVED, {"thinking": "off"}, ("home", "big", "off")),
+            (SAVED, {"model": "small"}, ("", "small", "on")),
+            (SAVED, {"endpoint": "other"}, ("other", "", "on")),
+        ],
+    )
+    def test_flags_replace_server_and_model_together(
+        self, tmp_path, saved, flags, expected
+    ):
+        path = tmp_path / "wiki.json"
+        if saved is not None:
+            path.write_text(json.dumps(saved), encoding="utf-8")
+        flags = {"endpoint": None, "model": None, "thinking": None, **flags}
+        use = wiki_tidy._model(path, **flags)
+        assert (use.endpoint, use.model, use.thinking) == expected
+
+    def test_command(self, tmp_path):
+        """켜진 도구는 넷(과 끌 수 없는 것)뿐이고, `run` 이 아는 플래그만 쓴다."""
+        cmd = wiki_tidy._command(
+            wiki_tidy.Model("home", "big", "on"), 2, tmp_path / "s.md"
+        )
+        assert cmd[:4] == [sys.executable, "-m", "agent_cli", "run"]
+        args = dict(pairwise(cmd))
+        assert (args["--endpoint"], args["--model"], args["--thinking"]) == (
+            *("home", "big", "on"),
+        )
+        assert args["--wiki"] == ""
+        off = set(args["--tools-off"].split(","))
+        assert {n for n, t in TOOLS.items() if t.can_switch_off} - off == {
+            *("read_file", "write_file", "edit_file", "code_index"),
+        }
+        from typer.main import get_command
+
+        run = get_command(app).commands["run"]
+        known = {o for p in run.params for o in [*p.opts, *p.secondary_opts]}
+        assert {a for a in cmd[4:-1] if a.startswith("--")} <= known
+        assert "holds 2 notes that are not in the pages yet" in cmd[-1]
+
+    def test_bad_thinking_flag(self, box):
+        r = CliRunner().invoke(app, ["wiki", "tidy", "x", "--thinking", "maybe"])
+        assert r.exit_code == 2
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals")
+class TestStopped:
+    @pytest.mark.parametrize(
+        "sig,code", [(signal.SIGTERM, -signal.SIGTERM), (signal.SIGINT, 130)]
+    )
+    def test_the_run_and_the_copy_are_gone(self, box, tmp_path, sig, code):
+        """런이 끝내라는 신호를 받고 임시 폴더가 지워진 뒤에 끝난다."""
+        before = _files(box)
+        mark = tmp_path / "mark"
+        fake = tmp_path / "slow.py"
+        fake.write_text(
+            "import os, time\nfrom pathlib import Path\n"
+            "Path('a.md').write_text('half')\n"
+            f"Path({str(mark)!r}).write_text(str(os.getpid()))\ntime.sleep(60)\n",
+            encoding="utf-8",
+        )
+        driver = (
+            "import sys, tempfile\nfrom pathlib import Path\n"
+            f"Path.home = lambda: Path({str(tmp_path / 'home')!r})\n"
+            f"tempfile.tempdir = {str(tmp_path / 'temp')!r}\n"
+            "from agent_cli import wiki_tidy\n"
+            f"wiki_tidy._command = lambda *a: [sys.executable, {str(fake)!r}]\n"
+            "sys.exit(wiki_tidy.tidy('x', say=print))\n"
+        )
+        repo = Path(wiki_tidy.__file__).resolve().parent.parent
+        p = subprocess.Popen(
+            [sys.executable, "-c", driver], cwd=repo, stdout=subprocess.DEVNULL
+        )
+        try:
+            deadline = time.monotonic() + 30
+            while not (mark.exists() and mark.read_text()):
+                assert time.monotonic() < deadline and p.poll() is None
+                time.sleep(0.02)
+            p.send_signal(sig)
+            assert p.wait(timeout=20) == code
+        finally:
+            p.kill()
+            p.wait()
+        with pytest.raises(ProcessLookupError):
+            os.kill(int(mark.read_text()), 0)
+        assert _files(box) == before
+        assert list((tmp_path / "temp").iterdir()) == []

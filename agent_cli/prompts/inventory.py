@@ -827,6 +827,7 @@ def _wiki_samples() -> list[tuple[str, str, str]]:
     from agent_cli.prompts import system_prompt as sp
     from agent_cli.tools import wiki_note as wn
     from agent_cli.wiki import NOTE_MAX
+    from agent_cli.wiki_tidy import query
 
     folder = "/home/me/.agent-cli/wikis/agent-cli"
     note = TOOLS["wiki_note"]
@@ -854,6 +855,11 @@ def _wiki_samples() -> list[tuple[str, str, str]]:
                     sp._WIKI_LEAVE_NOTE,
                 ]
             ),
+        ),
+        (
+            "wiki_tidy_query",
+            "The task of the run that `agent-cli wiki tidy` starts, on a copy of the wiki",
+            query(5),
         ),
         ("wiki_note_result", "`wiki_note` accepted", wn.NOTED),
         (
