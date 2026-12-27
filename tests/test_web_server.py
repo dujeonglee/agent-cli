@@ -3046,9 +3046,9 @@ class TestDirectivesGenerate:
         assert r.status_code == 200
         assert r.json()["content"] == "- 결론 먼저 보고"
         call = fake.calls[0]
-        assert "Output ONLY the directive body" in call["system"]
+        assert "Answer with the directive body and nothing else" in call["system"]
         user = call["messages"][0]["content"]
-        assert "MAIN conversation LLM only" in user
+        assert "main conversation LLM only" in user
         assert "기존" in user  # 기존 내용 병합 지시
         assert call["model"] == "m1"
 
@@ -3201,7 +3201,7 @@ class TestC3ModuleSeparation:
         from agent_cli.web.directives import build_generation_task
 
         task = build_generation_task("main", "보고는 결론 먼저", "- 기존 규칙")
-        assert "MAIN conversation LLM only" in task
+        assert "main conversation LLM only" in task
         assert "보고는 결론 먼저" in task and "기존 규칙" in task
 
 

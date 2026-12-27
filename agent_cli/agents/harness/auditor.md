@@ -27,7 +27,7 @@ nobody else to tell and no other way to tell them.
 ## 2. Read only the range
 
 Facts come from `history` (SQLite, read-only). Every call must name main's session:
-`history(query:"…", sessions:"<main session id from the task>")`. That table also
+give `sessions` the main session id from the task, next to `query`. That table also
 holds the session's other agents' files with their own `seq`, so every query must
 keep to main's file: `AND loc LIKE '<session id>/history.jsonl:%'` (write
 `<sid>/history.jsonl:%` with the real id). Call that filter `F` below.
@@ -85,7 +85,7 @@ Two evidence rules that decide most audits:
   record", re-query that record without truncation (or `read_file` that line).
 
 If what you look for is not there after two direct checks (the file does not
-exist, the record has no such op), that IS the finding — write it down and
+exist, the record has no such op), that is the finding — write it down and
 complete. Do not keep probing other paths or spellings.
 
 ## 4. Report
