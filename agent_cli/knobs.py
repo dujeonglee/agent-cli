@@ -39,6 +39,8 @@ from agent_cli.constants import (
     STREAM_MAX_ATTEMPTS_MAX,
 )
 from agent_cli.tools.registry import TOOLS
+from agent_cli.wiki import NAME_PATTERN as WIKI_NAME_PATTERN
+from agent_cli.wiki import check_name as check_wiki_name
 
 # ── 종류 — 문자열 ↔ 값 ───────────────────────────────────────────────────
 
@@ -51,6 +53,8 @@ class Kind:
     #: 받는 범위(양 끝 포함) — 없으면 None. ``off`` 는 그 밖에서 받는 값 하나("끔").
     bounds: tuple[float, float] | None = None
     off: float | None = None
+    #: 받는 글의 모양(정규식, 전체 일치) — 바깥의 입력칸이 미리 거른다. 판정은 여기의 ``parse`` 다.
+    pattern: str | None = None
 
     def parse(self, text: Any) -> Any:  # pragma: no cover — 하위 클래스가 구현
         raise NotImplementedError
@@ -66,9 +70,9 @@ class Kind:
         raise ValueError(f"must be {off}between {lo:g} and {hi:g}; got {text!r}")
 
     def limits(self) -> dict:
-        """바깥(표·웹 상태)에 싣는 범위 — 없는 것은 None."""
+        """바깥(표·웹 상태)에 싣는 범위와 글의 모양 — 없는 것은 None."""
         lo, hi = self.bounds or (None, None)
-        return {"min": lo, "max": hi, "off": self.off}
+        return {"min": lo, "max": hi, "off": self.off, "pattern": self.pattern}
 
     def choices(self) -> tuple[str, ...] | None:
         return None
@@ -83,13 +87,27 @@ class Kind:
 
 
 class Text(Kind):
-    """자유 문자열(모델 이름 등) — 검증은 소유자의 setter 가 한다."""
+    """글 하나(이름). ``optional`` 이면 빈 글은 "없음", ``check`` 는 글을 돌려주거나 까닭을 말하는 ``ValueError``.
+    ``check`` 가 없으면 검증은 소유자의 setter 가 한다(모델 이름)."""
+
+    def __init__(
+        self,
+        *,
+        optional: bool = False,
+        check: Callable[[str], str] | None = None,
+        pattern: str | None = None,
+    ) -> None:
+        self.optional = optional
+        self._check = check
+        self.pattern = pattern
 
     def parse(self, text: Any) -> str:
         v = str(text).strip()
         if not v:
+            if self.optional:
+                return ""
             raise ValueError("expected a non-empty value")
-        return v
+        return self._check(v) if self._check else v
 
     def describe(self) -> str:
         return "name"
@@ -834,6 +852,27 @@ KNOBS: tuple[Knob, ...] = (
             "commands."
         ),
         on=lambda s: bool(s.registry.tools_off),
+    ),
+    Knob(
+        name="wiki",
+        owner="registry",
+        flag="--wiki",
+        env="AGENT_CLI_WIKI",
+        label="Wiki",
+        help=(
+            "Wiki this session reads and leaves notes in, by name "
+            "(~/.agent-cli/wikis/<name>). The model sees the list of pages and can "
+            "leave notes; 'agent-cli wiki tidy <name>' works the notes into the "
+            "pages. Default: none."
+        ),
+        kind=Text(optional=True, check=check_wiki_name, pattern=WIKI_NAME_PATTERN),
+        default="",
+        get=lambda s: s.registry.wiki,
+        set=lambda s, v: setattr(s.registry, "wiki", v) or v,
+        ui=KnobUI(icon="📚"),
+        badge=lambda s: s.registry.wiki or "none",
+        note=lambda s: "Applies from the next run. Leave it empty for no wiki.",
+        on=lambda s: bool(s.registry.wiki),
     ),
     Knob(
         name="auditor",

@@ -176,6 +176,7 @@ class AgentLoop:
             snapshot_resource,
         )
 
+        wiki = ports.wiki()
         # ``snapshot`` 도 포트가 아닌 세션 자원(v10.36.0) — 저장소가 서지 않았으면
         # (git 없음·끔) 도구를 광고하지 않는다. ``browser`` 도 같다(playwright 없음·끔).
         handler_resources = {
@@ -183,6 +184,8 @@ class AgentLoop:
             "ctx": ctx,
             "snapshot": snapshot_resource(),
             "browser": browser_resource(),
+            # ``wiki_note`` — 노브 `wiki` 로 wiki 를 가리킨 세션에만.
+            "wiki": wiki,
             # ``wait`` (v10.65.0) — 깨울 길이 있는 루프(main·상주)에만.
             "wake": True if ports.wakeable() else None,
             # ``run_skill`` (v10.100.0) — 모델이 부를 수 있는 스킬이 하나라도 있을 때만
@@ -255,6 +258,7 @@ class AgentLoop:
             kind=kind,
             tools_list=tools_list,
             tools_off=tools_off,
+            wiki=wiki,
             skill_stack=skill_stack,
             agent_stack=agent_stack,
         )

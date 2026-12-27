@@ -34,10 +34,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, fields
+from pathlib import Path
 from typing import Any
 
 from agent_cli.constants import is_private_owner
 from agent_cli.session_slots import get_hook_runner
+from agent_cli.wiki import folder_of
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -83,6 +85,12 @@ class LoopPorts:
         """이 세션에서 꺼진 도구 (노브 `tools_off`) — 도구 목록에서 빼는 자리(`AgentLoop.__init__`)와 부르면 거절하는 자리
         (`TurnDispatcher._switched_off`)가 함께 읽는다. 레지스트리가 없는 루프(하니스 작업)에는 노브도 없다."""
         return () if self.agent_registry is None else self.agent_registry.tools_off
+
+    def wiki(self) -> Path | None:
+        """이 세션의 wiki 폴더 (노브 `wiki`), 없으면 None — 아직 만들어지지 않은 폴더일 수 있다. 루프는 시작할 때 한 번만
+        읽어 `LoopConfig.wiki` 에 둔다. 레지스트리가 없는 루프(하니스 작업)에는 노브도 없다."""
+        name = "" if self.agent_registry is None else self.agent_registry.wiki
+        return folder_of(name) if name else None
 
     def ask_guide(self) -> bool:
         """`ask` 안내(`_ASK_INLINE`)를 싣는가 — 에이전트만: 질문 포트가 에이전트 키로 묻는 루프. main(키 없음)과 스킬

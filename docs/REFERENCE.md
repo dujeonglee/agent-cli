@@ -356,6 +356,7 @@ agent-cli run "task" -m gpt-4o-mini
 | `AGENT_CLI_MAX_AGENTS` | — | 동시 생존 서브에이전트 상한 (0 = 무제한, 기본 10). 멈추는 중인 에이전트는 세지 않으므로, 지운 에이전트가 하던 도구를 마치는 동안은 도는 수가 상한을 잠깐 넘을 수 있습니다 (v10.194.0). `--max-agents` 또는 웹 👥 노브로 세션 중 변경 (v8.61.0) |
 | `AGENT_CLI_AUTO_APPROVE` | — | `1` 이면 확인 프롬프트(위험 셸 명령·경로 가드)를 묻지 않고 허용 (v10.43.0, 기본 꺼짐). `--auto-approve` 또는 웹 ⚡ 노브. `run` 은 물을 사람이 없는 자리라 이 값이 곧 승인면 |
 | `AGENT_CLI_TOOLS_OFF` | — | 이 세션에서 끌 도구의 이름을 쉼표로 이은 글 (예: `ask,agent`; v10.197.0, 기본 빈 글 = 꺼진 것 없음). `--tools-off` 또는 웹 🧰 칩으로 세션 중 변경 |
+| `AGENT_CLI_WIKI` | — | 이 세션이 읽고 메모를 남기는 wiki 의 이름 (v10.198.0, 기본 빈 글 = 없음). `--wiki` 또는 웹 📚 칩으로 세션 중 변경 |
 | `AGENT_CLI_SNAPSHOT` | — | `0`·`false`·`no`·`off` 이면 워크스페이스 스냅샷(📸, `snapshot` 도구)을 끈다 (기본 켬, v10.36.0) |
 | `AGENT_CLI_SNAPSHOT_MIN_INTERVAL_S` | — | 스냅샷 체크포인트 최소 간격 초 (기본 `10`) |
 | `AGENT_CLI_SNAPSHOT_FILE_MAX_BYTES` | — | 이보다 큰 파일은 스냅샷에서 제외 (기본 `-1` = 무제한) |
@@ -693,6 +694,7 @@ agent-cli run "task description" [options]
 | `--top-p` | 샘플링 top_p 0~1 또는 `auto`(기본 — 보내지 않음) (env `AGENT_CLI_TOP_P`, 웹 🎲 칩의 둘째 입력) | `auto` |
 | `--auto-approve` / `--no-auto-approve` | 확인 프롬프트를 묻지 않고 허용 (env `AGENT_CLI_AUTO_APPROVE`, 웹 ⚡ 노브) | 꺼짐 |
 | `--tools-off` | 이 세션에서 끌 도구를 쉼표로 적는다(`--tools-off ask,agent`; 빈 글이면 꺼진 것 없음). main·상주·일회용 에이전트·스킬이 같은 목록을 따른다: 도구 목록에서 빠지고, 시스템 프롬프트의 `## Tools switched off` 절이 이 루프에서 빠진 것을 알리고, 그래도 부르면 까닭과 함께 거절한다. 세션 중에 바꾸면 거절은 바로, 도구 목록과 절은 다음 런부터다. `complete`·`reply`·`message`·`wait`·`tool_help` 는 끌 수 없고, 모르는 이름은 거절한다(`mcp__` 로 시작하면 받는다 — 연결된 MCP 서버에 없으면 기동 때 한 줄로 알린다). 도구를 끄는 것은 권한의 벽이 아니다 — `shell` 이 켜져 있으면 명령으로 파일을 고칠 수 있다 (v10.197.0; env `AGENT_CLI_TOOLS_OFF`, 웹 🧰 칩) | 없음 |
+| `--wiki` | 이 세션이 읽고 메모를 남기는 wiki 의 이름 — 폴더는 `~/.agent-cli/wikis/<이름>/` 이고 첫 메모가 만든다. 시스템 프롬프트의 `## Wiki` 절에 문서의 목차가 실리고, 도구 `wiki_note` 가 붙는다(main·에이전트·스킬 모두). 이름은 소문자·숫자·`-`, 첫 글자는 소문자나 숫자, 40자까지. 세션 중에 바꾸면 다음 런부터다. `--resume` 때 다시 준다. 빈 글이면 환경 변수가 있어도 없음 (v10.198.0; env `AGENT_CLI_WIKI`, 웹 📚 칩) — "Wiki" 절 참고 | 없음 |
 | `--auditor` / `--no-auditor` | 세션 감사 (env `AGENT_CLI_AUDITOR`, 웹 🔎 칩; 아래 "세션 감사자") | 꺼짐 |
 | `--image PATH` | QUERY 에 이미지를 붙인다 (PNG/JPEG/GIF/WebP, 반복 가능). 워크스페이스 밖 파일은 `.agent-cli/tmp/uploads/` 로 복사. 모델이 이미지를 못 보면 즉시 오류 (v10.59.0, 아래 "이미지 입력") | |
 | `--video PATH` | QUERY 에 영상을 붙인다 (MP4/MOV/WebM/MKV, 반복 가능) — 변환 없이 그대로 보낸다. 워크스페이스 밖 파일은 `.agent-cli/tmp/uploads/` 로 복사. 모델이 영상을 받지 않으면(models.json `video_input`) 즉시 오류 | |

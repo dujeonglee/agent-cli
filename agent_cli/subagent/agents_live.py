@@ -354,6 +354,8 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
 
         #: 이 세션에서 꺼진 도구의 이름 — 노브 `tools_off` 의 값. 루프는 `LoopPorts.tools_off` 로만 읽는다.
         self.tools_off: tuple[str, ...] = ()
+        #: 이 세션이 읽고 메모를 남기는 wiki 의 이름, 없으면 빈 글 — 노브 `wiki` 의 값. 루프는 `LoopPorts.wiki` 로만 읽는다.
+        self.wiki: str = ""
 
         self._agents: dict[str, AgentInstance] = {}
         self._post = post if post is not None else PostOffice()

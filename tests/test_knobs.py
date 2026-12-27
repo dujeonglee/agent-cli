@@ -177,6 +177,7 @@ class _Registry:
     def __init__(self):
         self.max_agents = 10
         self.tools_off = ()
+        self.wiki = ""
 
     def set_max_agents(self, v):
         self.max_agents = max(0, int(v))
@@ -616,6 +617,7 @@ class TestKnobsCommand:
                 "min",
                 "max",
                 "off",
+                "pattern",
                 "ui",
             } == set(row)
             assert row["kind"] in (
