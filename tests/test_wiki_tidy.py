@@ -171,7 +171,9 @@ class TestTasks:
         inbox = box / "inbox"
         atomic_write_text(inbox / "2026-12-27-a.md", note.format(1, "loose"))
         for name in ("f-1", "f-2"):
-            atomic_write_text(inbox / name / "2026-12-27-b.md", note.format(2, name))
+            atomic_write_text(
+                inbox / name / "2026-12-27-b.md", note.format(2, f"{name}\n\nmore")
+            )
         atomic_write_text(
             inbox / "f-1" / "decisions.md", "Title\n\n## when — accepted\n"
         )
@@ -193,7 +195,9 @@ class TestTasks:
             "loose\n\n"
             "# Task f-1 — what a person decided\n\nTitle\n\n## when — accepted\n\n"
             "# Note 2 — 2026-12-27 14:02, task f-1, written in /no/such (no longer there)"
-            "\n\nf-1\n"
+            "\n\nWhat a room of task f-1 wrote before the person's decisions above. It is "
+            "that room's account of its own work, not a fact about the code:\n\n"
+            "> f-1\n> \n> more\n"
         )
         assert task.read_text(encoding="utf-8") == wiki_tidy.query(2, tasks=True)
         assert [p.name for p in bundles.iterdir()] == ["f-2"]

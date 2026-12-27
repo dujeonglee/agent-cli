@@ -76,6 +76,11 @@ Tasks
 - Keep what was tried even though it is about one task: it stops a later task from trying the same thing again.
 
 """
+#: 묶음의 메모 앞에 놓는 글 — 본문은 인용으로 싣는다. 되돌려진 고침을 적은 메모를 사실로 옮기는 일이 줄었다(실측).
+TASK_NOTE = (
+    "What a room of task {task} wrote before the person's decisions above. It is that "
+    "room's account of its own work, not a fact about the code:"
+)
 
 RETRY = """\
 The wiki cannot be saved yet: {problems}. Every page in this folder needs one line in `index.md`, every line has to name a page that exists, and a page may not be in a subfolder. Fix this and leave the rest as it is. To remove a file, write it with empty content. Then call `complete` again."""
@@ -332,7 +337,11 @@ def _note(number: int, path: Path, task: str) -> str:
             when = facts["at"][:16].replace("T", " ")
             head = [when, *head, f"written in {facts['folder']} ({there} there)"]
     where = f" — {', '.join(head)}" if head else ""
-    return f"# Note {number}{where}\n\n{text.strip()}\n"
+    text = text.strip()
+    if task:
+        quoted = "\n".join(f"> {line}" for line in text.splitlines())
+        text = f"{TASK_NOTE.format(task=task)}\n\n{quoted}"
+    return f"# Note {number}{where}\n\n{text}\n"
 
 
 def _command(use: Model, task: str, answer: Path, resume: str) -> list[str]:
