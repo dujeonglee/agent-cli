@@ -142,6 +142,37 @@ class TestDone:
         )
         assert _tidy("new") == (0, "Tidied new: 1 note. New `p.md`.")
 
+    def test_a_new_index_line_without_its_hyphen_is_refused(
+        self, box, monkeypatch, tmp_path
+    ):
+        """목차가 아직 없으면 모델이 따라 쓸 줄이 없다 — 줄의 모양은 지시문만 말한다."""
+        folder = wiki.folder_of("new")
+        wiki.leave_note(folder, "one", session="")
+        [note] = wiki.notes(folder)
+        _fake(
+            monkeypatch,
+            tmp_path,
+            "w('p.md', 'p'); w('index.md', '`p.md` — read p'); done('ok')",
+        )
+        assert _tidy("new") == (
+            1,
+            (
+                "Could not tidy new: index.md has no line for p.md. Stopped at note 1 "
+                f"of 1 (`inbox/{note.name}`): 0 done, 1 kept."
+            ),
+        )
+        assert wiki.pages(folder) == [] and wiki.notes(folder) == [note]
+
+    def test_the_form_of_an_index_line(self):
+        """지시문이 보이는 목차 줄의 틀."""
+        index = wiki_tidy.query().split("\nIndex\n")[1]
+        assert index.startswith(
+            "- `index.md` has one line for each page and nothing else, in this form:\n"
+            "- `<page>.md` — read before <when a later task needs this page>: "
+            "<what the page holds>\n"
+            "- The line says when to read the page. "
+        )
+
     def test_a_note_that_arrives_meanwhile_stays(self, box, monkeypatch, tmp_path):
         late = box / "inbox" / "2099-01-01-00000000.md"
         _fake(monkeypatch, tmp_path, f"w({str(late)!r}, 'late')\n{GOOD}")
