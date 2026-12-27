@@ -218,6 +218,11 @@ class AgentLoop:
                 and tool_name not in tools_list
             ):
                 tools_list = [*tools_list, tool_name]
+        # 꺼진 도구 (노브 `tools_off`) — 이 루프가 가졌을 것에서 뺀다. 자원·짝 판정 뒤라 여기 남은 이름이 곧 "원래 가진 것"
+        # 이고, `kind.tools or 전부` 뒤라 다 꺼도 전부로 되돌아가지 않는다. 뺀 이름은 시스템 프롬프트의 절이 말한다.
+        off = ports.tools_off()
+        tools_off = [t for t in tools_list if t in off]
+        tools_list = [t for t in tools_list if t not in off]
         # ``tool_help`` (v10.109.0) — 지연 도구(``Tool.deferred``)가 **남은** 루프에만.
         # 판정은 위의 게이트·짝 탑재가 끝난 목록으로 한다(지연 도구도 거기서 빠지거나
         # 붙는다). ``force_mount`` 라 그런 루프면 allowed-tools 와 무관하게 붙는다.
@@ -249,6 +254,7 @@ class AgentLoop:
         self._config = LoopConfig(
             kind=kind,
             tools_list=tools_list,
+            tools_off=tools_off,
             skill_stack=skill_stack,
             agent_stack=agent_stack,
         )

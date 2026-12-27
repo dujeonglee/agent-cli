@@ -21,6 +21,7 @@ PATH_NOT_ONE = (
 
 class ViewVideoTool(ViewMediaTool):
     name = "view_video"
+    group = "Files"
     kind = "video"
     description = (
         "Show a video file to you. An MP4, MOV, WebM or MKV file is attached to this "

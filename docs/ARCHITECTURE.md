@@ -384,10 +384,10 @@ agent-cli.py                 하위 호환 래퍼 — `agent_cli.main.app` 실�
 | 7 | `__main__` |
 | 6 | `harness/` · `main` · `pump` · `runtime` · `setup` · `skills/` · `web/` |
 | 5 | `context/` · `loop/` · `prompts/` · `providers/` · `recovery/` · `subagent/` (한 묶음) |
-| 4 | `command_dispatch` · `dialects/` · `hooks/` · `mcp/` |
+| 4 | `command_dispatch` · `dialects/` · `hooks/` · `knobs` · `mcp/` |
 | 3 | `confirm` · `render/` · `tools/` (한 묶음) |
 | 2 | `actor` · `config` · `instance_file` · `memory` · `schedule/` · `session/` · `snapshot` · `verbose` · `wake` |
-| 1 | `browser` · `code_index/` · `fsio` · `jobs` · `knobs` · `main_input` · `media` · `monitor/` · `snapshot_nested` · `terminate` · `web_sources` |
+| 1 | `browser` · `code_index/` · `fsio` · `jobs` · `main_input` · `media` · `monitor/` · `snapshot_nested` · `terminate` · `web_sources` |
 | 0 | `agent_icon` · `agents/` · `command_table` · `constants` · `ctrl_c` · `extras` · `images` · `item_ids` · `model_check` · `net_errors` · `osdep/` · `paths` · `post/` · `resource_loader` · `session_slots` · `thinking_tags` · `token_estimator` · `video` |
 
 묶음은 둘이다. 줄마다 묶음 안의 모듈 수준 import 를 적는다(`→`).
@@ -509,7 +509,7 @@ class ParsedTurn:              # 응답 하나
 
 - **광고 조건 `requires_handler`**: 루프에 그 자원이 없으면 도구가 프롬프트에서 빠진다(예: `ask`→`questions`, `browser`→`browser`, `snapshot`→`snapshot`, `view_image`→`vision`, `view_video`→`video`, `run_skill`→`skills`, `wait`→`wake`, `reply`→`message_handler`, `say`→`enqueue_user_message` — 사람의 말을 받는 main 만 그 포트를 단다).
   세션 자원은 `loop.ports.browser_resource`·`snapshot_resource`·`skills_resource` 가 답한다.
-  노브 `ask` 가 꺼져 있으면 `LoopPorts.handler_resources` 가 `questions` 를 주지 않는다 — `ask` 만 빠지고, 같은 포트로 읽는 `reply` 와 장부는 그대로다. 그래도 불린 `ask` 는 `TurnDispatcher._op_ask` 가 거절하고, 시스템 프롬프트에 `No Questions` 절이 실린다(판정은 셋 다 `LoopPorts.may_ask`).
+  꺼진 도구(노브 `tools_off`)는 `AgentLoop.__init__` 이 목록에서 빼고 뺀 이름을 `LoopConfig.tools_off` 에 남긴다. 시스템 프롬프트의 `Tools Switched Off` 절이 그것을 읽고, 그래도 부르면 `TurnDispatcher._dispatch_op` 이 맨 앞에서 거절한다. 스킬에는 빼기 전의 목록이 간다(`Caller.from_loop`).
 - **지연 설명 `deferred`**: 지연 도구는 프롬프트에 한 줄 요약과 인자 뼈대만 싣고, 전문은 `tool_help` 가 관찰로 준다 (docs/tool-help/DESIGN.md).
 - **`RunContext`** (frozen): 루프가 도구 호출마다 아는 값(`session_dir`·`oversized_cap` 등)을 한 객체로 넘긴다. `ToolBridge._run_ctx()` 가 단일 생성점이다.
 - **가상 도구** (`tools/virtual.py`): `complete`·`say`·`wait`·`ask`·`message`·`reply`·`run_skill` 은 스키마만 있고 루프가 이름으로 가로채 처리한다.
@@ -696,7 +696,7 @@ fork 모드 서브에이전트는 부모의 history.jsonl 과 compaction.json �
 | `snapshot` | `tools/snapshot_tool.py` | 지연 설명 · `snapshot` — 저장소가 섰을 때만 |
 | `history` | `tools/history.py` | 지연 설명 — 세션 기록을 SQL 로 |
 | `memory` | `tools/memory_tool.py` | 지연 설명 |
-| `ask` | `tools/virtual.py` | 가상 · `questions` — 노브 `ask` 가 켜져 있을 때만 |
+| `ask` | `tools/virtual.py` | 가상 · `questions` |
 | `message` | `tools/virtual.py` | 가상 · 지연 설명 · `message_handler` — main·에이전트 모두(요청·통지) |
 | `reply` | `tools/virtual.py` | 가상 · 지연 설명 · `message_handler` |
 | `agent` | `tools/agent_tool.py` | 지연 설명 — 모드 run·spawn·status·resume·kill, 실행은 `subagent/agent_modes.py::tool_agent`(run 은 `subagent/run_agent.py`) |
@@ -1020,7 +1020,7 @@ Skills               run_skill 이 있을 때만
 Agent Profiles       agent 가 있을 때만
 Live Agents          상주 에이전트에게 주는 로스터가 있을 때만
 Reply Discipline     (Live Agents 와 함께)
-No Questions         노브 `ask` 가 꺼진 세션에만 — 묻지 말고 기본값을 골라 일하고 가정을 적으라
+Tools Switched Off   꺼진 도구(노브 `tools_off`) 중 이 루프가 가졌을 것과, 도구마다 대신 할 일 — 뺀 것이 있을 때만
 Environment          작업 디렉터리·플랫폼 — 날짜는 일부러 뺀다(자정마다 프리픽스가 깨진다)
 Context Recovery     세션이 있고 history 도구가 있을 때만
 Directives           DIRECTIVE.md 의 해당 청중(main / agents) 몫
@@ -1115,7 +1115,7 @@ SIGTERM(보드가 방을 끌 때)은 `run`·`web` 모두 같은 정리(`close_se
 
 ### 12.2 새 도구 추가
 
-1. `tools/<name>.py` 에 `Tool` 하위 클래스 — `name`·`description`·`parameters`·`_run(args, *, ctx=None) -> ToolResult`. 필요하면 `requires_handler`·`deferred`·`render_oversized`.
+1. `tools/<name>.py` 에 `Tool` 하위 클래스 — `name`·`description`·`parameters`·`_run(args, *, ctx=None) -> ToolResult`. 필요하면 `requires_handler`·`deferred`·`render_oversized`. 사람이 끄는 것(노브 `tools_off`)은 `group`(화면의 묶음), `when_off`(꺼지면 대신 할 일), `can_switch_off`.
 2. `tools/registry.py::_ALL_TOOLS` 의 알맞은 자리에 인스턴스 하나(순서가 곧 프롬프트 순서).
 3. 루프가 가로채야 하는 가상 도구면 `tools/virtual.py` 에 스키마를 두고 `loop/dispatch.py` 에서 이름으로 처리한다.
 4. 모델이 받는 설명이 바뀌므로 `python -m agent_cli.prompts.inventory` 로 확인하고, 표기 가드(`tests/test_prompt_notation.py`)를 지킨다.

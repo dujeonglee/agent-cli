@@ -17,14 +17,11 @@ import hashlib
 import re
 from typing import Any
 
+from agent_cli.constants import MCP_PREFIX
 from agent_cli.mcp.client import McpCallStopped, McpCallTimedOut, McpClientManager
 from agent_cli.paths import display_path
 from agent_cli.tools.base import Tool
 from agent_cli.tools.result import ToolResult
-
-#: Every MCP tool name starts with this — a hook matcher or an
-#: ``allowed-tools`` reader can tell an MCP tool from a built-in by name alone.
-MCP_PREFIX = "mcp__"
 
 #: Function-name limit of the OpenAI and Anthropic tool APIs.
 _NAME_MAX = 64
@@ -63,6 +60,8 @@ class McpTool(Tool):
     participates in ``infer_action`` dropped-name recovery). No prefix is
     added or expected — same mechanism as virtual tools.
     """
+
+    group = "MCP"
 
     def __init__(
         self,

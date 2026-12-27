@@ -825,8 +825,8 @@ def _runtime_texts(dialect) -> list[dict]:
     from agent_cli.constants import AUDIT_REQUEST, RESTART_NOTICE
     from agent_cli.context.manager import _OBS_COMPLETE_NUDGE
     from agent_cli.loop.dispatch import (
-        ASK_REFUSED_SWITCHED_OFF,
         BATCH_OP_SKIPPED_NOTE,
+        TOOL_REFUSED_SWITCHED_OFF,
     )
     from agent_cli.prompts.session_state import (
         COMPACTION_NOTICE,
@@ -835,7 +835,7 @@ def _runtime_texts(dialect) -> list[dict]:
         SESSION_STATE_HEADER,
         TAIL_BOUNDARY,
     )
-    from agent_cli.prompts.system_prompt import NO_QUESTIONS_SECTION
+    from agent_cli.prompts.system_prompt import switched_off_section
     from agent_cli.recovery.common_recovery import format_action_loop_intervention
     from agent_cli.recovery.dialect_recovery import (
         format_no_action_retry,
@@ -898,14 +898,17 @@ def _runtime_texts(dialect) -> list[dict]:
             BATCH_OP_SKIPPED_NOTE,
         ),
         (
-            "no_questions_section",
-            "System prompt section before Environment, when the `ask` knob is off",
-            NO_QUESTIONS_SECTION,
+            "tools_switched_off_section",
+            "System prompt section before Environment, when the person switched off tools this loop would have",
+            switched_off_section(["ask", "agent", "schedule"]),
         ),
         (
-            "ask_refused_switched_off",
-            "`ask` was called while the `ask` knob is off",
-            ASK_REFUSED_SWITCHED_OFF,
+            "tool_refused_switched_off",
+            "A switched-off tool was called (each tool carries its own last sentence)",
+            "\n".join(
+                TOOL_REFUSED_SWITCHED_OFF.format(name=n, when_off=TOOLS[n].when_off)
+                for n in ("agent", "ask")
+            ),
         ),
         (
             "oversized_retry_hint",

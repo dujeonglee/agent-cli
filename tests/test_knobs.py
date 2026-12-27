@@ -176,7 +176,7 @@ def _renderer():
 class _Registry:
     def __init__(self):
         self.max_agents = 10
-        self.may_ask = True
+        self.tools_off = ()
 
     def set_max_agents(self, v):
         self.max_agents = max(0, int(v))
@@ -611,13 +611,16 @@ class TestKnobsCommand:
                 "env",
                 "kind",
                 "choices",
+                "choice_groups",
                 "default",
                 "min",
                 "max",
                 "off",
                 "ui",
             } == set(row)
-            assert row["kind"] in ("text", "choice", "bool", "number", "duration")
+            assert row["kind"] in (
+                *("text", "choice", "bool", "number", "duration", "list"),
+            )
         by = {k["name"]: k for k in spec}
         assert (
             by["model"]["short"] == "-m" and by["model"]["ui"]["control"] == "options"

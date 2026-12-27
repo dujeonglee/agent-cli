@@ -41,6 +41,7 @@ AGENT_MODES: dict[str, AgentMode] = {
 
 class AgentTool(Tool):
     name = "agent"
+    group = "People and agents"
     #: 지연 (v10.110.0, docs/tool-help/DESIGN.md D1) — 프롬프트엔 이 한 줄과 인자 뼈대,
     #: 전문은 `tool_help`.
     deferred = True

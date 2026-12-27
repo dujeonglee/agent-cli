@@ -32,17 +32,19 @@ from typing import Any
 from agent_cli.constants import (
     COMPACTION_RATIO_MAX,
     COMPACTION_RATIO_MIN,
+    MCP_PREFIX,
     SAMPLING_RANGES,
     STREAM_IDLE_TIMEOUT_MAX_S,
     STREAM_IDLE_TIMEOUT_MIN_S,
     STREAM_MAX_ATTEMPTS_MAX,
 )
+from agent_cli.tools.registry import TOOLS
 
 # ── 종류 — 문자열 ↔ 값 ───────────────────────────────────────────────────
 
 
 class Kind:
-    """노브 값의 종류: 파싱·검증·표시. 하위 클래스 셋뿐이다."""
+    """노브 값의 종류: 파싱·검증·표시. 하위 클래스마다 한 모양이다."""
 
     #: CLI 에서 값 없는 스위치 쌍(`--x/--no-x`)으로 받을지.
     is_flag = False
@@ -69,6 +71,10 @@ class Kind:
         return {"min": lo, "max": hi, "off": self.off}
 
     def choices(self) -> tuple[str, ...] | None:
+        return None
+
+    def choice_groups(self) -> dict[str, list[str]] | None:
+        """화면이 묶어 그릴 이름들 ``{제목: [이름]}`` — 묶음이 없는 종류는 None."""
         return None
 
     def describe(self) -> str:
@@ -106,6 +112,41 @@ class Choice(Kind):
 
     def describe(self) -> str:
         return "|".join(self._choices)
+
+
+class List(Kind):
+    """끌 도구의 이름을 쉼표로 이은 글 — CLI·env·API·status.json 이 한 모양이다. 빈 글은 "꺼진 것 없음".
+
+    ``mcp__`` 로 시작하는 이름은 연결과 상관없이 받는다: 플래그를 읽을 때는 아직 서버에 붙기 전이고, 서버 하나가 안 붙은 날
+    세션이 뜨지 못하면 안 된다(없는 도구는 꺼진 것과 같다)."""
+
+    ALWAYS_ON = "Always on"
+
+    def parse(self, text: Any) -> str:
+        names = [n.strip() for n in str(text).split(",") if n.strip()]
+        for name in names:
+            tool = TOOLS.get(name)
+            if tool is None and not name.startswith(MCP_PREFIX):
+                raise ValueError(f"unknown tool `{name}`.")
+            if tool is not None and not tool.can_switch_off:
+                raise ValueError(f"`{name}` cannot be switched off.")
+        return ",".join(dict.fromkeys(names))
+
+    def choices(self) -> tuple[str, ...]:
+        """끌 수 있는 도구 — 이 컴퓨터·모델에 지금 없는 것(브라우저·그림)도 든다."""
+        return tuple(n for n, t in TOOLS.items() if t.can_switch_off)
+
+    def choice_groups(self) -> dict[str, list[str]]:
+        """제목은 도구가 스스로 적은 것(`Tool.group`), 끌 수 없는 것은 맨 뒤 한 묶음."""
+        out: dict[str, list[str]] = {}
+        for name, tool in TOOLS.items():
+            if tool.can_switch_off:
+                out.setdefault(tool.group, []).append(name)
+        out[self.ALWAYS_ON] = [n for n, t in TOOLS.items() if not t.can_switch_off]
+        return out
+
+    def describe(self) -> str:
+        return "name,name"
 
 
 class Bool(Kind):
@@ -389,18 +430,15 @@ def _grammar_note(s: KnobSession) -> str:
     return "No grammar is sent in this session."
 
 
-def _ask_set(s: KnobSession, v: bool) -> bool:
-    s.registry.may_ask = v
+def _tools_off_set(s: KnobSession, v: str) -> str:
+    s.registry.tools_off = tuple(n for n in v.split(",") if n)
     return v
 
 
-def _ask_note(s: KnobSession) -> str:
-    if s.registry.may_ask:
-        return "Agents can ask you questions; they wait in the question tray."
-    return (
-        "No agent can ask you a question. One that is already open can still be "
-        "answered or closed."
-    )
+def _always_on() -> str:
+    """끌 수 없는 도구를 도움말에 적는 말 — 이름은 도구가 스스로 적은 것(`Tool.can_switch_off`)에서."""
+    *head, last = [n for n, t in TOOLS.items() if not t.can_switch_off]
+    return f"{', '.join(head)} and {last}"
 
 
 def _auditor_badge(s: KnobSession) -> str:
@@ -771,24 +809,31 @@ KNOBS: tuple[Knob, ...] = (
         on=lambda s: bool(s.renderer.auto_approve),
     ),
     Knob(
-        name="ask",
+        name="tools_off",
         owner="registry",
-        flag="--ask",
-        env="AGENT_CLI_ASK",
-        label="Questions",
+        flag="--tools-off",
+        env="AGENT_CLI_TOOLS_OFF",
+        label="Tools",
         help=(
-            "Whether agents in this session can ask you questions. Off: a call to "
-            "ask is refused at once, and from the next run the tool is not "
-            "offered. Messages between agents are unchanged. Default on."
+            "Tools switched off for this session, as a comma-separated list (for "
+            "example ask,agent). A call to one is refused at once; the tool list "
+            f"changes from the next run. {_always_on()} cannot be switched off. "
+            "Default: none."
         ),
-        kind=Bool(),
-        default=True,
-        get=lambda s: s.registry.may_ask,
-        set=_ask_set,
-        ui=KnobUI(icon="🙋", choice_labels={"off": "off", "on": "on (default)"}),
-        badge=lambda s: "on" if s.registry.may_ask else "off",
-        note=_ask_note,
-        on=lambda s: s.registry.may_ask,
+        kind=List(),
+        default="",
+        get=lambda s: ",".join(s.registry.tools_off),
+        set=_tools_off_set,
+        ui=KnobUI(icon="🧰"),
+        badge=lambda s: (
+            f"{len(s.registry.tools_off)} off" if s.registry.tools_off else "all on"
+        ),
+        note=lambda s: (
+            "Switched-off tools are not shown to the model. A tool that is off can "
+            "still be reached another way — with shell on, files can be changed by "
+            "commands."
+        ),
+        on=lambda s: bool(s.registry.tools_off),
     ),
     Knob(
         name="auditor",
@@ -831,6 +876,7 @@ def web_state(knob: Knob, session: KnobSession) -> dict:
         "env": knob.env,
         "kind": type(knob.kind).__name__.lower(),
         "choices": knob.kind.choices(),
+        "choice_groups": knob.kind.choice_groups(),
         "default": knob.default,
         **knob.kind.limits(),
         "available": available,
@@ -890,6 +936,7 @@ def table_spec() -> list[dict]:
             "env": k.env,
             "kind": type(k.kind).__name__.lower(),
             "choices": list(k.kind.choices() or ()) or None,
+            "choice_groups": k.kind.choice_groups(),
             "default": k.default,
             **k.kind.limits(),
             # 묶음 노브(🧠 사고·노력, ⏳ 한도·시도)의 아이콘은 묶음 것 — 바깥(보드)은

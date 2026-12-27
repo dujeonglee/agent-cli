@@ -1,5 +1,9 @@
 """Shared constants for agent-cli."""
 
+#: Every MCP tool name starts with this — a hook matcher, an ``allowed-tools``
+#: reader or the `tools_off` knob can tell an MCP tool from a built-in by name alone.
+MCP_PREFIX = "mcp__"
+
 # ── Timeout values (seconds) ──────────────────
 SHELL_COMMAND_TIMEOUT = 30
 # LLM request timeout as a requests ``(connect, read)`` tuple.

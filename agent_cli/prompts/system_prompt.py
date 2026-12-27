@@ -26,7 +26,7 @@ from agent_cli.dialects import get as _get_dialect
 from agent_cli.fsio import atomic_write_text
 from agent_cli.providers.capabilities import ModelCapabilities
 from agent_cli.subagent.agents_state import WAITING
-from agent_cli.tools.registry import get_tool_descriptions
+from agent_cli.tools.registry import TOOLS, get_tool_descriptions
 
 
 def _rai_prefixed(dialect, tool_name: str, action_input: dict) -> str:
@@ -248,7 +248,7 @@ def function_schemas_for(
     목록을 만든다 — 같은 도구 집합·같은 설명 오버라이드·같은 파라미터 오버라이드·
     같은 인라인 가이드(전문, NATIVE.md N1). 프롬프트가 가르치는 것과 요청이
     싣는 것이 어긋나지 않게 한 함수에서 나온다."""
-    from agent_cli.tools.registry import TOOLS, effective_tool_names, tool_view
+    from agent_cli.tools.registry import effective_tool_names, tool_view
 
     guides = _build_tool_inline_guides(active_tools, dialect, ask_guide=ask_guide)
     out: list[dict] = []
@@ -286,7 +286,7 @@ def tool_guide_text(
     """도구 하나의 **전문** — 이 루프의 ``## Available Tools`` 에 지연 없이 실렸을 블록
     그대로 (v10.109.0). `tool_help` 의 결과와 A5 자동 전문의 출처(루프가
     ``RunContext.tool_guide`` 로 묶는다). 모르는 이름이면 None."""
-    from agent_cli.tools.registry import TOOLS, render_tool_block
+    from agent_cli.tools.registry import render_tool_block
 
     if TOOLS.get(name) is None:
         return None
@@ -464,10 +464,19 @@ its own answer back; never let one end silently:
    an acknowledgement; use it, and `complete` when nothing else remains."""
 
 
-# 노브 `ask` 를 끈 세션의 모든 루프에 (v10.195.0) — 실측한 글자 그대로다. 도구만 빼면 정보가 모자란 과제를 "할 수 없다"
-# 로 끝내는 런이 남는다(docs/knobs/DESIGN.md §9).
-NO_QUESTIONS_SECTION = """## No questions to the person
-You cannot ask the person in this session. When something you need has not been decided, choose a reasonable default, do the work, and say what you assumed in your result."""
+_SWITCHED_OFF_HEAD = """## Tools switched off
+These tools are switched off for this session. Text here may still tell you to use them."""
+
+
+def switched_off_section(names: list[str]) -> str:
+    """꺼져서 이 루프에서 뺀 도구를 알리는 절 (노브 `tools_off`). 프롬프트의 다른 문장은 그대로라 그 도구를 쓰라고 할 수 있다.
+    이름은 등록 순서, 같은 `Tool.when_off` 는 한 줄로 모은다."""
+    by_sentence: dict[str, list[str]] = {}
+    for name, tool in TOOLS.items():
+        if name in names:
+            by_sentence.setdefault(tool.when_off, []).append(f"`{name}`")
+    lines = [f"- {', '.join(ns)} — {when_off}" for when_off, ns in by_sentence.items()]
+    return "\n".join([_SWITCHED_OFF_HEAD, *lines])
 
 
 def build_peer_roster_intro() -> str:
@@ -500,7 +509,7 @@ def build_system_prompt_sections(
     max_depth: int = 0,
     peer_agents_section: str = "",
     ask_guide: bool = False,
-    may_ask: bool = True,
+    tools_off: list[str] | tuple[str, ...] = (),
 ) -> list[tuple[str, str]]:
     """Build the system prompt as an ordered list of ``(name, text)`` sections.
 
@@ -591,9 +600,8 @@ def build_system_prompt_sections(
         sections.append(("Reply Discipline", discipline))
 
     # ── Recency: passive reference → active rules → immediate constraint ──
-    # 조건은 노브(`LoopPorts.may_ask`)다 — `ask` 가 도구 목록에 없다는 것만으로는 싣지 않는다(프로파일이 뺐을 수 있다).
-    if not may_ask:
-        sections.append(("No Questions", NO_QUESTIONS_SECTION))
+    if tools_off:
+        sections.append(("Tools Switched Off", switched_off_section(tools_off)))
     sections.append(("Environment", _build_environment_section()))
 
     # Context Recovery Guide (replaces session_id + git context)

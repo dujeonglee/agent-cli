@@ -39,6 +39,8 @@ class LoopConfig:
     kind: LoopKind
     #: 게이트(깊이·자원·짝 탑재·지연)를 거친 도구 목록 — 프롬프트·스키마·디스패치가 같은 것을 본다.
     tools_list: list
+    #: 이 루프가 가졌을 도구 중 꺼져서 뺀 것 (노브 `tools_off`) — 시스템 프롬프트의 절이 싣는다.
+    tools_off: list
     #: 들어온 스택 + 자기 이름 (재귀 방지).
     skill_stack: list
     agent_stack: list

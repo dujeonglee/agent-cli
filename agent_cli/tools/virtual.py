@@ -21,6 +21,7 @@ from agent_cli.tools.result import ToolResult
 
 class CompleteTool(Tool):
     name = "complete"
+    can_switch_off = False
     terminal = True  # 턴 종결 (T3 선언화 — dispatch 가 이 속성으로 flush/종료)
     # result 가 답으로 전달되는 유일한 글이다 — 호출 밖에 쓴 산문은 화면에 접혀
     # 보일 뿐 답이 아니고, 서브에이전트의 호출자는 result 만 받는다. 그래서 결과와
@@ -84,6 +85,7 @@ class SayTool(Tool):
     요청은 ``reply`` 로만 답한다. 디스패치가 가로챈다 — ``_run`` 은 안 불린다."""
 
     name = "say"
+    group = "People and agents"
     #: 사람이 있는 루프(main)에만 — 사람의 말을 입력 큐에 넣는 포트(``LoopPorts.enqueue_user_message``)가 있는 루프.
     #: 그 포트는 main 종류에만 있고 일회용·상주 에이전트, 스킬·하니스 작업 런에는 없다.
     requires_handler = "enqueue_user_message"
@@ -155,6 +157,7 @@ class WaitTool(Tool):
     (`dispatch._op_wait`) — ``_run`` 은 안 불린다."""
 
     name = "wait"
+    can_switch_off = False
     terminal = True
     #: 깨울 길이 있는 루프에만 (`LoopPorts.wakeable`) — 스킬 런은 결과가
     #: 호출자에게 돌아가므로 "기다린다" 가 성립하지 않는다.
@@ -190,6 +193,11 @@ class WaitTool(Tool):
 
 class AskTool(Tool):
     name = "ask"
+    group = "People and agents"
+    when_off = (
+        "Choose a reasonable default, do the work, and say what you assumed in your "
+        "result."
+    )
     # 질문 포트가 있는 루프에만 — main·에이전트·스킬 런(6b). 묻고 나서 `wait` 로 기다릴 수 있는 루프와 같다
     requires_handler = "questions"
     # 누가 묻든 한 설명 — 질문을 올리고 바로 돌아온다. 묻고 나서 어디로 가나는 질문이 열린 동안 꼬리가 말한다(6a).
@@ -227,6 +235,7 @@ class AskTool(Tool):
 
 class MessageTool(Tool):
     name = "message"
+    can_switch_off = False
     #: 지연 (v10.110.0, docs/tool-help/DESIGN.md D1) — 프롬프트엔 이 한 줄과 인자 뼈대,
     #: 전문은 `tool_help`.
     deferred = True
@@ -289,6 +298,7 @@ class ReplyTool(Tool):
     류의 ack 가 정확히 거기서 새어 나온다(사용자 결정)."""
 
     name = "reply"
+    can_switch_off = False
 
     #: 지연 (v10.110.0, docs/tool-help/DESIGN.md D1) — 프롬프트엔 이 한 줄과 인자 뼈대,
 
@@ -335,6 +345,7 @@ class ReplyTool(Tool):
 
 class RunSkillTool(Tool):
     name = "run_skill"
+    group = "People and agents"
     terminal = True  # 턴 종결 (complete 와 동형 — flush 후 디스패치)
     depth_gated = True  # 결합 깊이 상한에서 제거 (스킬도 depth 계수)
     requires_handler = "skills"  # 모델이 부를 수 있는 스킬이 없으면 광고하지 않는다
