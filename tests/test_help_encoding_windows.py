@@ -40,8 +40,8 @@ def test_top_level_help_through_a_pipe(env):
     assert r.returncode == 0, r.stderr.decode("utf-8", "replace")
     out = r.stdout.decode("utf-8", errors="strict")
     assert "—" in out and "Usage:" in out
-    # 끊기지 않았다 — 맨 마지막 명령(`mcp`, 마지막에 붙인 하위 앱)이 끝자락에 있다. 상자 글자는 OS 마다 다르다
-    assert "mcp" in out[-400:]
+    # 끊기지 않았다 — 맨 마지막 명령(`wiki`, 마지막에 붙인 하위 앱)이 끝자락에 있다. 상자 글자는 OS 마다 다르다
+    assert "wiki" in out[-400:]
 
 
 @pytest.mark.parametrize(
