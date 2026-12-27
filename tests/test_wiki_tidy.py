@@ -164,12 +164,13 @@ class TestDone:
         assert wiki.pages(folder) == [] and wiki.notes(folder) == [note]
 
     def test_the_form_of_an_index_line(self):
-        """지시문이 보이는 목차 줄의 틀."""
+        """지시문이 보이는 목차 줄의 틀 — 규칙의 불릿 하나로 두면 모델이 ``- `` 를 줄의 것이 아니라고 읽는다."""
         index = wiki_tidy.query().split("\nIndex\n")[1]
         assert index.startswith(
-            "- `index.md` has one line for each page and nothing else, in this form:\n"
-            "- `<page>.md` — read before <when a later task needs this page>: "
-            "<what the page holds>\n"
+            "- `index.md` has one line for each page and nothing else. Each line "
+            "is a list item that starts with a hyphen, in this form:\n\n"
+            "    - `<page>.md` — read before <when a later task needs this page>: "
+            "<what the page holds>\n\n"
             "- The line says when to read the page. "
         )
 
@@ -323,7 +324,8 @@ class TestAskedOnceMore:
         assert second == (
             "[77] The wiki cannot be saved yet: sub/d.md is in "
             "a subfolder; index.md has no line for c.md. Every page in this folder needs "
-            "one line in `index.md`, every line has to name a page that exists, and a "
+            "one line in `index.md` that starts with a hyphen and then the page's file "
+            "name in backticks, every line has to name a page that exists, and a "
             "page may not be in a subfolder. Fix this and leave the rest as it is. To "
             "remove a file, write it with empty content. Then call `complete` again."
         )
