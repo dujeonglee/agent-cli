@@ -56,7 +56,7 @@ Agent-CLI는 on-premise LLM을 위한 모듈형 에이전트 CLI입니다. ReAct
 agent_cli/
 ├── __init__.py              패키지 버전(`__version__`) 한 줄
 ├── __main__.py              `python -m agent_cli` 진입점 — 콘솔 스크립트와 같은 `main.main`(표준 입출력부터 맞춘다)
-├── main.py                  typer CLI — `run`·`web`·`setup`·`mcp`·`knobs`·`sessions`·`stats`·`update` 명령
+├── main.py                  typer CLI — `run`·`web`·`setup`·`mcp`·`wiki`·`knobs`·`sessions`·`stats`·`update` 명령
 ├── command_dispatch.py      `@agent`·`/skill` 명령 디스패치 — `try_dispatch_agent_or_skill` 와 `_dispatch_*` 보조들
 ├── runtime.py               run/web 세션 조립(`SessionSpec`→stores→owners→`wire_session`)·정리, `MainLoop`
 ├── wake.py                  한 주소를 무엇이 깨우나(`wake_items` — 에이전트 몫은 장부·명단 사본 `WakeFacts` 의 순수 함수, 고리 찾기 `parked_view`)·체크인 알림·메일 → 레코드·`release_owner`, 루프의 우편 창구 `Mailbox`(포트 `mailbox`)
@@ -82,6 +82,8 @@ agent_cli/
 ├── video.py                 영상 종류에 고유한 것 — 형식 판정(파일 머리), 자리표시·크기 표기, 못 받는 모델의 줄, 공급자 조각 모양 표 (docs/vision/DESIGN.md §16)
 ├── media.py                 매체 입력 — 종류 표 `KINDS`, 참조 `MediaRef`·보관본(`.agent-cli/media/`)·올리기·공급자 경계 `expand` (docs/vision/DESIGN.md §14)
 ├── memory.py                세션 메모리 `memory.jsonl` — 압축·resume 를 넘기는 노트와 꼬리 색인 (docs/session-memory/DESIGN.md)
+├── wiki.py                  LLM wiki 의 폴더 `~/.agent-cli/wikis/<이름>/` — 이름의 규칙, 문서·메모·목차의 사실, 메모 쓰기, 묶음(`AGENT_CLI_WIKI_BUNDLE` — 흐름의 건 하나의 메모)
+├── wiki_tidy.py             정리(`agent-cli wiki tidy`) — 잠금, 메모마다 사본에서 도는 런 하나(별도 프로세스), 검사(어긋났거나 문서가 안 바뀌었으면 까닭마다 한 번 되묻는다), 통과한 문서만 옮기고 그 메모를 지운다
 ├── jobs.py                  백그라운드 작업 `JobRegistry` — `shell` `background` 의 자식 프로세스·로그·종료 통지 (docs/jobs/DESIGN.md)
 ├── snapshot.py              워크스페이스 git 그림자 저장소 스냅샷 `GitSnapshot` (docs/snapshot/DESIGN.md)
 ├── snapshot_nested.py       하위 git 저장소의 기준점 기록·판정·비교 `NestedRepos`, 스냅샷 색인의 저장소 경계 — `snapshot` 만 import (§8·§9)
@@ -204,6 +206,7 @@ agent_cli/
 │   ├── agent_tool.py        `agent` — 스키마·의미 검증(실행은 `subagent/agent_modes.py`)
 │   ├── history.py           `history` — 세션 기록을 SQL 로 조회
 │   ├── memory_tool.py       `memory` — 세션 메모리 add·get·update·delete
+│   ├── wiki_note.py         `wiki_note` — 뒤에 올 일을 위한 메모 하나를 wiki 의 `inbox/`(묶음이면 그 폴더)에
 │   ├── code_index.py        `code_index` — `agent_cli.code_index` 패키지의 도구 표면, 색인 DB 는 `with _ensure_index()` 로만 열고 블록을 나오면 닫는다
 │   └── tool_help.py         `tool_help` — 지연 도구 하나의 전문을 관찰로
 ├── monitor/                 조건 → 보고 감시 (docs/monitor/DESIGN.md)
@@ -384,9 +387,10 @@ agent-cli.py                 하위 호환 래퍼 — `agent_cli.main.app` 실�
 | 7 | `__main__` |
 | 6 | `harness/` · `main` · `pump` · `runtime` · `setup` · `skills/` · `web/` |
 | 5 | `context/` · `loop/` · `prompts/` · `providers/` · `recovery/` · `subagent/` (한 묶음) |
+| 5 | `wiki_tidy` |
 | 4 | `command_dispatch` · `dialects/` · `hooks/` · `knobs` · `mcp/` |
 | 3 | `confirm` · `render/` · `tools/` (한 묶음) |
-| 2 | `actor` · `config` · `instance_file` · `memory` · `schedule/` · `session/` · `snapshot` · `verbose` · `wake` |
+| 2 | `actor` · `config` · `instance_file` · `memory` · `schedule/` · `session/` · `snapshot` · `verbose` · `wake` · `wiki` |
 | 1 | `browser` · `code_index/` · `fsio` · `jobs` · `main_input` · `media` · `monitor/` · `snapshot_nested` · `terminate` · `web_sources` |
 | 0 | `agent_icon` · `agents/` · `command_table` · `constants` · `ctrl_c` · `extras` · `images` · `item_ids` · `model_check` · `net_errors` · `osdep/` · `paths` · `post/` · `resource_loader` · `session_slots` · `thinking_tags` · `token_estimator` · `video` |
 
@@ -696,6 +700,7 @@ fork 모드 서브에이전트는 부모의 history.jsonl 과 compaction.json �
 | `snapshot` | `tools/snapshot_tool.py` | 지연 설명 · `snapshot` — 저장소가 섰을 때만 |
 | `history` | `tools/history.py` | 지연 설명 — 세션 기록을 SQL 로 |
 | `memory` | `tools/memory_tool.py` | 지연 설명 |
+| `wiki_note` | `tools/wiki_note.py` | `wiki` — wiki 를 가리킨 세션(노브 `wiki`)에만 · 강제 탑재 |
 | `ask` | `tools/virtual.py` | 가상 · `questions` |
 | `message` | `tools/virtual.py` | 가상 · 지연 설명 · `message_handler` — main·에이전트 모두(요청·통지) |
 | `reply` | `tools/virtual.py` | 가상 · 지연 설명 · `message_handler` |
@@ -910,7 +915,7 @@ OpenAIProvider 하나로 OpenAI·vLLM·LM Studio·omlx 를 `--base-url` 만 바�
 
 ## 8. 설정 시스템
 
-설정의 집은 하나씩이다 (`paths.py`, docs/config-scopes/DESIGN.md): 유저 `~/.agent-cli/` 에 `config.json`·`models.json`(머신 사실),
+설정의 집은 하나씩이다 (`paths.py`, docs/config-scopes/DESIGN.md): 유저 `~/.agent-cli/` 에 `config.json`·`models.json`(머신 사실)·`wikis/`(이름 붙은 wiki),
 프로젝트 `.agent-cli/` 에 `mcp.json`·`skills/`·`agents/`·`hooks/`·`hooks.json`·`DIRECTIVE.md`, 세션은 `paths.sessions_dir()`(`AGENT_CLI_SESSIONS_DIR` 로 옮길 수 있다).
 
 ### 8.0 config.json (모델 서버 표)
@@ -1023,6 +1028,7 @@ Reply Discipline     (Live Agents 와 함께)
 Tools Switched Off   꺼진 도구(노브 `tools_off`) 중 이 루프가 가졌을 것과, 도구마다 대신 할 일 — 뺀 것이 있을 때만
 Environment          작업 디렉터리·플랫폼 — 날짜는 일부러 뺀다(자정마다 프리픽스가 깨진다)
 Context Recovery     세션이 있고 history 도구가 있을 때만
+Wiki                 wiki 를 가리킨 세션(노브 `wiki`)만 — 문서의 목차(상한까지)와, 메모를 남기라는 한 줄
 Directives           DIRECTIVE.md 의 해당 청중(main / agents) 몫
 Execution Context    호출 스택이 있을 때만(서브에이전트·스킬) — 재귀 금지 목록
 ```

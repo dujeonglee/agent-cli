@@ -260,6 +260,7 @@ def make_config(
         kind=kind,
         tools_list=tools,
         tools_off=[],
+        wiki=None,
         skill_stack=list(skill_stack or []),
         agent_stack=list(agent_stack or []),
     )

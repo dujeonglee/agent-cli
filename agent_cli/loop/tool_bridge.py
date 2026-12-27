@@ -433,6 +433,7 @@ class ToolBridge:
                 tool_names=tuple(effective_tool_names(sorted(available))),
                 stopped=self.run_stopped,
                 agent_slots=self._agent_slots,
+                wiki=self.cfg.wiki,
             )
             self._run_ctx_cache = cached
         return cached

@@ -1866,6 +1866,80 @@ def mcp_remove(name: str = typer.Argument(..., help="server name")):
     raise typer.Exit(code=0 if McpWizard().remove(name) else 1)
 
 
+# ── agent-cli wiki ────────────────────────────────────────────
+wiki_app = typer.Typer(
+    name="wiki",
+    help="Look after the wikis in ~/.agent-cli/wikis (see 'agent-cli run --wiki').",
+    no_args_is_help=True,
+    add_completion=False,
+    pretty_exceptions_show_locals=False,  # 위 `app` 과 같은 이유 (v10.123.2)
+)
+app.add_typer(wiki_app, name="wiki")
+
+
+@wiki_app.command("list")
+def wiki_list():
+    """List the wikis: pages, notes waiting for the next tidy, last tidy."""
+    from rich.table import Table
+
+    from agent_cli import wiki
+
+    found = wiki.names()
+    if not found:
+        typer.echo(
+            "No wikis yet. The first note of 'agent-cli run --wiki <name>' makes one."
+        )
+        return
+    table = Table(show_header=True, header_style=C["accent"], box=None, pad_edge=False)
+    for col in ("wiki", "pages", "notes", "last tidy"):
+        table.add_column(col)
+    for name in found:
+        folder = wiki.folder_of(name)
+        table.add_row(
+            name,
+            str(len(wiki.pages(folder))),
+            str(len(wiki.notes(folder))),
+            wiki.last_tidy(folder) or "never",
+        )
+    console.print(table)
+
+
+@wiki_app.command("tidy")
+def wiki_tidy(
+    name: str = typer.Argument(..., help="wiki name"),
+    endpoint: str | None = typer.Option(
+        None, "--endpoint", help="Model server for this tidy, by name"
+    ),
+    model: str | None = typer.Option(None, "--model", "-m", help="Model for this tidy"),
+    thinking: str | None = typer.Option(
+        None, "--thinking", help="Thinking for this tidy: on | off (default off)"
+    ),
+):
+    """Work the waiting notes into the pages, oldest first, one model run for each.
+
+    The server, model and thinking come from the wiki's wiki.json unless given here
+    (--endpoint or --model replaces both the saved server and the saved model); without
+    either, the defaults of 'agent-cli run'. Nothing given here is saved. The last line
+    printed is the result.
+
+    Each run works on a copy of the wiki. The first note that fails stops the tidy: the
+    notes before it are in the pages, it and the rest are kept.
+
+    Exit status: 0 tidied or no notes were waiting, 1 stopped or not started, 2 no such wiki
+    or a bad wiki.json"""
+    from agent_cli.knobs import KNOB_BY_NAME
+    from agent_cli.wiki_tidy import tidy
+
+    if thinking is not None:
+        try:
+            thinking = KNOB_BY_NAME["thinking"].parse(thinking)
+        except ValueError as e:
+            raise typer.BadParameter(f"--thinking: {e}") from None
+    raise typer.Exit(
+        tidy(name, endpoint=endpoint, model=model, thinking=thinking, say=typer.echo)
+    )
+
+
 @app.command()
 def endpoints():
     """List the saved model servers (name, provider, host; the default is marked).

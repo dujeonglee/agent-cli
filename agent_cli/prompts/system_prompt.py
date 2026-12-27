@@ -3,11 +3,12 @@
 Layout (optimized for LLM attention):
   Primacy  — Role, Context Discipline, Task Guidelines, Format Rules
   Middle   — Available Tools (guides inlined; MCP tools included), Skills, Agents
-  Recency  — Environment, Context Recovery, Directives, Execution Context
+  Recency  — Environment, Context Recovery, Wiki, Directives, Execution Context
 
 Recency ordering rationale (passive → active, persistent → immediate):
   Environment        — passive reference (where you are)
   Context Recovery   — passive fallback (how to recover dropped context)
+  Wiki               — index of what earlier work learned (changes at each tidy)
   Directives         — user-authored persistent rules (override defaults)
   Execution Context  — current call-stack constraint (most immediate)
 Execution Context is also the only section that mutates within a session
@@ -27,6 +28,7 @@ from agent_cli.fsio import atomic_write_text
 from agent_cli.providers.capabilities import ModelCapabilities
 from agent_cli.subagent.agents_state import WAITING
 from agent_cli.tools.registry import TOOLS, get_tool_descriptions
+from agent_cli.wiki import INDEX, INDEX_MAX, index_lines
 
 
 def _rai_prefixed(dialect, tool_name: str, action_input: dict) -> str:
@@ -479,6 +481,46 @@ def switched_off_section(names: list[str]) -> str:
     return "\n".join([_SWITCHED_OFF_HEAD, *lines])
 
 
+_WIKI_PAGES = (
+    "What earlier work on this code had to find out is in `{folder}`, one page per "
+    "topic. Before you start, read with `read_file` each page whose line fits your "
+    "task. Do not edit the pages yourself."
+)
+_WIKI_MORE = "{n} more lines are in `{index}`."
+_WIKI_NOTES = "Notes about this code are collected for later tasks."
+_WIKI_NO_PAGES = "There are no pages yet."
+_WIKI_LEAVE_NOTE = (
+    "Before you finish, leave with `wiki_note` each thing you had to find out that a "
+    "later task on this code would have to find out again."
+)
+
+
+def wiki_section(folder: Path, active_tools: list[str]) -> str:
+    """이 세션의 wiki (노브 `wiki`) — 목차의 줄은 앞에서부터 상한(`INDEX_MAX`)에 들어가는 줄까지. 읽으라는 말은
+    `read_file` 이, 메모를 남기라는 말은 `wiki_note` 가 있는 루프에만 싣고, 할 말이 없으면 빈 글이다."""
+    index = index_lines(folder)
+    notes = "wiki_note" in active_tools
+    lines = ["## Wiki"]
+    if index and "read_file" in active_tools:
+        lines.append(_WIKI_PAGES.format(folder=folder))
+        used = shown = 0
+        for line in index:
+            used += len(line) + 1
+            if used > INDEX_MAX:
+                break
+            lines.append(line)
+            shown += 1
+        if shown < len(index):
+            lines.append(_WIKI_MORE.format(n=len(index) - shown, index=folder / INDEX))
+    elif notes:
+        lines.append(_WIKI_NOTES if index else f"{_WIKI_NOTES} {_WIKI_NO_PAGES}")
+    else:
+        return ""
+    if notes:
+        lines.append(_WIKI_LEAVE_NOTE)
+    return "\n".join(lines)
+
+
 def build_peer_roster_intro() -> str:
     """상주 에이전트 시스템 프롬프트의 `## Live Agents` — **안내만** (v10.1.0).
 
@@ -510,6 +552,7 @@ def build_system_prompt_sections(
     peer_agents_section: str = "",
     ask_guide: bool = False,
     tools_off: list[str] | tuple[str, ...] = (),
+    wiki: Path | None = None,
 ) -> list[tuple[str, str]]:
     """Build the system prompt as an ordered list of ``(name, text)`` sections.
 
@@ -609,6 +652,11 @@ def build_system_prompt_sections(
     # tool list would otherwise be told to use something it does not have.
     if session_dir and "history" in active_tools:
         sections.append(("Context Recovery", _build_context_recovery()))
+
+    # 정리할 때마다 바뀌므로 뒤쪽(앞의 KV 캐시가 산다), 사람이 쓴 지시보다는 앞.
+    wiki_text = wiki_section(wiki, active_tools) if wiki else ""
+    if wiki_text:
+        sections.append(("Wiki", wiki_text))
 
     # U-C: main 루프(depth 0)만 @main 블록을, 모든 서브루프(run/spawn/skill)는
     # @agents 블록을 받는다. 무마커 지침은 양쪽 공통 (5.0 동치).

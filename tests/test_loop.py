@@ -1963,6 +1963,8 @@ class TestToolPolicyDeclarations:
         tools_list = [t for t in tools_list if t != "wait"]
         # ``say`` 는 사람이 있는 루프(입력 큐 포트 ``enqueue_user_message``)에만 — 이 포트엔 없다.
         tools_list = [t for t in tools_list if t != "say"]
+        # ``wiki_note`` (v10.198.0) 은 wiki 를 가리킨 세션에만 — 이 포트엔 없다.
+        tools_list = [t for t in tools_list if t != "wiki_note"]
         # ``view_video`` (v10.181.0) 은 영상을 받는 모델(``video_input``)에만 — 이 바인딩엔 없다.
         tools_list = [t for t in tools_list if t != "view_video"]
         # ``tool_help`` (v10.109.0) 은 지연 도구가 남은 루프에만, 그런 루프면 강제 탑재
@@ -2062,6 +2064,8 @@ class TestToolPolicyDeclarations:
             "view_video": {"requires_handler": "video"},
             # 📖 지연 도구가 남은 루프에만, 그런 루프면 강제 탑재 (v10.109.0).
             "tool_help": {"requires_handler": "deferred", "force_mount": True},
+            # 📚 wiki 를 가리킨 세션(노브 `wiki`)이면 프로파일과 무관하게 (v10.198.0).
+            "wiki_note": {"requires_handler": "wiki", "force_mount": True},
         }
         defaults = {
             "terminal": False,

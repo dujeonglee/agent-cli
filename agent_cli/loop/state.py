@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from agent_cli.loop.ledger import Ledger
@@ -41,6 +42,8 @@ class LoopConfig:
     tools_list: list
     #: 이 루프가 가졌을 도구 중 꺼져서 뺀 것 (노브 `tools_off`) — 시스템 프롬프트의 절이 싣는다.
     tools_off: list
+    #: 이 런의 wiki 폴더 (노브 `wiki`), 없으면 None — `wiki_note` 를 붙이는 자리·프롬프트의 절·도구가 쓰는 폴더가 같은 값을 본다.
+    wiki: Path | None
     #: 들어온 스택 + 자기 이름 (재귀 방지).
     skill_stack: list
     agent_stack: list

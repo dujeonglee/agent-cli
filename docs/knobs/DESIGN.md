@@ -48,6 +48,7 @@ v10.42.0 까지 같은 노브가 세 표면에 손으로 따로 배선돼 있었
 | `stall_attempts` | `--stall-attempts` | `AGENT_CLI_STREAM_MAX_ATTEMPTS` | int 1–10 | 4 | ctx |
 | `auto_approve` | `--auto-approve/--no-auto-approve` | `AGENT_CLI_AUTO_APPROVE` | bool | off | renderer |
 | `tools_off` | `--tools-off` | `AGENT_CLI_TOOLS_OFF` | 도구 이름의 쉼표 글 | 빈 글(꺼진 것 없음) | registry |
+| `wiki` | `--wiki` | `AGENT_CLI_WIKI` | 이름(`knobs --json` 의 `pattern`) | 빈 글(없음) | registry |
 | `auditor` | `--auditor/--no-auditor` | `AGENT_CLI_AUDITOR` | bool | off | auditor |
 | `model` | `--model` / `-m` | `AGENT_CLI_MODEL` | 이름 | None(config `default_model` → 프로바이더 기본) | binding |
 
