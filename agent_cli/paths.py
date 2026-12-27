@@ -8,7 +8,7 @@ DIRECTIVE 는 연결). "둘 다 읽고 프로젝트 우선"은 말하기는 쉬�
 
 v9.0.0 부터 각 설정은 **정확히 한 곳**에 산다 (docs/config-scopes/DESIGN.md):
 
-    유저 (~/.agent-cli)     config.json · models.json        ← 머신 사실
+    유저 (~/.agent-cli)     config.json · models.json · wikis/  ← 머신 사실
     프로젝트 (.agent-cli)   mcp · skills · agents · hooks · DIRECTIVE
     sessions_dir()          sessions                         ← 트리 밖으로 뺄 수 있는 것
 
@@ -38,6 +38,12 @@ def user_dir() -> Path:
     """``~/.agent-cli`` — 유저(머신) 설정 (config.json · models.json).
     이 컴퓨터의 환경: provider·API 키·모델 capability 캐시."""
     return Path.home() / _DIR_NAME
+
+
+def wikis_dir() -> Path:
+    """``~/.agent-cli/wikis`` — 이름 붙은 wiki 들의 집 (`agent_cli/wiki.py`). 여러 프로젝트의 방이 한 wiki 를 함께
+    쓰므로 프로젝트가 아니라 유저 쪽에 산다."""
+    return user_dir() / "wikis"
 
 
 def sessions_dir() -> Path:
