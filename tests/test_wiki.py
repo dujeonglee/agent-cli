@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
 from agent_cli import wiki
 from agent_cli.paths import wikis_dir
@@ -101,3 +102,29 @@ class TestLeaveNote:
         [t.join() for t in ts]
         assert len(wiki.notes(f)) == 5
         assert len(list((f / "inbox").iterdir())) == 5
+
+
+class TestList:
+    def _list(self):
+        from agent_cli.main import app
+
+        r = CliRunner().invoke(app, ["wiki", "list"])
+        assert r.exit_code == 0
+        return [line.split() for line in r.output.splitlines()]
+
+    def test_none(self, home):
+        assert self._list()[0][:3] == ["No", "wikis", "yet."]
+
+    def test_rows(self, home):
+        wiki.leave_note(wiki.folder_of("a"), "one", session="")
+        b = wiki.folder_of("b")
+        b.mkdir()
+        (b / "p.md").write_text("p", encoding="utf-8")
+        (b / "log.md").write_text(
+            "## 2026-12-26 09:00 · 1 note · m · 3 s\n\n## 2026-12-27 10:42 · 5 notes · m · 48 s\n",
+            encoding="utf-8",
+        )
+        assert self._list()[1:] == [
+            ["a", "0", "1", "never"],
+            ["b", "1", "0", "2026-12-27", "10:42"],
+        ]

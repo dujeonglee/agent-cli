@@ -80,6 +80,16 @@ def index_lines(folder: Path) -> list[str]:
     return [line.rstrip() for line in text.splitlines() if line.strip()]
 
 
+def last_tidy(folder: Path) -> str:
+    """마지막 정리의 때(``2026-12-27 10:42``) — 기록의 마지막 머리줄에서, 없으면 빈 글."""
+    try:
+        text = (folder / LOG).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    heads = re.findall(r"^## (\d{4}-\d\d-\d\d \d\d:\d\d)", text, re.MULTILINE)
+    return heads[-1] if heads else ""
+
+
 def leave_note(folder: Path, text: str, *, session: str) -> bool:
     """메모를 남긴다. 같은 글이 이미 기다리면(언제 남겼든) 새로 만들지 않고 거짓.
 

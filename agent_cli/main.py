@@ -1866,6 +1866,44 @@ def mcp_remove(name: str = typer.Argument(..., help="server name")):
     raise typer.Exit(code=0 if McpWizard().remove(name) else 1)
 
 
+# ── agent-cli wiki ────────────────────────────────────────────
+wiki_app = typer.Typer(
+    name="wiki",
+    help="Look after the wikis in ~/.agent-cli/wikis (see 'agent-cli run --wiki').",
+    no_args_is_help=True,
+    add_completion=False,
+    pretty_exceptions_show_locals=False,  # 위 `app` 과 같은 이유 (v10.123.2)
+)
+app.add_typer(wiki_app, name="wiki")
+
+
+@wiki_app.command("list")
+def wiki_list():
+    """List the wikis: pages, notes waiting for the next tidy, last tidy."""
+    from rich.table import Table
+
+    from agent_cli import wiki
+
+    found = wiki.names()
+    if not found:
+        typer.echo(
+            "No wikis yet. The first note of 'agent-cli run --wiki <name>' makes one."
+        )
+        return
+    table = Table(show_header=True, header_style=C["accent"], box=None, pad_edge=False)
+    for col in ("wiki", "pages", "notes", "last tidy"):
+        table.add_column(col)
+    for name in found:
+        folder = wiki.folder_of(name)
+        table.add_row(
+            name,
+            str(len(wiki.pages(folder))),
+            str(len(wiki.notes(folder))),
+            wiki.last_tidy(folder) or "never",
+        )
+    console.print(table)
+
+
 @app.command()
 def endpoints():
     """List the saved model servers (name, provider, host; the default is marked).
