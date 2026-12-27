@@ -58,3 +58,8 @@ Environment·Agent Profiles 설명·넛지)이 걸려 전부 소문자로 바꿨
 CONFIRMED/PLAUSIBLE 은 값 표기로 `"confirmed"`/`"plausible"`. 판정 보정 둘: 백틱 안(`grep -n "ERROR\|FATAL"`
 같은 명령)은 글이 아니라 빼고, `SKILL.md` 같은 파일 이름(뒤에 `.확장자`)은 낱말이 아니다; 허용 목록에
 RAII·OOM·ASGI·README 추가.
+
+**옆 호출의 글도 가드 안 (v10.198.2)**: 압축 요약·그림과 영상 설명·지시문 써 주기의 글을 inventory 가 싣는다.
+아직 규칙에 어긋난 글은 `KNOWN_CAPS`(inventory 의 id → 낱말)와 `KNOWN_CALLS`(하니스 프로파일 → 걸린 조각)에 이름으로
+적고, 검사는 그 목록과 같은지 본다 — 글을 고치면 목록에서도 지워야 통과한다. 요약의 제목(`TASK — …`)은 요약이 그대로
+써야 하는 이름이라 강조가 아니다: 줄 머리에서만 뺀다.
