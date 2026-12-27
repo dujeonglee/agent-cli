@@ -382,8 +382,10 @@ class TestAskedWhenNothingChanged:
         [note] = wiki.notes(box)
         assert _tidy() == (
             1,
-            f"Could not tidy x: index.md has no line for c.md. Stopped at note 1 of 1 "
-            f"(`inbox/{note.name}`): 0 done, 1 kept.",
+            (
+                f"Could not tidy x: index.md has no line for c.md. Stopped at note 1 of 1 "
+                f"(`inbox/{note.name}`): 0 done, 1 kept."
+            ),
         )
         assert len(self._asked(calls)) == 1
         assert _files(box).items() <= before.items()
