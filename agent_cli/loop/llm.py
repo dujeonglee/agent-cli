@@ -13,7 +13,7 @@ from agent_cli.context.overflow import classify_overflow
 from agent_cli.context.render import request_bytes
 from agent_cli.loop.prompt import SystemPromptSvc
 from agent_cli.loop.state import _RETRY, LoopConfig, LoopState
-from agent_cli.prompts.compaction import SUMMARY_HEADINGS, SUMMARY_IMAGES_LINE
+from agent_cli.prompts.compaction import transcript_instruction
 from agent_cli.prompts.session_state import COMPACTION_NOTICE_STEPS
 from agent_cli.providers.base import (
     CallSettings,
@@ -670,28 +670,11 @@ class LLMCaller:
         if shape != "transcript":
             raise ValueError(f"unknown summary shape: {shape!r}")
 
-        summarisation_prompt = (
-            "You are compacting an agent's working transcript so it can "
-            "continue the task with this summary in place of the raw "
-            "history. Write a plain-text summary under these headings "
-            "(omit a heading if it has no content):\n\n"
-            + SUMMARY_HEADINGS
-            # 이미지 (v10.77.0, docs/vision/DESIGN.md §12.3): 요약기는 그림을 못
-            # 받는다 — 그림에서 읽은 것 중 아직 글로 남지 않은 것을 모델의 글에서
-            # 끌어내게 한다. 이미지가 없는 압축의 프롬프트는 종전과 바이트 같다.
-            + (SUMMARY_IMAGES_LINE if _images.mentions_image(messages) else "")
-            + "\n"
-            "Rules: use only information present in the transcript — do not "
-            "invent or assume. Keep exact identifiers verbatim (paths, "
-            "names, numbers, commands). Be concise; stay under 2000 tokens. "
-            "Plain text only — no JSON, no code fences except to quote a "
-            "short critical snippet."
-        )
         return side_text(
             side_call(
                 self.cfg.kind.binding,
                 messages,
-                system=summarisation_prompt,
+                system=transcript_instruction(images=_images.mentions_image(messages)),
                 max_tokens=summary_max_output_tokens(self.cfg.capabilities),
                 shared=session_settings(self.ctx),
             )

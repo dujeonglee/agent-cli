@@ -177,7 +177,7 @@ agent_cli/
 │   ├── __init__.py          패키지 표식(docstring)
 │   ├── system_prompt.py     능력에 맞춘 시스템 프롬프트 섹션 조립, 지시사항 파일 읽기·쓰기, 도구 설명 교체
 │   ├── session_state.py     꼬리(세션 상태 블록) — 마지막 메시지에 붙는 휘발 상태 (docs/tail/DESIGN.md)
-│   ├── compaction.py        압축 요약 호출의 글 — 제목 일곱 줄, 경계 지침
+│   ├── compaction.py        압축 요약 호출의 글 — 두 모양(경계·전사)의 지침과 전사 메시지, 요약의 틀 하나
 │   ├── inventory.py         프롬프트 인벤토리 — 루프가 부르는 함수로 모델이 받는 글 전부를 JSON·HTML 로
 │   └── inventory.html       `inventory.py --html` 이 데이터를 끼워 넣는 HTML 틀
 ├── tools/                   도구 — `Tool` 하위 클래스 하나가 스키마·검증·실행을 소유

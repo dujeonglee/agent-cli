@@ -55,7 +55,11 @@ from agent_cli.context.render import (
     render_history_message,
 )
 from agent_cli.dialects import get as _get_dialect
-from agent_cli.prompts.compaction import boundary_instruction, looks_like_summary
+from agent_cli.prompts.compaction import (
+    boundary_instruction,
+    looks_like_summary,
+    transcript_message,
+)
 from agent_cli.providers.capabilities import binding_sees_kind
 from agent_cli.render import (
     get_renderer,
@@ -1121,17 +1125,7 @@ class ContextManager:
         # turn to mimic. The callback still receives chat-ready
         # ``{role, content}`` only.
         transcript = "\n".join(_to_summary_text(m) for m in evict_set)
-        if self._summary:
-            content = (
-                "## Running summary of earlier conversation\n\n"
-                f"{self._summary}\n\n"
-                "Below is a transcript of NEW messages to fold into the "
-                "running summary. Produce one updated summary under the "
-                "same section headings.\n\n"
-                f"{transcript}"
-            )
-        else:
-            content = "Transcript to summarise:\n\n" + transcript
+        content = transcript_message(transcript, self._summary)
         # 매체는 붙이지 않는다 (v10.182.0, §18) — 매체가 무엇이었는지는 요약 뒤 목록의 설명이 지킨다(같은 내용을
         # 두 번 보내지 않는다). 전사의 자리표시 줄로 요약기는 매체가 있었음을 안다.
         return [{"role": "user", "content": content}]

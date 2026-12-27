@@ -11,7 +11,9 @@ see at the commit it ran on:
   prompt as named sections with a token estimate each, and for a
   server-parsed dialect the function schemas that travel in the request.
 * ``tools`` — per built-in tool: description, parameters, and its guide.
-* ``runtime`` — texts injected mid-run (nudges, rejections, tail blocks).
+* ``runtime`` — texts injected mid-run (nudges, rejections, tail blocks) and
+  the prompts of the calls beside the conversation (compaction summary, image
+  and video descriptions, the DIRECTIVE.md writer).
   These live outside the prompt builder, so they are a hand-kept list
   (:func:`_runtime_texts`); a text added elsewhere has to be added here.
 
@@ -896,9 +898,87 @@ def _wiki_samples() -> list[tuple[str, str, str]]:
     ]
 
 
+def _side_call_samples() -> list[tuple[str, str, str]]:
+    """옆 호출(`providers/side_call`)의 글 — 압축 요약의 두 모양, 매체 설명, 지시문 써 주기."""
+    from agent_cli import images, video
+    from agent_cli.prompts.compaction import (
+        boundary_instruction,
+        transcript_instruction,
+        transcript_message,
+    )
+    from agent_cli.web.directives import (
+        _WRITER_SYSTEM,
+        VALID_AUDIENCES,
+        build_generation_task,
+    )
+
+    transcript = "<the evicted messages as text>"
+    entries = [
+        (
+            "compaction_boundary" + "_prior" * prior + "_images" * imgs,
+            "Compaction summary: last message, after the conversation's own request"
+            + " — with an earlier summary" * prior
+            + " — with images" * imgs,
+            boundary_instruction(prior_summary=prior, images=imgs),
+        )
+        for prior in (False, True)
+        for imgs in (False, True)
+    ]
+    entries += [
+        (
+            "compaction_transcript",
+            "Compaction summary from a transcript (when the other shape cannot be used): system prompt",
+            transcript_instruction(images=False),
+        ),
+        (
+            "compaction_transcript_images",
+            "Same — with images",
+            transcript_instruction(images=True),
+        ),
+        (
+            "compaction_transcript_message",
+            "The user message of that call",
+            transcript_message(transcript, ""),
+        ),
+        (
+            "compaction_transcript_message_prior",
+            "Same — with an earlier summary",
+            transcript_message(transcript, "<the running summary>"),
+        ),
+        (
+            "describe_image",
+            "Describes one image that later turns will not carry",
+            images.DESCRIBE_INSTRUCTION,
+        ),
+        (
+            "describe_video",
+            "Describes one video that later turns will not carry",
+            video.DESCRIBE_INSTRUCTION,
+        ),
+        (
+            "directive_writer_system",
+            "Drafts a DIRECTIVE.md section in the web editor: system prompt",
+            _WRITER_SYSTEM,
+        ),
+    ]
+    for audience in VALID_AUDIENCES:
+        for suffix, when, current in (
+            ("", "", ""),
+            ("_existing", " — with existing content", "<the current section>"),
+        ):
+            entries.append(
+                (
+                    f"directive_writer_{audience}{suffix}",
+                    f"The user message of that call, audience {audience}{when}",
+                    build_generation_task(audience, "<the user's intent>", current),
+                )
+            )
+    return entries
+
+
 def _runtime_texts(dialect) -> list[dict]:
-    """Texts the harness injects mid-run. Hand-kept: add an entry when a new
-    model-facing text is introduced outside the system prompt."""
+    """Texts the harness injects mid-run or sends in a side call. Hand-kept: add an
+    entry when a new model-facing text is introduced outside the system prompt."""
     from agent_cli.constants import AUDIT_REQUEST, RESTART_NOTICE
     from agent_cli.context.manager import _OBS_COMPLETE_NUDGE
     from agent_cli.loop.dispatch import (
@@ -1013,6 +1093,7 @@ def _runtime_texts(dialect) -> list[dict]:
         *_monitor_result_samples(),
         *_tool_help_samples(dialect),
         *_wiki_samples(),
+        *_side_call_samples(),
         (
             "agent_message_field",
             "`agent` called with `message` instead of `task`",

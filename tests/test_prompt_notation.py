@@ -9,7 +9,9 @@
 검사 대상은 ``prompts.inventory`` 가 모으는 글 전부(도구 설명·인자·안내, 시스템
 프롬프트 절, 실행 중 문구)와 형식 오류 넛지의 "You sent:" 줄, 그리고 내장 에이전트·스킬
 파일(``agents/builtin/*.md``·``skills/builtin/**/*.md`` — 띄운 에이전트의 시스템 프롬프트와
-스킬 지시문이 되지만 inventory 를 거치지 않는다; 대문자 강조만 본다, 사용자 결정 2026-10-30). 형식이
+스킬 지시문이 되지만 inventory 를 거치지 않는다; 대문자 강조만 본다, 사용자 결정 2026-10-30).
+하니스 프로파일(``agents/harness/*.md``)은 호출 모양도 본다. 아직 어긋난 글은 ``KNOWN_CAPS``·
+``KNOWN_CALLS`` 에 이름으로 적고, 검사는 그 목록과 **같은지** 본다 — 글을 고치면 목록에서도 지운다. 형식이
 보여 주는 호출 예시(JSON 배열, ``<tool_call>`` 블록, `` `tool` {...} ``)와 줄 머리
 이름표(``read_file failed:`` 같은 오류 머리)는 규칙 밖이다.
 """
@@ -22,6 +24,7 @@ from pathlib import Path
 import pytest
 
 import agent_cli
+from agent_cli.prompts.compaction import SUMMARY_HEADING_NAMES, SUMMARY_IMAGES_LINE
 from agent_cli.prompts.inventory import build_inventory
 from agent_cli.recovery.primitives import summarize_call
 from agent_cli.tools.registry import _BUILTIN_ORDER
@@ -33,7 +36,7 @@ _BARE = re.compile(
     r"(?<![`\w\"'#/.\-\[<=>{])(" + "|".join(_UNDERSCORED) + r")(?![`\w\"'(\]>}])"
 )
 _CALL = re.compile(
-    r"\b(?:" + "|".join(_BUILTIN_ORDER) + r")\([a-z_]+\s*="  # tool(k=…)
+    r"\b(?:" + "|".join(_BUILTIN_ORDER) + r")\([a-z_]+\s*[=:]"  # tool(k=…) / tool(k:…)
     r"|\bmode\s*[:=]\s*['\"]"  # mode='x' / mode:"x"
     r"|\b(?:op|pos|end|search|stat|background|query|sessions|run|ref|to)='"
 )
@@ -77,6 +80,27 @@ _ACRONYMS = frozenset(
 # 파일 이름(`SKILL.md`)은 뺀다
 _CAPS = re.compile(r"(?<![`\w/.\-\$#])([A-Z][A-Z]{2,})(?![`\w#]|\.\w)")
 _CODE_SPAN = re.compile(r"`[^`\n]*`")
+# 압축 요약의 제목 줄 머리(`TASK — …`) — 요약이 그대로 써야 하는 이름이라 강조가 아니다
+_SUMMARY_HEADING = re.compile(
+    r"^(?:"
+    + "|".join((*SUMMARY_HEADING_NAMES, SUMMARY_IMAGES_LINE.split(" ", 1)[0]))
+    + r") — "
+)
+
+_WRITER_TASK = {"AUDIENCE", "USER", "INTENT"}
+#: 아직 대문자 강조가 남은 글 — inventory 의 runtime id → 낱말
+KNOWN_CAPS = {
+    "compaction_transcript_message_prior": {"NEW"},
+    "directive_writer_system": {"ONLY", "NEVER", "EXISTING", "UPDATED"},
+    "directive_writer_common": {*_WRITER_TASK, "AND"},
+    "directive_writer_common_existing": {*_WRITER_TASK, "AND", "EXISTING"},
+    "directive_writer_main": {*_WRITER_TASK, "MAIN"},
+    "directive_writer_main_existing": {*_WRITER_TASK, "MAIN", "EXISTING"},
+    "directive_writer_agents": _WRITER_TASK,
+    "directive_writer_agents_existing": {*_WRITER_TASK, "EXISTING"},
+}
+#: 아직 호출 모양이 남은 하니스 프로파일 — 파일 → 걸린 조각
+KNOWN_CALLS = {"auditor.md": ["history(query:"]}
 
 
 def _texts():
@@ -235,6 +259,23 @@ def test_depth_limit_line_is_in_the_inventory():
     assert any("Depth limit reached" in t for t in texts)
 
 
+def test_side_call_prompts_are_in_the_inventory():
+    """옆 호출(압축 요약·매체 설명·지시문 써 주기)의 글도 표본으로 가드에 닿는다."""
+    ids = {w.split(" runtime ")[-1] for w, _ in _ALL if " runtime " in w}
+    assert {
+        "compaction_boundary",
+        "compaction_boundary_prior",
+        "compaction_boundary_images",
+        "compaction_boundary_prior_images",
+        "compaction_transcript",
+        "compaction_transcript_images",
+        "compaction_transcript_message",
+        "describe_image",
+        "describe_video",
+        *KNOWN_CAPS,
+    } <= ids
+
+
 @pytest.mark.parametrize(("where", "text"), _ALL, ids=[w for w, _ in _ALL])
 def test_no_call_shapes(where, text):
     bad = [ln.strip() for ln in _lines(text) if _CALL.search(ln)]
@@ -245,6 +286,7 @@ def caps_emphasis(text) -> list[str]:
     """대문자 강조로 쓰인 낱말들 (머리글자·자리표시 제외) — 가드와 범위 조사가 같은 판정."""
     out = []
     for ln in _lines(text):
+        ln = _SUMMARY_HEADING.sub("", ln)
         ln = _CODE_SPAN.sub(
             "", ln
         )  # 명령 안의 grep 패턴(`"ERROR\|FATAL"`)은 글이 아니다
@@ -258,8 +300,9 @@ def caps_emphasis(text) -> list[str]:
 def test_no_caps_emphasis(where, text):
     """v10.81.0: monitor(v10.79.0)·memory·history 에서 지운 대문자 강조가 다른 글에
     남아 있거나 돌아오면 실패. 모델 문구의 강조는 문장 구조로 — 사용자 결정(2026-10-30)."""
-    bad = caps_emphasis(text)
-    assert not bad, f"{where}: {sorted(set(bad))}"
+    bad = set(caps_emphasis(text))
+    known = KNOWN_CAPS.get(where.split(" runtime ")[-1], set())
+    assert bad == known, f"{where}: {sorted(bad ^ known)}"
 
 
 _PKG = Path(agent_cli.__file__).parent
@@ -282,6 +325,16 @@ def test_no_caps_emphasis_in_builtin_bodies(path):
     규칙(사용자 결정)."""
     bad = caps_emphasis(path.read_text(encoding="utf-8"))
     assert not bad, f"{path.name}: {sorted(set(bad))}"
+
+
+def test_no_call_shapes_in_harness_profiles():
+    """감사자 프로파일도 띄운 루프의 시스템 프롬프트다."""
+    found = {}
+    for path in (_PKG / "agents" / "harness").glob("*.md"):
+        text = "\n".join(_lines(path.read_text(encoding="utf-8")))
+        if calls := _CALL.findall(text):
+            found[path.name] = calls
+    assert found == KNOWN_CALLS
 
 
 def test_you_sent_line_is_a_sentence():
