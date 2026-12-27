@@ -484,6 +484,7 @@ def _timeout_message(timeout: int, raw_out: bytes, raw_err: bytes) -> str:
 
 class ShellTool(Tool):
     name = "shell"
+    group = "Commands"
     description = (
         "Run a shell command in the working directory. The result is its stdout, then "
         "its stderr under `[stderr]`, then `[exit code: N]` when the exit code is not 0"

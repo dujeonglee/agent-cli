@@ -35,8 +35,8 @@ from rich.console import Console
 from rich.prompt import Confirm, IntPrompt, Prompt
 from rich.table import Table
 
+from agent_cli.constants import MCP_PREFIX
 from agent_cli.fsio import atomic_write_json
-from agent_cli.mcp.adapter import MCP_PREFIX
 from agent_cli.mcp.client import CONNECT_TIMEOUT_S, humanize_error
 from agent_cli.mcp.config import _parse_server_config
 from agent_cli.paths import project_dir, user_dir

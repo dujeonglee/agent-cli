@@ -459,6 +459,14 @@ class Tool(ABC):
     #: requires_handler 와 함께일 때만 의미가 있다.
     force_mount: bool = False
 
+    #: 사람이 세션에서 끌 수 있는가 (노브 `tools_off`, docs/knobs/DESIGN.md §9). 끄면 런이 끝나지 못하거나 회신이 닿지 않는
+    #: 도구만 거짓이다.
+    can_switch_off: bool = True
+    #: 꺼진 이 도구 대신 무엇을 할지 — 시스템 프롬프트의 절과 거절이 이 문장을 그대로 싣는다.
+    when_off: str = "Go on without it and say in your result what you could not do."
+    #: 화면에서 함께 보일 묶음의 제목 — 표시일 뿐이다(값은 도구 이름의 목록).
+    group: str = "Other"
+
     #: 이 도구가 있으면 나도 붙는다 (v10.77.0) — 더 큰 권한의 도구가 이미
     #: 허용됐다면 더 작은 짝을 막을 이유가 없다: edit_file 은 ``"write_file"``
     #: (통째로 덮어쓸 수 있으면 일부도 고칠 수 있다; 막으면 작은 수정도 전체를

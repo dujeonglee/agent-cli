@@ -361,6 +361,7 @@ def _read_one(
 
 class ReadFileTool(Tool):
     name = "read_file"
+    group = "Files"
     path_args = ("path",)
     # v10.77.0 (docs/vision/DESIGN.md §12 · 개정안 E): 모드는 한 번만 말한다.
     # 사용 안내 블록(번호 목록·호출 예시·방언 문단·code_index Flow)은 16런에서

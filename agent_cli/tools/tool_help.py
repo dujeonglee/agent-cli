@@ -29,6 +29,7 @@ NO_GUIDE = "tool_help: tool guides are not available in this loop."
 
 class ToolHelpTool(Tool):
     name = "tool_help"
+    can_switch_off = False
     requires_handler = "deferred"
     force_mount = True
     description = (

@@ -1112,6 +1112,23 @@ def _boot_model(knob_args) -> str | None:
     return KNOB_BY_NAME["model"].resolve((knob_args or {}).get("model"))
 
 
+def _note_missing_mcp_tools(knob_args) -> None:
+    """끄라고 적은 MCP 도구가 붙은 서버에 없으면 한 줄로 알린다 — 막지는 않는다(`knobs.List`). MCP 연결 뒤에 부른다."""
+    from agent_cli.knobs import KNOB_BY_NAME
+    from agent_cli.tools import TOOLS
+
+    knob = KNOB_BY_NAME["tools_off"]
+    for name in knob.resolve((knob_args or {}).get(knob.name)).split(","):
+        if name and name not in TOOLS:
+            console.print(
+                f"`{name}` is in {knob.flag}, but no connected MCP server has it.",
+                style=C["warn"],
+                markup=False,
+                highlight=False,
+                soft_wrap=True,
+            )
+
+
 def _dialect_help() -> str:
     """``--dialect`` 도움말 (run·web) — 선택지 설명은 방언 스펙의 ``summary`` 에서
     (v10.127.0; 종전엔 넷을 손으로 적어 native_fc 가 빠져 있었다)."""
@@ -1319,6 +1336,7 @@ def run(
         from agent_cli.tools import TOOLS
 
         TOOLS.update(mcp_tools)
+    _note_missing_mcp_tools(knob_args)
 
     from agent_cli.session.store import create_session, save_meta
 
@@ -1930,7 +1948,9 @@ def knobs(
     for col in ("knob", "flag", "env", "kind", "default", "label"):
         table.add_column(col)
     for k in spec:
-        choices = "|".join(k["choices"]) if k["choices"] else ""
+        # 이름 목록(도구)은 표의 칸에 다 늘어놓지 않는다 — `--json` 과 웹 칩이 보인다
+        listed = k["choices"] and not k["choice_groups"]
+        choices = "|".join(k["choices"]) if listed else ""
         table.add_row(
             k["name"],
             k["flag"] + (f" / {k['short']}" if k["short"] else ""),
@@ -2439,6 +2459,7 @@ def web(
         from agent_cli.tools import TOOLS
 
         TOOLS.update(mcp_tools)
+    _note_missing_mcp_tools(knob_args)
 
     # 2. Session + ContextManager.
     from agent_cli.session.store import (

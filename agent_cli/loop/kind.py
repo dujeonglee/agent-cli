@@ -70,7 +70,8 @@ class Caller:
     max_depth: int
     max_turns: int
     binding: Any
-    #: 호출자의 (엔진 필터 **뒤**) 도구 목록 — ``None`` 은 전부. 스킬은 이 범위로 좁혀진다(D3).
+    #: 호출자의 (엔진 필터 **뒤**) 도구 목록 — ``None`` 은 전부. 스킬은 이 범위로 좁혀진다(D3). 꺼져서 뺀 도구도 든다 —
+    #: 스킬 루프가 스스로 빼고 그 사실을 자기 프롬프트에 적는다.
     tools: list[str] | None
     hooks_config: dict | None
     hook_runner: Any
@@ -98,7 +99,7 @@ class Caller:
             max_depth=cfg.kind.max_depth,
             max_turns=cfg.kind.max_turns,
             binding=cfg.kind.binding,
-            tools=list(cfg.tools_list),
+            tools=[*cfg.tools_list, *cfg.tools_off],
             hooks_config=cfg.kind.hooks_config,
             hook_runner=cfg.kind.ports.hook_runner,
             mcp_manager=cfg.kind.ports.mcp_manager,

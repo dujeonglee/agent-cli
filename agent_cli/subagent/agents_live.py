@@ -352,8 +352,8 @@ class AgentRegistry(QuestionsMixin, ConfirmsMixin):
             _DEFAULT_MAX_AGENTS if max_agents is None else max_agents
         )
 
-        #: 이 세션의 루프가 사람에게 물을 수 있는가 — 노브 `ask` 의 값. 루프는 `LoopPorts.may_ask` 로만 읽는다.
-        self.may_ask = True
+        #: 이 세션에서 꺼진 도구의 이름 — 노브 `tools_off` 의 값. 루프는 `LoopPorts.tools_off` 로만 읽는다.
+        self.tools_off: tuple[str, ...] = ()
 
         self._agents: dict[str, AgentInstance] = {}
         self._post = post if post is not None else PostOffice()

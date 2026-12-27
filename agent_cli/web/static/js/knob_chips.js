@@ -166,6 +166,39 @@ if ($chips && $header) {
         $in.placeholder = auto && typeof shown !== "number" ? "server default" : "";
       };
       disable = (b) => ($chk.disabled = b);
+    } else if (d.kind === "list") {
+      // 🧰 이름 목록 — 값은 꺼진 이름을 쉼표로 이은 글, 체크 = 켜짐. 제목과 이름은 서버가 준 `choice_groups`, `choices` 에
+      // 없는 이름은 끌 수 없어 체크된 채 잠긴다. 값에만 있는 이름(붙지 못한 MCP 도구)도 줄로 — 빼면 다른 상자를 누를
+      // 때 목록에서 사라진다.
+      const $box = el("div", { id: id, className: "knob-list", role: "group", "aria-label": d.label });
+      write = (st) => {
+        const off = st.value ? st.value.split(",") : [];
+        const known = Object.values(st.choice_groups).flat();
+        const strays = off.filter((n) => known.indexOf(n) < 0);
+        const groups = Object.entries(st.choice_groups);
+        if (strays.length) groups.push(["Not connected", strays]);
+        const focused = document.activeElement && document.activeElement.dataset.name;
+        const top = $box.scrollTop;
+        $box.textContent = "";
+        groups.forEach(([title, names]) => {
+          $box.appendChild(el("div", { className: "knob-list-title" }, title));
+          const $row = $box.appendChild(el("div", { className: "knob-list-row" }));
+          names.forEach((n) => {
+            const $label = $row.appendChild(el("label", { className: "knob-check" }));
+            const $chk = $label.appendChild(el("input", { type: "checkbox", "data-name": n }));
+            $chk.checked = off.indexOf(n) < 0;
+            $chk.disabled = !!st.locked || (st.choices.indexOf(n) < 0 && strays.indexOf(n) < 0);
+            $label.classList.toggle("is-locked", $chk.disabled);
+            $label.appendChild(document.createTextNode(n));
+            $chk.addEventListener("change", () =>
+              post(d, ($chk.checked ? off.filter((x) => x !== n) : off.concat(n)).join(",")));
+            if (n === focused) $chk.focus();
+          });
+        });
+        $box.scrollTop = top;
+      };
+      nodes = [$box];
+      disable = () => {}; // 상자마다 위에서 잠근다
     } else if (d.kind === "number" || d.kind === "duration") {
       const $in = el("input", { id: id, type: "number", "aria-label": d.label });
       $in.addEventListener("change", () => {

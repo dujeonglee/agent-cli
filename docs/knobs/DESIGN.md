@@ -29,12 +29,12 @@ v10.42.0 까지 같은 노브가 세 표면에 손으로 따로 배선돼 있었
 
 사용자 제안은 "노브 추상화 클래스 + env/run/web 적응 인터페이스". 채택하되 축을 분명히 한다.
 
-- **`Knob` 은 선언**이다: `name`(API·sticky 이름), `flag`, `env`, `label`, `help`, `kind`, `default`, `owner`(`KnobSession` 의 필드 이름), `get(session)`/`set(session, value)`. 파싱·검증·값 영역 설명은 종류별 하위 클래스(`Choice`·`Bool`·`Number`·`Duration`)가 갖고, 노브 아홉 축은 그 인스턴스다. 전체 목록 `KNOBS` 가 유일한 레지스트리다.
+- **`Knob` 은 선언**이다: `name`(API·sticky 이름), `flag`, `env`, `label`, `help`, `kind`, `default`, `owner`(`KnobSession` 의 필드 이름), `get(session)`/`set(session, value)`. 파싱·검증·값 영역 설명은 종류별 하위 클래스(`Choice`·`List`·`Bool`·`Number`·`Duration`)가 갖고, 노브 아홉 축은 그 인스턴스다. 전체 목록 `KNOBS` 가 유일한 레지스트리다.
 - **표면 어댑터는 표면당 하나**다. env 표면 = `Knob.env_value`/`resolve`(표를 돈다), CLI 표면 = `knob_options`(표에서 typer 옵션을 합성하는 데코레이터 하나, `run`·`web` 양쪽에 붙는다), web 표면 = 2단계의 `/api/knobs` 하나. 노브 × 표면으로 어댑터를 두면 9×3 = 27개 클래스가 되고, 지금의 복사·붙여넣기가 옷만 갈아입는 셈이다.
 - **두 방향으로 서로 모른다.** `Knob` 는 typer·FastAPI·sticky 를 모르고, 표면은 어떤 노브가 있는지 모른다. 새 노브는 선언 한 줄이고 어느 표면에도 코드가 늘지 않는다 — 이것이 "구조로 강제" 다. 표에서 파생하는 테스트(§4)는 그 위의 보험이다.
 - **상태 소유자는 흩어져 있다**(ctx·registry·renderer·auditor). `KnobSession` 이 넷을 한 묶음으로 들고, 각 노브의 `set` 은 자기 소유자 하나만 만진다. 소유자가 None 이면(headless 부트·세션 없음) `apply_all` 이 그 노브를 건너뛴다(`Knob.available`).
 
-### 2.1 노브 표 (v10.69.0: 🎲 둘 추가 — §7 · v10.72.0: `reasoning_effort` 제거 — §8 · v10.195.0: `ask` 추가 — §9)
+### 2.1 노브 표 (v10.69.0: 🎲 둘 추가 — §7 · v10.72.0: `reasoning_effort` 제거 — §8 · v10.197.0: `tools_off` 추가 — §9)
 
 | name | flag | env | kind | default | owner |
 |---|---|---|---|---|---|
@@ -47,7 +47,7 @@ v10.42.0 까지 같은 노브가 세 표면에 손으로 따로 배선돼 있었
 | `stall` | `--stall` | `AGENT_CLI_STREAM_IDLE_TIMEOUT_S` | 600 · 10m · 0 | 600 | ctx |
 | `stall_attempts` | `--stall-attempts` | `AGENT_CLI_STREAM_MAX_ATTEMPTS` | int 1–10 | 4 | ctx |
 | `auto_approve` | `--auto-approve/--no-auto-approve` | `AGENT_CLI_AUTO_APPROVE` | bool | off | renderer |
-| `ask` | `--ask/--no-ask` | `AGENT_CLI_ASK` | bool | on | registry |
+| `tools_off` | `--tools-off` | `AGENT_CLI_TOOLS_OFF` | 도구 이름의 쉼표 글 | 빈 글(꺼진 것 없음) | registry |
 | `auditor` | `--auditor/--no-auditor` | `AGENT_CLI_AUDITOR` | bool | off | auditor |
 | `model` | `--model` / `-m` | `AGENT_CLI_MODEL` | 이름 | None(config `default_model` → 프로바이더 기본) | binding |
 
@@ -210,15 +210,17 @@ Harbor 어댑터는 `--ae AGENT_CLI_TEMPERATURE=0.2`(①층) 또는 바인딩 �
 
 `tests/test_knobs.py::TestApplyReachesTheOwners::test_thinking_is_a_plain_switch`(선택지 둘·`auto` 거절·`reasoning_effort` 부재), `TestChipShapeIsDeclaredInTheTable`(배지 off/on/unsupported, 묶음 아님, `KNOB_GROUPS` 에 thinking 없음), `tests/test_providers.py::TestOpenAIProvider::test_thinking_switch_is_always_explicit_and_effort_never_sent` · `TestThinkingSwitch`(Anthropic adaptive·예산 없음·끔은 블록 없음) · `TestThinkingSwitchGate`(정책 객체·budget 표가 되살아나면 실패), `tests/test_decoding_grammar.py::TestProviderBody`(문법 변형과 스위치가 같이 간다), `tests/test_capabilities.py`(재프로브 모양), `tests/browser/test_knob_chips.py`(🧠 셀렉트 하나·옵션 둘).
 
-## 9. 🙋 질문 — `ask` (v10.195.0)
+## 9. 🧰 도구 켜고 끄기 — `tools_off` (v10.197.0)
 
-> 결정(사용자, 2026-12-27): 사람이 답할 수 없는 자리(보드의 흐름)에서는 `ask` 를 **아예 붙이지 않는다**. 그래도 부르면 까닭과 함께 거절한다. 에이전트끼리의 `message`·`reply` 는 그대로다. agent-cli 의 기본은 켜짐.
+> 결정(사용자, 2026-12-27): 세션에 꺼진 도구의 목록 하나를 둔다. main·에이전트·스킬이 같은 목록을 따르고, 꺼진 도구는 모델에게 보이지 않으며, 부르면 까닭과 함께 거절한다. 사람에게 묻지 않게 하던 노브 `ask`(v10.195.0)는 이 목록의 `ask` 한 줄이 되어 없어졌다 — 옛 플래그·환경 변수는 읽지 않는다.
 
-- 값의 주인은 `AgentRegistry.may_ask`, 루프는 `LoopPorts.may_ask` 로만 읽는다. 꺼져 있으면 `handler_resources` 의 자원 `questions` 가 None 이라 `ask` 가 main·상주·일회용·스킬 어디에도 붙지 않고, 안내(`_ASK_INLINE`)와 Reply Discipline 의 `ask` 문장도 도구 목록을 따라 빠진다.
-- **질문 포트를 없애지 않는다.** `reply` 와 장부(갚을 회신·기다리는 회신)가 같은 포트로 읽는다 — 포트를 빼면 회신이 배달되지 않는다.
-- **끈 세션의 시스템 프롬프트에 한 절** `## No questions to the person`(`NO_QUESTIONS_SECTION`, `Environment` 바로 앞)을 모든 루프에 싣는다 — 정할 것이 남았으면 그럴듯한 기본값을 골라 일하고 가정을 결과에 적으라. 도구만 뺀 실측에서 정보가 모자란 과제를 "할 수 없다" 로 끝낸 런이 있었다(11런 중 4런). 조건은 노브이지 도구 목록이 아니다: 켜진 세션에서 `ask` 가 없는 프로파일은 받지 않는다. 글자는 실측한 그대로라 바꾸면 다시 잰다.
-- 도구 목록은 런마다 정해지므로 세션 중에 끄면 도구가 빠지고 위의 절이 실리는 것은 **다음 런부터**, 부르면 거절하는 것은 **바로**다. 다시 켜면 거절은 바로 풀리고 나머지는 다음 런부터다. (런 도중에 DIRECTIVE.md 를 고치면 시스템 프롬프트가 그때 다시 조립되므로, 절은 그때 함께 바뀐다.) 이미 열린 질문은 남고 종전대로 답하거나 닫는다.
-- 거절(`ASK_REFUSED_SWITCHED_OFF`)은 답할 사람이 없는 세션의 거절과 같은 자리(`TurnDispatcher._op_ask`)·같은 모양이다. 지난 대화에 `ask` 가 남아 있으면 모델이 다시 부를 수 있어, `Unknown tool` 보다 까닭을 말한다.
-- 켜진 노브의 가로채기는 도구 목록을 보지 않는다 — `ask` 가 없는 프로파일(`orchestrator`)이 부르면 종전대로 질문이 올라간다.
-- 위험한 명령의 확인은 이 노브의 일이 아니다(`auto_approve`).
-- 테스트: `tests/test_ask_knob.py`.
+- **값은 쉼표로 이은 이름**(`"ask,agent"`, 없으면 빈 글)이다. 플래그·env·API·`status.json` 이 한 모양이다(`knobs.List`). 모르는 이름과 끌 수 없는 도구는 거절한다. `mcp__` 로 시작하는 이름은 언제나 받는다 — 플래그를 읽을 때는 서버에 붙기 전이고, 서버 하나가 안 붙은 날 세션이 뜨지 못하면 안 된다. 붙은 서버에 없으면 기동 때 한 줄로 알린다.
+- **도구가 스스로 적는다**(`tools/base.py` `Tool`): 끌 수 있는가(`can_switch_off`), 꺼지면 대신 무엇을 할지(`when_off`), 화면의 묶음 제목(`group`). 끌 수 없는 것은 `complete`·`reply`·`message`·`wait`·`tool_help` — 끄면 런이 끝나지 못하거나 회신·다음 일이 닿지 않는다. 새 도구는 도구 파일만 고치면 칩·보드·도움말에 나온다.
+- 값의 주인은 `AgentRegistry.tools_off`, 루프는 `LoopPorts.tools_off` 로만 읽는다. 레지스트리가 없는 하니스 작업(감사)은 이 목록을 따르지 않는다.
+- **빼는 자리는 하나**(`AgentLoop.__init__`)다 — 프로파일·자원·짝 판정이 끝난 뒤, `tool_help` 판정 앞. 뺀 이름은 `LoopConfig.tools_off` 에 남아 시스템 프롬프트의 절(`switched_off_section`, `Environment` 바로 앞)이 읽는다. 이 루프가 원래 갖지 않은 도구는 절에도 없다. 스킬에는 빼기 전의 목록을 넘긴다(`Caller.from_loop`) — 스킬 루프가 스스로 빼고 자기 절에 적는다.
+- **절이 있는 까닭**: 프롬프트의 다른 문장은 그 도구를 쓰라고 할 수 있다. `ask` 를 빼기만 한 실측에서 정보가 모자란 과제를 "할 수 없다" 로 끝낸 런이 있었다(11런 중 4런). `ask` 의 `when_off` 는 그때 고친 문장이다.
+- **거절**(`TurnDispatcher._switched_off`, `TOOL_REFUSED_SWITCHED_OFF`)은 이름으로 가로채는 도구(`ask`·`say`·`run_skill`)와 `edit_file` 묶음, 인자 검사보다 앞이다. 부를 때마다 읽으므로 런 도중에 꺼도 바로 거절한다. 거절은 진전이 아니라 진전 없는 응답의 상한에 든다.
+- 세션 중에 바꾸면 거절은 **바로**, 도구 목록과 절은 **다음 런부터**다(런 도중에 DIRECTIVE.md 를 고쳐 시스템 프롬프트가 다시 조립돼도 그 런의 목록은 그대로다). 이미 열린 질문·돌고 있는 작업·모니터·예약은 그대로 남는다.
+- **권한의 벽이 아니다.** `shell` 이 켜져 있으면 명령으로 파일을 고칠 수 있다 — 칩의 설명 줄이 그렇게 말한다. 위험한 명령의 확인은 `auto_approve` 의 일이다.
+- `agent-cli knobs --json` 의 `tools_off` 행: `choices` 는 끌 수 있는 도구(이 컴퓨터·모델에 지금 없는 것도), `choice_groups` 는 `{제목: [이름]}` 이고 끌 수 없는 것은 마지막 `Always on` 에만 있다. MCP 도구는 서버에 붙은 세션의 `/api/knobs` 에만 나온다.
+- 테스트: `tests/test_tools_off.py`, `tests/browser/test_knob_chips.py`.

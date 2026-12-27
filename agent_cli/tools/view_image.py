@@ -42,6 +42,7 @@ PATH_NOT_ONE = (
 
 class ViewImageTool(ViewMediaTool):
     name = "view_image"
+    group = "Files"
     kind = "image"
     description = (
         "Show an image file to you. A PNG, JPEG, GIF or WebP file is attached to this "

@@ -64,6 +64,7 @@ from agent_cli.render import (
     render_step,
 )
 from agent_cli.tools import TOOLS, infer_action
+from agent_cli.tools.base import Tool
 from agent_cli.tools.registry import effective_tool_names
 from agent_cli.tools.result import ToolResult
 from agent_cli.tools.virtual import SAY_SHOWN, say_refusal
@@ -98,10 +99,10 @@ ASK_REFUSED_NOBODY_CAN_ANSWER = (
     "viewer. Go on with what you have and say what you assumed in your result."
 )
 
-#: 노브 `ask` 를 끈 세션의 `ask` — 도구는 다음 런부터 빠지지만, 하던 런의 목록이나 지난 대화를 보고 부를 수 있다
-ASK_REFUSED_SWITCHED_OFF = (
-    "ask refused — questions are switched off for this session. Go on with what "
-    "you have and say what you assumed in your result."
+#: 꺼진 도구를 불렀다 (노브 `tools_off`) — 목록에서는 다음 런부터 빠지지만, 하던 런의 목록이나 지난 대화를 보고 부를 수 있다.
+#: 뒷문장은 그 도구의 것이다(`Tool.when_off`)
+TOOL_REFUSED_SWITCHED_OFF = (
+    "`{name}` refused — it is switched off for this session. {when_off}"
 )
 
 
@@ -826,6 +827,11 @@ class TurnDispatcher:
             if self._stopped_before(op):
                 self._note_not_run_after_stop(ops[i:], len(ops), i, results)
                 break
+            if self._switched_off(op.action):
+                # 꺼진 도구는 턴을 끝내지도 묶이지도 않는다 — 거절 한 줄을 남기고 다음 op 로 간다
+                self._dispatch_op(llm_text, turn, op, outcome, accumulate=results)
+                i += 1
+                continue
             tool = TOOLS.get(op.action) if op.action else None
             # Turn-ending actions (complete/run_skill): flush accumulated
             # results BEFORE the branch runs so its observation lands after
@@ -858,7 +864,9 @@ class TurnDispatcher:
                 if isinstance(op.action_input, dict)
                 else None
             )
-            if op.action == "edit_file" and isinstance(path, str) and path:
+            # 이 루프의 도구 목록에 있을 때만 묶는다 — 묶는 길은 목록 검사(A4)를 지나지 않는다
+            has_edit = "edit_file" in self.cfg.tools_list
+            if has_edit and op.action == "edit_file" and isinstance(path, str) and path:
                 # 경로가 진짜 문자열일 때만 묶는다 (v10.49.0) — 경로 없는 op 끼리
                 # (`None == None`) 묶여 스키마 검사를 건너뛰고 "cannot read 'None'"
                 # 이 op 수만큼 나왔다(편집 A/B 실측 base-t4-3, 16건). 홀로 가면
@@ -1157,6 +1165,10 @@ class TurnDispatcher:
         returns a ToolResult/sentinel as before.
         """
         _debug_log(f"PARSED iter={self.state.turn} action={op.action}")
+        # 꺼진 도구 — 이름으로 가로채는 호출·인자 검사보다 앞
+        off = self._switched_off(op.action)
+        if off is not None:
+            return self._op_switched_off(turn, op, off, accumulate)
         # v10.20.0: 서버가 준 호출인데 인자가 JSON 이 아니었다(provider 가 원문을
         # 문자열로 넘김). 어느 도구든 실행하지 않는다 — `complete` 도: 종전엔
         # 빈 dict 로 바뀌어 "(Completed without result)" 로 런이 끝났다.
@@ -1197,6 +1209,28 @@ class TurnDispatcher:
             return self._op_execute_tool(llm_text, turn, op, outcome, accumulate)
 
         return self._recover_unparsed(llm_text, turn, outcome)
+
+    def _switched_off(self, name: str) -> Tool | None:
+        """이 세션에서 꺼진 도구면 그 도구, 아니면 None. 부를 때마다 읽는다 — 런 도중에 꺼도 바로 거절한다."""
+        return TOOLS.get(name) if name in self.cfg.kind.ports.tools_off() else None
+
+    def _op_switched_off(self, turn, op, tool: Tool, accumulate):
+        """꺼진 도구의 op — 호출 카드를 그리고 까닭을 말하는 실패 관찰을 남긴다. 실행하지 않으므로 훅은 돌지 않는다."""
+        render_step(
+            "action",
+            "",
+            self.state.turn,
+            hidx=self._next_hidx(),
+            tool_name=tool.name,
+            tool_input=json.dumps(op.action_input, ensure_ascii=False)
+            if isinstance(op.action_input, dict)
+            else str(op.action_input),
+        )
+        self._refuse(NO_PROGRESS_ALL_REFUSED)
+        refused = TOOL_REFUSED_SWITCHED_OFF.format(
+            name=tool.name, when_off=tool.when_off
+        )
+        return self._emit_obs(turn.record, accumulate, tool.name, refused, False)
 
     def _op_complete(self, llm_text: str, turn, op, outcome: dict):
         """terminal ``complete`` op — 최종 답 언랩(A6)·history 기록·final 렌더."""
@@ -1609,10 +1643,6 @@ class TurnDispatcher:
                 if isinstance(op.action_input, dict)
                 else str(op.action_input),
             )
-            if not self.cfg.kind.ports.may_ask():
-                return self._emit_obs(
-                    turn.record, accumulate, "ask", ASK_REFUSED_SWITCHED_OFF, False
-                )
             # 답이 올 수 없으면 묻지 않는다 — 갈래(막음/올림) 앞 한 곳(6c)
             if not render_surface.get_renderer().can_prompt():
                 return self._emit_obs(
