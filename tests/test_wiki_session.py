@@ -26,7 +26,8 @@ from tests.test_tools_off import KINDS, _loop, _prompt
 
 KNOB = KNOB_BY_NAME["wiki"]
 NOTE_SENTENCE = (
-    "When you learn something a later task would need, leave it with `wiki_note`."
+    "Before you finish, leave with `wiki_note` each thing you had to find out that a "
+    "later task on this code would have to find out again."
 )
 
 
@@ -217,14 +218,14 @@ class TestTool:
         r = self.TOOL.run({"text": "a trap"}, ctx=ctx)
         assert (r.success, r.output) == (
             True,
-            "Noted. It joins the wiki at the next tidy.",
+            "Noted. A later tidy works it into the wiki.",
         )
         [note] = wiki.notes(wiki.folder_of("x"))
         assert "\nsession: 1791\n" in note.read_text(encoding="utf-8")
         r = self.TOOL.run({"text": "a trap "}, ctx=self._ctx(tmp_path / "1792"))
         assert (r.success, r.output) == (
             True,
-            "This note is already waiting for the next tidy.",
+            "This note is already waiting for a tidy.",
         )
 
     def test_refusals(self):

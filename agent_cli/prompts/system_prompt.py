@@ -490,7 +490,8 @@ _WIKI_MORE = "{n} more lines are in `{index}`."
 _WIKI_NOTES = "Notes about this code are collected for later tasks."
 _WIKI_NO_PAGES = "There are no pages yet."
 _WIKI_LEAVE_NOTE = (
-    "When you learn something a later task would need, leave it with `wiki_note`."
+    "Before you finish, leave with `wiki_note` each thing you had to find out that a "
+    "later task on this code would have to find out again."
 )
 
 

@@ -13,8 +13,8 @@ from agent_cli.tools.base import Tool
 from agent_cli.tools.result import ToolResult
 from agent_cli.wiki import NOTE_MAX, leave_note
 
-NOTED = "Noted. It joins the wiki at the next tidy."
-ALREADY_WAITING = "This note is already waiting for the next tidy."
+NOTED = "Noted. A later tidy works it into the wiki."
+ALREADY_WAITING = "This note is already waiting for a tidy."
 
 
 def _session_id(session_dir: Path | None) -> str:
