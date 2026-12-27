@@ -152,9 +152,9 @@ class TestSection:
     def test_pages(self, home):
         folder = _write_index("- `a.md` — read a\n\n- `b.md` — read b\n")
         head = (
-            f"## Wiki\nWhat earlier work learned about this code is in `{folder}`, "
-            "one page per topic. Read a page with `read_file` when its line fits what "
-            "you are doing. Do not edit the pages yourself.\n"
+            f"## Wiki\nWhat earlier work on this code had to find out is in `{folder}`, "
+            "one page per topic. Before you start, read with `read_file` each page whose "
+            "line fits your task. Do not edit the pages yourself.\n"
             "- `a.md` — read a\n- `b.md` — read b"
         )
         assert _section(folder, self.BOTH) == f"{head}\n{NOTE_SENTENCE}"

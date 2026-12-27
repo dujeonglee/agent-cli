@@ -482,9 +482,9 @@ def switched_off_section(names: list[str]) -> str:
 
 
 _WIKI_PAGES = (
-    "What earlier work learned about this code is in `{folder}`, one page per topic. "
-    "Read a page with `read_file` when its line fits what you are doing. Do not edit "
-    "the pages yourself."
+    "What earlier work on this code had to find out is in `{folder}`, one page per "
+    "topic. Before you start, read with `read_file` each page whose line fits your "
+    "task. Do not edit the pages yourself."
 )
 _WIKI_MORE = "{n} more lines are in `{index}`."
 _WIKI_NOTES = "Notes about this code are collected for later tasks."
