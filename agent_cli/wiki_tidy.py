@@ -4,7 +4,7 @@
 wiki 는 그대로다. 메모는 맨 마지막에 지우므로 옮기다 죽으면 다음 정리가 다시 읽는다.
 
     <임시 폴더>/work/          런의 작업 폴더: index.md · 문서 · inbox/notes.md(메모를 이은 글)
-               /sessions/  run.log  summary.md
+               /sessions/  run.log  answer-1.md
 
 표준 출력의 마지막 줄이 결과 한 줄이다. 종료 코드: 0 정리했거나 메모가 없다 · 1 못 했다 · 2 이름이나 ``wiki.json`` 이
 잘못됐다.
@@ -60,11 +60,14 @@ Notes
 
 Index
 - `index.md` has one line for each page and nothing else, in this form:
-- `testing.md` — read before you run or add tests: the commands, what is slow
+- `<page>.md` — read before <when a later task needs this page>: <what the page holds>
 - The line says when to read the page. Every page has a line, and every line names a page that exists.
 - Keep `index.md` under {index_max} characters.
 
 Leave `inbox/notes.md` as it is. When the pages and the index are done, call `complete` with one to three plain sentences for the wiki's log: what the pages say now that they did not say before, which notes you left out and why, and what you deleted."""
+
+RETRY = """\
+The wiki cannot be saved yet: {problems}. Every page in this folder needs one line in `index.md`, every line has to name a page that exists, and a page may not be in a subfolder. Fix this and leave the rest as it is. To remove a file, write it with empty content. Then call `complete` again."""
 
 
 def query(n: int) -> str:
@@ -157,9 +160,19 @@ def _tidy(name: str, folder: Path, use: Model, say: Callable[[str], None]) -> in
             work = Path(tmp).resolve() / "work"
             before = _pages(folder)
             _copy(before, notes, work)
-            summary = _run(work, use, len(notes))
+            summary = _run(work, use, query(len(notes)))
+            problems = _mismatches(work)
+            if problems:  # 한 번만 다시 시킨다. 기록의 요약은 정리를 한 첫 답이다
+                problems = "; ".join(problems)
+                say(f"Asking the model once more: {problems}.")
+                _run(work, use, RETRY.format(problems=problems), again=True)
+                if problems := _mismatches(work):
+                    raise Failed("; ".join(problems))
             after = _pages(work)
-            _check(folder, work, before, after)
+            now = _pages(folder)
+            for page in sorted({*before, *now}):
+                if before.get(page) != now.get(page):
+                    raise Failed(f"{page} changed while the model was working")
     except (Failed, OSError) as e:
         say(f"Could not tidy {name}: {e}. Nothing was changed.")
         return 1
@@ -294,32 +307,37 @@ def _note(number: int, path: Path) -> str:
     return f"# Note {number}{where}\n\n{text.strip()}\n"
 
 
-def _command(use: Model, n: int, summary: Path) -> list[str]:
+def _command(use: Model, task: str, answer: Path, resume: str) -> list[str]:
     off = [t for t, tool in TOOLS.items() if tool.can_switch_off and t not in _TOOLS]
     return [
         *(sys.executable, "-m", "agent_cli", "run"),
         *("--max-turns", str(_MAX_TURNS), "--no-record-turns"),
-        *("--result-file", str(summary)),
+        *("--result-file", str(answer)),
+        *(("--resume", resume) if resume else ()),
         *(("--endpoint", use.endpoint) if use.endpoint else ()),
         *(("--model", use.model) if use.model else ()),
         *("--thinking", use.thinking),
         *("--wiki", "", "--no-auto-approve", "--no-auditor"),
         *("--tools-off", ",".join(off)),
-        query(n),
+        task,
     ]
 
 
-def _run(work: Path, use: Model, n: int) -> str:
-    """사본에서 런을 돌리고 그 답(기록에 적을 요약)을 돌려준다. 까닭 없이 끝나지 않는다: 답이 없으면 `Failed`."""
+def _run(work: Path, use: Model, task: str, *, again: bool = False) -> str:
+    """사본에서 런을 돌리고 그 답을 돌려준다. 답이 없으면 까닭을 말하는 `Failed`. ``again`` 이면 앞 런의 세션을 이어서
+    (`run --resume`) 시킨다 — 모델이 무엇을 했는지 알고 고친다."""
     base = work.parent
-    summary, log = base / "summary.md", base / "run.log"
+    log = base / "run.log"
+    result = base / ("answer-2.md" if again else "answer-1.md")
+    sessions = base / "sessions"
+    resume = next(p.name for p in sessions.iterdir() if p.is_dir()) if again else ""
     env = {k: v for k, v in os.environ.items() if k != "AGENT_CLI_WORKSPACE_ROOT"}
-    env["AGENT_CLI_SESSIONS_DIR"] = str(base / "sessions")
+    env["AGENT_CLI_SESSIONS_DIR"] = str(sessions)
     env["AGENT_CLI_SNAPSHOT"] = "0"
     env["AGENT_CLI_WORKSPACE_CONFINE"] = "1"
     with open(log, "wb") as out:
         child = subprocess.Popen(
-            _command(use, n, summary),
+            _command(use, task, result, resume),
             cwd=work,
             env=env,
             stdin=subprocess.DEVNULL,
@@ -334,8 +352,8 @@ def _run(work: Path, use: Model, n: int) -> str:
             _stop(child)
             raise
     answer = (
-        summary.read_text(encoding="utf-8", errors="replace").strip()
-        if summary.exists()
+        result.read_text(encoding="utf-8", errors="replace").strip()
+        if result.exists()
         else ""
     )
     if code or not answer:
@@ -366,25 +384,26 @@ def _stop(child: subprocess.Popen) -> None:
             continue
 
 
-def _check(
-    folder: Path, work: Path, before: dict[str, str], after: dict[str, str]
-) -> None:
-    """옮겨도 되는가 — 아니면 까닭을 말하는 `Failed`."""
+def _mismatches(work: Path) -> list[str]:
+    """목차와 문서가 어긋난 것 전부 — 한 번만 다시 시키므로 하나씩이 아니라 다 말한다. 빈 파일은 지운 것이다."""
+    out = []
     for path in sorted(work.rglob("*.md")):
         parts = path.relative_to(work).parts
-        if len(parts) > 1 and parts[0] not in (wiki.INBOX, ".agent-cli"):
-            raise Failed(f"the model made a file in a subfolder: {'/'.join(parts)}")
-    named = re.findall(r"^- `([^`]+\.md)`", after[wiki.INDEX], re.MULTILINE)
-    for page in after:
-        if page != wiki.INDEX and page not in named:
-            raise Failed(f"{wiki.INDEX} has no line for {page}")
-    for page in named:
-        if page == wiki.INDEX or page not in after:
-            raise Failed(f"{wiki.INDEX} names {page}, which is not a page")
-    now = _pages(folder)
-    for page in sorted({*before, *now}):
-        if before.get(page) != now.get(page):
-            raise Failed(f"{page} changed while the model was working")
+        if (
+            len(parts) > 1
+            and parts[0] not in (wiki.INBOX, ".agent-cli")
+            and path.read_bytes().strip()
+        ):
+            out.append(f"{'/'.join(parts)} is in a subfolder")
+    pages = _pages(work)
+    named = re.findall(r"^- `([^`]+\.md)`", pages.pop(wiki.INDEX), re.MULTILINE)
+    out += [f"{wiki.INDEX} has no line for {p}" for p in pages if p not in named]
+    out += [
+        f"{wiki.INDEX} names {p}, which is not a page"
+        for p in dict.fromkeys(named)
+        if p not in pages
+    ]
+    return out
 
 
 def _append_log(folder: Path, head: str, what: str, summary: str) -> None:

@@ -53,13 +53,18 @@ def _fake(monkeypatch, tmp_path, body: str) -> None:
         "def w(p, t):\n"
         "    Path(p).parent.mkdir(parents=True, exist_ok=True)\n"
         "    Path(p).write_text(t, encoding='utf-8')\n"
-        "def done(t): w(sys.argv[1], t)\n" + body,
+        "def done(t): w(sys.argv[1], t)\n"
+        "TASK, RESUME = sys.argv[2:]\n"
+        "Path(os.environ['AGENT_CLI_SESSIONS_DIR'], '77').mkdir(parents=True, exist_ok=True)\n"
+        + body,
         encoding="utf-8",
     )
     monkeypatch.setattr(
         wiki_tidy,
         "_command",
-        lambda use, n, summary: [sys.executable, str(script), str(summary)],
+        lambda use, task, answer, resume: [
+            *(sys.executable, str(script), str(answer), task, resume)
+        ],
     )
 
 
@@ -155,6 +160,69 @@ class TestDone:
         )
 
 
+class TestAskedOnceMore:
+    """목차와 문서의 어긋남은 같은 세션에 까닭을 알려 한 번만 다시 시킨다."""
+
+    FIX = "w('index.md', '- `a.md` — a\\n- `b.md` — b\\n- `c.md` — c\\n')"
+
+    def _calls(self, monkeypatch, tmp_path, second: str) -> Path:
+        calls = tmp_path / "calls"
+        _fake(
+            monkeypatch,
+            tmp_path,
+            f"with open({str(calls)!r}, 'a', encoding='utf-8') as f:\n"
+            "    f.write(f'[{RESUME}] {TASK}\\0')\n"
+            "if not RESUME:\n"
+            "    w('c.md', 'c'); w('sub/d.md', 'd'); done('What was done.')\n"
+            f"else:\n    {second}\n",
+        )
+        return calls
+
+    def test_fixed(self, box, monkeypatch, tmp_path):
+        calls = self._calls(
+            monkeypatch, tmp_path, f"{self.FIX}; w('sub/d.md', ''); done('Fixed.')"
+        )
+        assert _tidy() == (0, "Tidied x: 2 notes. New `c.md`.")
+        assert (box / "log.md").read_text().endswith("\n\nWhat was done.\n")
+        first, second, end = calls.read_text(encoding="utf-8").split("\0")
+        assert first == f"[] {wiki_tidy.query(2)}" and end == ""
+        assert second == (
+            "[77] The wiki cannot be saved yet: sub/d.md is in "
+            "a subfolder; index.md has no line for c.md. Every page in this folder needs "
+            "one line in `index.md`, every line has to name a page that exists, and a "
+            "page may not be in a subfolder. Fix this and leave the rest as it is. To "
+            "remove a file, write it with empty content. Then call `complete` again."
+        )
+
+    @pytest.mark.parametrize(
+        "second,reason",
+        [
+            (
+                f"{FIX}; done('Fixed.')",
+                "sub/d.md is in a subfolder",
+            ),
+            ("sys.exit(1)", "the model gave no answer (agent-cli exit 1: )"),
+        ],
+    )
+    def test_only_once(self, box, monkeypatch, tmp_path, second, reason):
+        before = _files(box)
+        calls = self._calls(monkeypatch, tmp_path, second)
+        assert _tidy() == (1, f"Could not tidy x: {reason}. Nothing was changed.")
+        assert _files(box) == before
+        assert calls.read_text(encoding="utf-8").count("\0") == 2
+
+    def test_a_person_edit_is_not_asked_about(self, box, monkeypatch, tmp_path):
+        calls = tmp_path / "calls"
+        _fake(
+            monkeypatch,
+            tmp_path,
+            f"open({str(calls)!r}, 'a').write('x')\n"
+            f"w({str(box / 'a.md')!r}, 'by hand')\n{GOOD}",
+        )
+        assert _tidy()[0] == 1
+        assert calls.read_text() == "x"
+
+
 class TestNotDone:
     """못 한 정리 — 까닭을 말하고 아무것도 바꾸지 않는다."""
 
@@ -178,7 +246,7 @@ class TestNotDone:
             ('w("b.md", ""); done("ok")', "index.md names b.md, which is not a page"),
             (
                 'w("sub/c.md", "c"); done("ok")',
-                "the model made a file in a subfolder: sub/c.md",
+                "sub/c.md is in a subfolder",
             ),
         ],
     )
@@ -188,6 +256,18 @@ class TestNotDone:
         assert _tidy() == (1, f"Could not tidy x: {reason}. Nothing was changed.")
         assert _files(box) == before
         assert list((tmp_path / "temp").iterdir()) == []
+
+    def test_every_mismatch_is_named(self, box, monkeypatch, tmp_path):
+        _fake(
+            monkeypatch,
+            tmp_path,
+            'w("c.md", "c"); w("sub/d.md", "d"); w("a.md", ""); done("ok")',
+        )
+        assert _tidy()[1] == (
+            "Could not tidy x: sub/d.md is in a subfolder; "
+            "index.md has no line for c.md; index.md names a.md, which is not a page. "
+            "Nothing was changed."
+        )
 
     @pytest.mark.parametrize("page", ["a.md", "index.md", "z.md"])
     def test_a_person_edits_meanwhile(self, box, monkeypatch, tmp_path, page):
@@ -272,14 +352,17 @@ class TestModel:
     def test_command(self, tmp_path):
         """켜진 도구는 넷(과 끌 수 없는 것)뿐이고, `run` 이 아는 플래그만 쓴다."""
         cmd = wiki_tidy._command(
-            wiki_tidy.Model("home", "big", "on"), 2, tmp_path / "s.md"
+            wiki_tidy.Model("home", "big", "on"),
+            wiki_tidy.query(2),
+            tmp_path / "s.md",
+            "",
         )
         assert cmd[:4] == [sys.executable, "-m", "agent_cli", "run"]
         args = dict(pairwise(cmd))
         assert (args["--endpoint"], args["--model"], args["--thinking"]) == (
             *("home", "big", "on"),
         )
-        assert args["--wiki"] == ""
+        assert args["--wiki"] == "" and "--resume" not in args
         off = set(args["--tools-off"].split(","))
         assert {n for n, t in TOOLS.items() if t.can_switch_off} - off == {
             *("read_file", "write_file", "edit_file", "code_index"),
