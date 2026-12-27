@@ -864,7 +864,9 @@ class TurnDispatcher:
                 if isinstance(op.action_input, dict)
                 else None
             )
-            if op.action == "edit_file" and isinstance(path, str) and path:
+            # 이 루프의 도구 목록에 있을 때만 묶는다 — 묶는 길은 목록 검사(A4)를 지나지 않는다
+            has_edit = "edit_file" in self.cfg.tools_list
+            if has_edit and op.action == "edit_file" and isinstance(path, str) and path:
                 # 경로가 진짜 문자열일 때만 묶는다 (v10.49.0) — 경로 없는 op 끼리
                 # (`None == None`) 묶여 스키마 검사를 건너뛰고 "cannot read 'None'"
                 # 이 op 수만큼 나왔다(편집 A/B 실측 base-t4-3, 16건). 홀로 가면

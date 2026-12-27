@@ -35,9 +35,12 @@ def test_one_edit_outside_the_tool_list_is_an_unknown_tool(tmp_path):
     assert text == BEFORE
 
 
-def test_several_edits_outside_the_tool_list_are_applied_today(tmp_path):
-    text, _said = _edit(tmp_path, 2, ["read_file"])
-    assert text == "ONE\nTWO\n"
+def test_several_edits_outside_the_tool_list_are_unknown_tools_too(tmp_path):
+    """하나씩 부른 것과 같다 — 파일은 그대로고, 호출마다 모르는 도구라고 답한다."""
+    text, said = _edit(tmp_path, 2, ["read_file"])
+    assert text == BEFORE
+    assert re.findall(r"\[\d/2\] (\w+) — FAILED", said) == ["edit_file"] * 2
+    assert said.count("Unknown tool `edit_file`.") == 2
 
 
 @pytest.mark.parametrize(("count", "after"), [(1, "ONE\ntwo\n"), (2, "ONE\nTWO\n")])
