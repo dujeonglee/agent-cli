@@ -124,3 +124,5 @@ tests/test_mcp_missing_exe.py
 # 파이프로 받은 도움말·사용법 오류의 인코딩
 tests/test_help_encoding_windows.py
 tests/test_help_encoding.py
+# wiki 의 이력 — 진짜 git (v10.199.0)
+tests/test_wiki_git.py

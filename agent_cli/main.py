@@ -1940,6 +1940,23 @@ def wiki_tidy(
     )
 
 
+@wiki_app.command("commit")
+def wiki_commit(
+    name: str = typer.Argument(..., help="wiki name"),
+    message: str = typer.Option(..., "--message", help="Commit message"),
+):
+    """Commit the pages you wrote or changed yourself. 'wiki tidy' commits its own.
+
+    A wiki is a git repository of its pages and index.md; the first commit makes it. The
+    last line printed is the result. To undo a commit, run 'git revert' in the wiki's folder.
+
+    Exit status: 0 committed, no page changed, or git is not installed, 1 not committed (git
+    failed, or the wiki is being tidied), 2 no such wiki"""
+    from agent_cli.wiki_git import commit_pages
+
+    raise typer.Exit(commit_pages(name, message, typer.echo))
+
+
 @app.command()
 def endpoints():
     """List the saved model servers (name, provider, host; the default is marked).
