@@ -74,7 +74,7 @@ def _files(folder: Path) -> dict[str, bytes]:
     return {
         p.relative_to(folder).as_posix(): p.read_bytes()
         for p in folder.rglob("*")
-        if p.is_file() and p.name != ".tidy.lock"
+        if p.is_file() and p.name != ".tidy.lock" and ".git" not in p.parts
     }
 
 
