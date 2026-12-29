@@ -1,10 +1,11 @@
 """정리 — 쌓인 메모를 하나씩 문서에 녹인다 (`agent-cli wiki tidy <이름>`).
 
-메모 하나에 런 하나다: 복사 → 런 → 검사 → 옮기기 → 기록 → 그 메모 지우기. 한꺼번에 주면 많이 밀렸을 때 작은 모델의 창을
+메모 하나에 런 하나다: 복사 → 런 → 검사 → 옮기기 → 커밋 → 기록 → 그 메모 지우기. 한꺼번에 주면 많이 밀렸을 때 작은 모델의 창을
 넘고, 모델이 아무것도 고치지 않은 한 번에 모두 지워진다. 실패하면 거기서 멈춘다 — 앞의 메모는 문서에 있고 나머지는 남는다.
 
 런은 wiki 의 **사본**에서 따로 뜬 프로세스로 돈다. 끝나면 검사하고, 통과한 것만 옮긴다 — 그 전까지는 어떻게 끝나도
-wiki 는 그대로다. 메모는 맨 마지막에 지우므로 옮기다 죽으면 다음 정리가 그 메모를 다시 읽는다.
+wiki 는 그대로다. 커밋되지 않은 채 있던 것(사람이 고친 것)은 옮기기 전에 따로 커밋해, 정리의 커밋을 되돌려도 남는다.
+메모는 맨 마지막에 지우므로 옮기다 죽으면 다음 정리가 그 메모를 다시 읽는다.
 
     <임시 폴더>/work/          런의 작업 폴더: index.md · 문서 · inbox/note.md
                /sessions/  run.log  answer.md
@@ -23,19 +24,17 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from agent_cli import osdep, wiki
+from agent_cli import osdep, wiki, wiki_git
 from agent_cli.fsio import append_line, atomic_write_text
 from agent_cli.knobs import KNOB_BY_NAME
 from agent_cli.terminate import Terminated
 from agent_cli.tools.registry import TOOLS
 
 CONFIG = "wiki.json"
-_LOCK = ".tidy.lock"
 _WORK_NOTE = f"{wiki.INBOX}/note.md"
 #: 정리하는 런이 쓰는 도구 — 끌 수 있는 나머지는 모두 끈다. 셸이 없으므로 사본 밖에 쓰지 못한다.
 _TOOLS = ("read_file", "write_file", "edit_file", "code_index")
@@ -164,7 +163,7 @@ def _checked(
     except BadConfig as e:
         say(f"Could not read {folder / CONFIG}: {e}. Fix or delete the file.")
         return 2
-    with _locked(folder) as mine:
+    with wiki_git.locked(folder) as mine:
         if not mine:
             say(f"{name} is being tidied by another process.")
             return 1
@@ -178,6 +177,7 @@ def _tidy(name: str, folder: Path, use: Model, say: Callable[[str], None]) -> in
         return 0
     n, unchanged = len(notes), 0
     say(f"Tidying {name}: {_count(n)}.")
+    no_git = "" if wiki_git.installed() else f" {wiki_git.NO_GIT}"
     before = _pages(folder)
     for i, note in enumerate(notes, 1):
         try:
@@ -186,14 +186,14 @@ def _tidy(name: str, folder: Path, use: Model, say: Callable[[str], None]) -> in
             at = f"note {i} of {n} (`{note.relative_to(folder).as_posix()}`)"
             say(
                 f"Could not tidy {name}: {e}. "
-                f"Stopped at {at}: {i - 1} done, {n - i + 1} kept."
+                f"Stopped at {at}: {i - 1} done, {n - i + 1} kept.{no_git}"
             )
             return 1
         unchanged += what == _NO_CHANGE
         say(f"Note {i} of {n} ({label}): {what}")
     what = _what_changed(before, _pages(folder))
     some = f", {unchanged} of them changed no page" if 0 < unchanged < n else ""
-    say(f"Tidied {name}: {_count(n)}{some}. {what}")
+    say(f"Tidied {name}: {_count(n)}{some}. {what}{no_git}")
     return 0
 
 
@@ -241,12 +241,15 @@ def _work_in(
         ]
     )
     try:
+        wiki_git.commit(folder, "Pages as they were before the next tidy")
         for page in sorted(after, key=lambda p: p == wiki.INDEX):
             if after[page] != before.get(page):
                 atomic_write_text(folder / page, after[page])
         for page in before:
             if page not in after:
                 (folder / page).unlink(missing_ok=True)
+        message = f"Tidy the note of {label}\n\n{what}\n\n{summary}"
+        wiki_git.commit(folder, message)
         _append_log(folder, head, what, summary)
         wiki.delete_note(note)
     except OSError as e:
@@ -273,21 +276,6 @@ def _what_changed(before: dict[str, str], after: dict[str, str]) -> str:
         if names
     ]
     return " ".join(parts) or _NO_CHANGE
-
-
-@contextmanager
-def _locked(folder: Path):
-    """이 wiki 의 정리를 혼자 한다 — 다른 프로세스가 쥐고 있으면 거짓. 프로세스가 죽으면 OS 가 푼다."""
-    fd = os.open(folder / _LOCK, os.O_RDWR | os.O_CREAT, 0o644)
-    try:
-        try:
-            osdep.try_lock(fd, shared=False)
-        except OSError:
-            yield False
-        else:
-            yield True
-    finally:
-        os.close(fd)
 
 
 def _model(

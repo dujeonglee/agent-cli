@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from agent_cli import osdep, wiki, wiki_tidy
+from agent_cli import osdep, wiki, wiki_git, wiki_tidy
 from agent_cli.fsio import atomic_write_text
 from agent_cli.main import app
 from agent_cli.tools import TOOLS
@@ -74,7 +74,7 @@ def _files(folder: Path) -> dict[str, bytes]:
     return {
         p.relative_to(folder).as_posix(): p.read_bytes()
         for p in folder.rglob("*")
-        if p.is_file() and p.name != ".tidy.lock"
+        if p.is_file() and p.name != ".tidy.lock" and ".git" not in p.parts
     }
 
 
@@ -583,6 +583,105 @@ class TestNotDone:
 
 
 SAVED = {"endpoint": "home", "model": "big", "thinking": "on"}
+
+
+def _log(folder: Path) -> list[tuple[str, list[str]]]:
+    """커밋마다 (제목, 바뀐 파일), 옛것부터."""
+    out = _git(folder, "log", "--reverse", "--format=%x00%s", "--name-only")
+    commits = [c.split("\n") for c in out.split("\0")[1:]]
+    return [(c[0], sorted(f for f in c[1:] if f)) for c in commits]
+
+
+def _git(folder: Path, *args: str) -> str:
+    who = ("-c", "user.name=me", "-c", "user.email=me@x")
+    return subprocess.run(
+        ["git", *who, "-C", str(folder), *args],
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout
+
+
+BEFORE = "Pages as they were before the next tidy"
+
+
+class TestHistory:
+    """정리가 남기는 커밋 (v10.199.0) — 옮기기 전에 있던 것, 그리고 메모마다 하나."""
+
+    def test_what_was_there_then_one_for_the_note(self, box, monkeypatch, tmp_path):
+        atomic_write_text(box / "wiki.json", "{}")
+        _fake(monkeypatch, tmp_path, GOOD)
+        assert _tidy()[0] == 0
+        first, second = _log(box)  # 둘째 메모는 문서를 바꾸지 않아 커밋이 없다
+        assert first == (BEFORE, ["a.md", "b.md", "index.md"])
+        assert re.fullmatch(f"Tidy the note of {MINUTE}", second[0])
+        assert second[1] == ["a.md", "b.md", "c.md", "index.md"]
+        body = _git(box, "log", "-1", "--format=%an <%ae>%n%b")
+        assert body.startswith(
+            "agent-cli <agent-cli@localhost>\n"
+            "Changed `a.md`. New `c.md`. Deleted `b.md`.\n\n## Two things.\n"
+        )
+
+    def test_one_for_each_note_that_changed_a_page(self, box, monkeypatch, tmp_path):
+        _fake(
+            monkeypatch,
+            tmp_path,
+            "p = Path('a.md'); w(p, p.read_text() + 'more\\n'); done('More.')",
+        )
+        assert _tidy()[0] == 0
+        assert [files for _, files in _log(box)[1:]] == [["a.md"], ["a.md"]]
+
+    def test_the_first_page_of_a_new_wiki(self, box, monkeypatch, tmp_path):
+        folder = wiki.folder_of("new")
+        wiki.leave_note(folder, "one", session="")
+        _fake(
+            monkeypatch,
+            tmp_path,
+            "w('p.md', 'p'); w('index.md', '- `p.md` — read p\\n'); done('New.')",
+        )
+        assert _tidy("new")[0] == 0
+        assert [files for _, files in _log(folder)] == [["index.md", "p.md"]]
+
+    def test_undoing_a_note_keeps_what_a_person_changed(
+        self, box, monkeypatch, tmp_path
+    ):
+        _fake(monkeypatch, tmp_path, GOOD)
+        assert _tidy()[0] == 0
+        atomic_write_text(box / "c.md", "by hand\n")
+        wiki.leave_note(box, "three", session="1")
+        _fake(monkeypatch, tmp_path, "w('a.md', 'wrong'); done('Wrong.')")
+        assert _tidy()[0] == 0
+        assert _log(box)[2] == (BEFORE, ["c.md"])
+        _git(box, "revert", "--no-edit", "HEAD")
+        assert (box / "a.md").read_text() == "new a\n"
+        assert (box / "c.md").read_text() == "by hand\n"
+
+    def test_a_failed_note_makes_no_repository(self, box, monkeypatch, tmp_path):
+        _fake(monkeypatch, tmp_path, "w('c.md', 'c'); done('No line.')")
+        assert _tidy()[0] == 1
+        assert not (box / ".git").exists()
+
+    def test_git_fails(self, box, monkeypatch, tmp_path):
+        """옮기기 전에 멈춘다 — 문서도 메모도 그대로이고, 까닭은 한 줄이다."""
+        _git(box, "init", "-q")
+        (box / ".git" / "index.lock").touch()
+        _fake(monkeypatch, tmp_path, GOOD)
+        code, line = _tidy()
+        assert code == 1
+        assert line.startswith("Could not tidy x: could not save all pages: git add ")
+        assert "index.lock" in line and line.endswith("0 done, 2 kept.")
+        assert (box / "a.md").read_text() == "a\n"
+        assert len(wiki.notes(box)) == 2
+
+    def test_without_git(self, box, monkeypatch, tmp_path):
+        monkeypatch.setattr(wiki_git, "installed", lambda: False)
+        _fake(monkeypatch, tmp_path, GOOD)
+        code, line = _tidy()
+        assert code == 0
+        assert line.endswith(
+            "Deleted `b.md`. git is not installed, so no history is kept."
+        )
+        assert not (box / ".git").exists()
 
 
 class TestModel:

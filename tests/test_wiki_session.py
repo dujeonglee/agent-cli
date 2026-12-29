@@ -168,7 +168,7 @@ class TestSection:
         head = (
             f"## Wiki\nWhat earlier work on this code had to find out is in `{folder}`, "
             "one page per topic. Before you start, read with `read_file` each page whose "
-            "line fits your task. Do not edit the pages yourself.\n"
+            "line fits your task. Do not edit the pages yourself unless your task tells you to write them.\n"
             "- `a.md` — read a\n- `b.md` — read b"
         )
         assert _section(folder, self.BOTH) == f"{head}\n{NOTE_SENTENCE}"
