@@ -439,6 +439,15 @@ class TestAskedWhenNothingChanged:
         assert second == f"[77] {wiki_tidy.UNCHANGED}"
 
 
+class TestBrokenLinks:
+    """이번 반영에서 새로 생긴 깨진 링크 — 원래부터 깨져 있던 것은 정리를 막지 않는다."""
+
+    def test_a_new_one_is_saved(self, box, monkeypatch, tmp_path):
+        _fake(monkeypatch, tmp_path, "w('a.md', 'see [it](gone.md)'); done('ok')")
+        wiki.notes(box)[0].unlink()
+        assert _tidy() == (0, "Tidied x: 1 note. Changed `a.md`.")
+
+
 class TestNotDone:
     """못 한 정리 — 까닭을 말하고 아무것도 바꾸지 않는다."""
 
