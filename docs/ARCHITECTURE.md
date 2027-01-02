@@ -86,6 +86,15 @@ agent_cli/
 ├── wiki_tidy.py             정리(`agent-cli wiki tidy`) — 잠금, 메모마다 사본에서 도는 런 하나(별도 프로세스), 검사(어긋났거나 링크가 새로 깨졌거나 문서가 안 바뀌었으면 까닭마다 한 번 되묻는다), 통과한 문서만 옮겨 커밋하고 그 메모를 지운다
 ├── wiki_check.py            wiki 의 점검 — 목차·문서·링크가 서로 맞는지 모델 없이 본다. `agent-cli wiki check` 와 정리의 저장 검사가 같은 판정을 쓴다
 ├── wiki_git.py              wiki 의 이력 — 폴더가 문서와 목차의 git 저장소다. 문서를 쓰는 쪽이 쓴 뒤 커밋하는 길 하나(`commit`): 정리와 `agent-cli wiki commit`. 둘이 함께 쥐는 잠금도 여기
+├── mermaid/                 mermaid 그림이 그려지는지 — 진짜 mermaid 의 문법을 Python 으로 옮긴 검사. Node·브라우저를 부르지 않는다
+│   ├── __init__.py          입구 `problem(text)` — 그려지면 `None`, 아니면 줄 번호가 든 이유 한 문장, 보지 않는 종류면 `OtherKind`. 끼운 그림도 따라 들어간다
+│   ├── text.py              글자 판정(JavaScript 의 공백·정규식 뜻)과 자리, 이유를 든 예외 `Unreadable`, 이유 문장의 조각
+│   ├── small_yaml.py        앞머리와 `@{ … }` 의 YAML — mermaid 가 받는 만큼만
+│   ├── source.py            앞처리 — 앞머리·`%%{…}%%`·`%%` 주석, 그림의 종류, 그것들을 뺀 글 `View`
+│   ├── reader.py            종류들이 함께 쓰는 것 — 상한, 토큰, 끼운 그림 `Block`, 토큰을 따라가는 바탕 `Reader`
+│   ├── flow_lexer.py        flowchart 의 토큰
+│   ├── flowchart.py         flowchart 의 문법 — 첫 오류에서 멈춘다
+│   └── LICENSE              mermaid 의 MIT 라이선스 전문
 ├── jobs.py                  백그라운드 작업 `JobRegistry` — `shell` `background` 의 자식 프로세스·로그·종료 통지 (docs/jobs/DESIGN.md)
 ├── snapshot.py              워크스페이스 git 그림자 저장소 스냅샷 `GitSnapshot` (docs/snapshot/DESIGN.md)
 ├── snapshot_nested.py       하위 git 저장소의 기준점 기록·판정·비교 `NestedRepos`, 스냅샷 색인의 저장소 경계 — `snapshot` 만 import (§8·§9)
@@ -395,7 +404,7 @@ agent-cli.py                 하위 호환 래퍼 — `agent_cli.main.app` 실�
 | 3 | `confirm` · `render/` · `tools/` (한 묶음) |
 | 2 | `actor` · `config` · `instance_file` · `memory` · `schedule/` · `session/` · `snapshot` · `verbose` · `wake` · `wiki` |
 | 1 | `browser` · `code_index/` · `fsio` · `jobs` · `main_input` · `media` · `monitor/` · `snapshot_nested` · `terminate` · `web_sources` |
-| 0 | `agent_icon` · `agents/` · `command_table` · `constants` · `ctrl_c` · `extras` · `images` · `item_ids` · `model_check` · `net_errors` · `osdep/` · `paths` · `post/` · `resource_loader` · `session_slots` · `thinking_tags` · `token_estimator` · `video` |
+| 0 | `agent_icon` · `agents/` · `command_table` · `constants` · `ctrl_c` · `extras` · `images` · `item_ids` · `mermaid/` · `model_check` · `net_errors` · `osdep/` · `paths` · `post/` · `resource_loader` · `session_slots` · `thinking_tags` · `token_estimator` · `video` |
 
 묶음은 둘이다. 줄마다 묶음 안의 모듈 수준 import 를 적는다(`→`).
 
