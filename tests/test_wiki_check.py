@@ -164,6 +164,10 @@ class TestDiagrams:
             (f"````md\n```mermaid\n{_BAD}\n```\n````", None),
             (f"```\n{_BAD}\n```", None),
             (f"~~~mermaid\n{_BAD}\n~~~", (4, 3)),
+            (
+                f"10. a\n\n    ```mermaid\n    {_BAD.replace(chr(10), chr(10) + '    ')}\n    ```",
+                (6, 3),
+            ),
             (f"```mermaidx\n{_BAD}\n```", None),
             (f"{_BAD}", None),
         ],
@@ -191,8 +195,9 @@ class TestUnclosedCodeBlock:
             ("````\n```\nx\n````", True),
             ("```\nx\n``` js", False),
             ("   ```\nx\n  ```", True),
-            ("```\nx\n    ```", False),
-            ("    ```\nx", True),
+            ("```\nx\n    ```", True),
+            ("10. a\n\n    ```\n    x", False),
+            ("10. a\n\n    ```\n    x\n    ```", True),
             ("``` a`b\nx", True),
             ("~~~ a`b\nx", False),
             ("``\nx", True),
@@ -207,8 +212,12 @@ class TestUnclosedCodeBlock:
         write({"a.md": "```\nx\n```\n\n```\n[it](gone.md)\n"})
         assert _check() == (1, ["a.md has a code block that is not closed."])
 
-    def test_a_link_in_a_tilde_block_is_code(self):
-        assert wiki_check.broken_links({"a.md": "~~~\n[it](gone.md)\n~~~"}) == {}
+    @pytest.mark.parametrize(
+        "text",
+        ["~~~\n[it](gone.md)\n~~~", "10. a\n\n    ```\n    [it](gone.md)\n    ```"],
+    )
+    def test_a_link_in_a_block_is_code(self, text):
+        assert wiki_check.broken_links({"a.md": text}) == {}
 
     def test_the_index_is_not_looked_at(self):
         assert wiki_check.unclosed({"index.md": "```\nx"}) == {}
