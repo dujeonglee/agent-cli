@@ -163,6 +163,7 @@ class TestDiagrams:
             (f"```mermaid\n{_BAD}", (4, 3)),
             (f"````md\n```mermaid\n{_BAD}\n```\n````", None),
             (f"```\n{_BAD}\n```", None),
+            (f"~~~mermaid\n{_BAD}\n~~~", (4, 3)),
             (f"```mermaidx\n{_BAD}\n```", None),
             (f"{_BAD}", None),
         ],
@@ -173,3 +174,41 @@ class TestDiagrams:
 
     def test_the_index_is_not_looked_at(self):
         assert wiki_check.undrawable({"index.md": f"```mermaid\n{_BAD}\n```"}) == {}
+
+
+class TestUnclosedCodeBlock:
+    @pytest.mark.parametrize(
+        ("text", "closed"),
+        [
+            ("```\nx\n```", True),
+            ("```\nx", False),
+            ("~~~\nx\n~~~", True),
+            ("~~~\nx\n```", False),
+            ("```\nx\n~~~", False),
+            # 더 길어도 닫히고, 짧거나 뒤에 글이 있으면 안 닫힌다.
+            ("```\nx\n`````  \r\n", True),
+            ("````\n```\nx\n```\n", False),
+            ("````\n```\nx\n````", True),
+            ("```\nx\n``` js", False),
+            ("   ```\nx\n  ```", True),
+            ("```\nx\n    ```", False),
+            ("    ```\nx", True),
+            ("``` a`b\nx", True),
+            ("~~~ a`b\nx", False),
+            ("``\nx", True),
+        ],
+    )
+    def test_what_closes(self, text, closed):
+        found = wiki_check.unclosed({"a.md": text}).values()
+        line = "a.md has a code block that is not closed"
+        assert list(found) == ([] if closed else [line])
+
+    def test_one_line_for_a_page_and_its_links_are_code(self, write):
+        write({"a.md": "```\nx\n```\n\n```\n[it](gone.md)\n"})
+        assert _check() == (1, ["a.md has a code block that is not closed."])
+
+    def test_a_link_in_a_tilde_block_is_code(self):
+        assert wiki_check.broken_links({"a.md": "~~~\n[it](gone.md)\n~~~"}) == {}
+
+    def test_the_index_is_not_looked_at(self):
+        assert wiki_check.unclosed({"index.md": "```\nx"}) == {}

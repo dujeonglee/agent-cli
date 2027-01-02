@@ -12,11 +12,13 @@ from pathlib import Path
 
 from agent_cli import mermaid, wiki
 
-#: 그림에 대해 하는 말 둘 — 그릴 수 없는 그림, 검사하지 않는 종류의 그림.
+#: 그림과 코드 블록에 대해 하는 말 — 그릴 수 없는 그림, 검사하지 않는 종류의 그림, 닫히지 않은 블록.
 UNDRAWABLE = "{page} has a diagram that cannot be drawn: {reason}"
 NOT_CHECKED = "{page} has a {kind} diagram, which is not checked"
+UNCLOSED = "{page} has a code block that is not closed"
 
-_FENCE = re.compile(r"(\s*)(`{3,})([^`]*)$")
+#: 울타리 — 세 칸까지 들여 쓴 백틱이나 물결 셋 이상. 백틱 울타리의 나머지 글에는 백틱이 없다.
+_FENCE = re.compile(r"( {0,3})(`{3,}(?=[^`]*$)|~{3,})(.*)$")
 #: 줄 안의 코드 — 연 만큼의 백틱으로 닫힌다.
 _CODE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
 #: 마크다운 인라인 링크의 대상 — 뒤에 제목이 붙을 수 있다.
@@ -78,7 +80,16 @@ def undrawable(texts: dict[str, str]) -> dict[tuple[str, str], str]:
 
 def faults(texts: dict[str, str]) -> dict[tuple[str, str], str]:
     """문서 안의 잘못 전부 — 정리는 이 가운데 이번에 새로 생긴 것만 문제로 친다."""
-    return broken_links(texts) | undrawable(texts)
+    return broken_links(texts) | undrawable(texts) | unclosed(texts)
+
+
+def unclosed(texts: dict[str, str]) -> dict[tuple[str, str], str]:
+    """열고 닫지 않은 코드 블록이 있는 문서 — 문서마다 하나다."""
+    return {
+        (page, UNCLOSED): UNCLOSED.format(page=page)
+        for page, text in texts.items()
+        if page != wiki.INDEX and not _split(text)[2]
+    }
 
 
 def _judged(texts: dict[str, str]) -> Iterator[tuple[str, str, str | None]]:
@@ -92,11 +103,11 @@ def _judged(texts: dict[str, str]) -> Iterator[tuple[str, str, str | None]]:
                 yield page, diagram, mermaid.problem(diagram, number)
 
 
-def _split(text: str) -> tuple[list[str], list[tuple[str, int, list[str]]]]:
-    """(울타리 밖의 줄, 울타리마다 (여는 줄의 글, 첫 줄의 번호, 안의 줄)).
+def _split(text: str) -> tuple[list[str], list[tuple[str, int, list[str]]], bool]:
+    """(울타리 밖의 줄, 울타리마다 (여는 줄의 글, 첫 줄의 번호, 안의 줄), 모두 닫혔는가).
 
-    울타리는 연 만큼이나 그보다 긴 백틱만 있는 줄에서 닫히고, 닫히지 않으면 글 끝까지다. 안의 줄은
-    울타리를 들여 쓴 만큼 앞의 빈칸을 뺀다.
+    CommonMark 의 규칙이다: 울타리는 연 것과 같은 글자가 그만큼이나 더 길게 있는 줄에서 닫히고,
+    닫히지 않으면 글 끝까지다. 안의 줄은 울타리를 들여 쓴 만큼 앞의 빈칸을 뺀다.
     """
     outside: list[str] = []
     blocks: list[tuple[str, int, list[str]]] = []
@@ -107,14 +118,14 @@ def _split(text: str) -> tuple[list[str], list[tuple[str, int, list[str]]]]:
             if found and found[2].startswith(fence) and not found[3].strip():
                 fence = ""
             else:
-                blank = len(line) - len(line.lstrip(" \t"))
+                blank = len(line) - len(line.lstrip(" "))
                 blocks[-1][2].append(line[min(blank, len(indent)) :])
         elif found:
             indent, fence, info = found.groups()
             blocks.append((info, number + 1, []))
         else:
             outside.append(line)
-    return outside, blocks
+    return outside, blocks, not fence
 
 
 def _links(texts: dict[str, str]) -> dict[str, list[str]]:

@@ -413,7 +413,7 @@
 > **v10.201.0 — wiki 의 문서에 든 mermaid 그림이 그려지는지 검사합니다.** `agent-cli wiki check` 가 문서의 `mermaid` 코드 블록마다 mermaid
 > 13.0.0 이 그릴 수 있는 글인지 보고, 그릴 수 없으면 문서의 줄 번호와 이유를 찍습니다. 보는 종류는 flowchart·sequenceDiagram·stateDiagram
 > 이고, 다른 종류의 그림은 검사하지 않았다고 참고에 적습니다. `agent-cli wiki tidy` 는 이번 정리로 그릴 수 없는 그림이 새로 생기면 모델에게 한 번
-> 되묻고, 그래도 남으면 그 메모를 반영하지 않습니다. mermaid 의 문법을 Python 으로 옮겨 넣었으므로 Node 나 브라우저는 필요 없습니다.
+> 되묻고, 그래도 남으면 그 메모를 반영하지 않습니다. 열고 닫지 않은 코드 블록도 같은 규칙으로 찾습니다. mermaid 의 문법을 Python 으로 옮겨 넣었으므로 Node 나 브라우저는 필요 없습니다.
 > 실측 …
 
 > **v9.0.0 이후 이 파일은 갱신되지 않습니다.** 릴리스 노트는 GitHub Release
