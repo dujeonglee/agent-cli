@@ -18,9 +18,10 @@ NOT_CHECKED = "{page} has a {kind} diagram, which is not checked"
 UNCLOSED = "{page} has a code block that is not closed"
 
 #: 울타리 — 백틱이나 물결 셋 이상. 목록 안에도 있으므로 얼마나 들여 썼는지는 보지 않는다.
-#: 여는 것은 목록 표시(``- ``·``1. ``)와 같은 줄에도 온다. 백틱 울타리의 나머지 글에는 백틱이 없다.
+#: 여는 것은 목록 표시(``- ``·``1. ``)나 인용 표시(``>``)와 같은 줄에도 온다.
+#: 백틱 울타리의 나머지 글에는 백틱이 없다.
 _FENCE = re.compile(
-    r"((?:\s*(?:[-*+]|\d{1,9}[.)])(?=\s))*\s*)(`{3,}(?=[^`]*$)|~{3,})(.*)$"
+    r"((?:\s*(?:>|(?:[-*+]|\d{1,9}[.)])(?=\s)))*\s*)(`{3,}(?=[^`]*$)|~{3,})(.*)$"
 )
 #: 줄 안의 코드 — 연 만큼의 백틱으로 닫힌다.
 _CODE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
@@ -109,30 +110,36 @@ def _judged(texts: dict[str, str]) -> Iterator[tuple[str, str, str | None]]:
 def _split(text: str) -> tuple[list[str], list[tuple[str, int, list[str]]], bool]:
     """(울타리 밖의 줄, 울타리마다 (여는 줄의 글, 첫 줄의 번호, 안의 줄), 모두 닫혔는가).
 
-    울타리는 연 것과 같은 글자가 그만큼이나 더 길게 있는 줄에서 닫히고,
-    닫히지 않으면 글 끝까지다. 안의 줄은 울타리를 들여 쓴 만큼 앞의 빈칸을 뺀다.
+    울타리는 연 것과 같은 글자가 그만큼이나 더 길게 있는 줄에서 닫히고, 인용문 안에서 연 것은 인용문이
+    끝나도 닫힌다. 닫히지 않으면 글 끝까지다. 안의 줄은 인용 표시와 울타리를 들여 쓴 만큼의 빈칸을 뺀다.
     """
     outside: list[str] = []
     blocks: list[tuple[str, int, list[str]]] = []
-    fence = indent = ""
-    for number, line in enumerate(text.split("\n"), 1):
-        found = _FENCE.match(line)
-        if fence:
-            if (
-                found
-                and found[2].startswith(fence)
-                and not (found[1] + found[3]).strip()
-            ):
+    fence, indent, quote = "", 0, _quote(0)
+    for number, line in enumerate(text.rstrip().split("\n"), 1):
+        if fence and (quoted := quote.match(line)):
+            inside = line[quoted.end() :]
+            end = _FENCE.match(inside)
+            if end and end[2].startswith(fence) and not (end[1] + end[3]).strip():
                 fence = ""
             else:
-                blank = len(line) - len(line.lstrip(" \t"))
-                blocks[-1][2].append(line[min(blank, len(indent)) :])
-        elif found:
-            indent, fence, info = found.groups()
+                blank = len(inside) - len(inside.lstrip(" \t"))
+                blocks[-1][2].append(inside[min(blank, indent) :])
+        elif found := _FENCE.match(line):
+            before, fence, info = found.groups()
+            quote = _quote(before.count(">"))
+            after = before.rpartition(">")[2]
+            indent = len(after.removeprefix(" ") if ">" in before else after)
             blocks.append((info, number + 1, []))
         else:
+            fence = ""
             outside.append(line)
     return outside, blocks, not fence
+
+
+def _quote(depth: int) -> re.Pattern[str]:
+    """인용 표시 ``depth`` 겹과 그 뒤의 빈칸 하나."""
+    return re.compile(rf"(?:\s*>){{{depth}}} ?" if depth else "")
 
 
 def _links(texts: dict[str, str]) -> dict[str, list[str]]:

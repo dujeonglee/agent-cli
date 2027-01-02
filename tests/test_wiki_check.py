@@ -164,6 +164,8 @@ class TestDiagrams:
             (f"````md\n```mermaid\n{_BAD}\n```\n````", None),
             (f"```\n{_BAD}\n```", None),
             (f"~~~mermaid\n{_BAD}\n~~~", (4, 3)),
+            (f"> ```mermaid\n> {_BAD.replace(chr(10), chr(10) + '> ')}\n> ```", (4, 3)),
+            (f"a\n> > ```mermaid\n>> {_BAD.replace(chr(10), chr(10) + '>> ')}", (5, 3)),
             (f"- ```mermaid\n  {_BAD.replace(chr(10), chr(10) + '  ')}\n  ```", (4, 3)),
             (
                 f"10. a\n\n    ```mermaid\n    {_BAD.replace(chr(10), chr(10) + '    ')}\n    ```",
@@ -206,6 +208,16 @@ class TestUnclosedCodeBlock:
             ("- ```\n  x", False),
             ("```\n- ```\n```", True),
             ("-```\nx", True),
+            # 인용문 안 — 표시를 단 줄에서 닫히고, 인용문이 끝나도 닫힌다.
+            ("> ```c\n> x\n> ```", True),
+            ("> ```\n> x\n", False),
+            ("> ```\n> x\n\ntext", True),
+            ("> ```\n> x\ntext", True),
+            ("> > ```\n> > x\n> y", True),
+            ("> ```\n> > ```\n", False),
+            ("> - ```\n>   x\n>   ```", True),
+            ("- > ```\n  > x\n  > ```", True),
+            ("```\n> ```", False),
             ("10. a\n\n    ```\n    x\n    ```", True),
             ("``` a`b\nx", True),
             ("~~~ a`b\nx", False),
@@ -223,10 +235,18 @@ class TestUnclosedCodeBlock:
 
     @pytest.mark.parametrize(
         "text",
-        ["~~~\n[it](gone.md)\n~~~", "10. a\n\n    ```\n    [it](gone.md)\n    ```"],
+        [
+            "~~~\n[it](gone.md)\n~~~",
+            "10. a\n\n    ```\n    [it](gone.md)\n    ```",
+            "> ```\n> [it](gone.md)\n> ```",
+        ],
     )
     def test_a_link_in_a_block_is_code(self, text):
         assert wiki_check.broken_links({"a.md": text}) == {}
+
+    def test_a_link_after_the_quote_is_not_code(self):
+        found = wiki_check.broken_links({"a.md": "> ```\n> x\n[it](gone.md)"})
+        assert list(found) == [("a.md", "gone.md")]
 
     def test_the_index_is_not_looked_at(self):
         assert wiki_check.unclosed({"index.md": "```\nx"}) == {}
