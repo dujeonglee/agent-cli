@@ -1947,7 +1947,8 @@ def wiki_check(
         False, "--json", help='One line: {"problems": [...], "notes": [...]}'
     ),
 ):
-    """Check that the index, the pages and the links between them fit. No model is used.
+    """Check that the index, the pages and the links between them fit, and that the mermaid
+    diagrams in the pages can be drawn. No model is used.
 
     Prints what to fix, then what is only worth knowing, one per line. Nothing is changed.
 

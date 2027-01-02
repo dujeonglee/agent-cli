@@ -33,7 +33,7 @@ from agent_cli.fsio import append_line, atomic_write_text
 from agent_cli.knobs import KNOB_BY_NAME
 from agent_cli.terminate import Terminated
 from agent_cli.tools.registry import TOOLS
-from agent_cli.wiki_check import broken_links, mismatches, page_texts
+from agent_cli.wiki_check import faults, mismatches, page_texts
 
 CONFIG = "wiki.json"
 _WORK_NOTE = f"{wiki.INBOX}/note.md"
@@ -260,10 +260,10 @@ def _work_in(
 
 
 def _problems(work: Path, before: dict[str, str]) -> list[str]:
-    """이 사본을 저장할 수 없는 까닭 전부 — 한 번만 다시 시키므로 하나씩이 아니라 다 말한다. 깨진 링크는 이번에 생긴 것만."""
-    was = broken_links(before)
-    now = broken_links(page_texts(work))
-    return mismatches(work) + [why for link, why in now.items() if link not in was]
+    """이 사본을 저장할 수 없는 까닭 전부 — 한 번만 다시 시키므로 하나씩이 아니라 다 말한다. 깨진 링크와 그릴 수 없는 그림은 이번에 생긴 것만."""
+    was = faults(before)
+    now = faults(page_texts(work))
+    return mismatches(work) + [why for what, why in now.items() if what not in was]
 
 
 def _count(n: int) -> str:

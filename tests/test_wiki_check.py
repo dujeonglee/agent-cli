@@ -129,3 +129,124 @@ class TestIndexLimit:
 def test_what_is_a_broken_link(text, broken):
     texts = {"a.md": text, "b.md": "b", "index.md": "[i](nowhere.md)"}
     assert list(wiki_check.broken_links(texts)) == [("a.md", t) for t in broken]
+
+
+_BAD = "flowchart TD\n  A --> B\n  end"
+_WHY = (
+    "a diagram that cannot be drawn: line {}, column {}: unexpected `end`: there is no "
+    "open subgraph to close"
+)
+
+
+class TestDiagrams:
+    def test_a_problem_names_the_line_of_the_page(self, write):
+        write(
+            {
+                "a.md": f"# A\n\n```mermaid\nflowchart TD\nA-->B\n```\n\n```mermaid\n{_BAD}\n```\n"
+            }
+        )
+        assert _check() == (1, [f"a.md has {_WHY.format(11, 3)}."])
+
+    def test_a_kind_that_is_not_checked_is_a_note(self, write):
+        pie = '```mermaid\npie\n "a": 1\n```\n'
+        write({"a.md": pie + pie})
+        assert _check() == (0, ["a.md has a pie diagram, which is not checked."])
+
+    @pytest.mark.parametrize(
+        ("text", "where"),
+        [
+            (
+                f"- x\n  ```mermaid\n  {_BAD.replace(chr(10), chr(10) + '  ')}\n  ```",
+                (5, 3),
+            ),
+            (f"```mermaid title\r\n{_BAD}\r\n```\r\n", (4, 3)),
+            (f"```mermaid\n{_BAD}", (4, 3)),
+            (f"````md\n```mermaid\n{_BAD}\n```\n````", None),
+            (f"```\n{_BAD}\n```", None),
+            (f"~~~mermaid\n{_BAD}\n~~~", (4, 3)),
+            (f"> ```mermaid\n> {_BAD.replace(chr(10), chr(10) + '> ')}\n> ```", (4, 3)),
+            (f"a\n> > ```mermaid\n>> {_BAD.replace(chr(10), chr(10) + '>> ')}", (5, 3)),
+            (f"- ```mermaid\n  {_BAD.replace(chr(10), chr(10) + '  ')}\n  ```", (4, 3)),
+            (
+                f"10. a\n\n    ```mermaid\n    {_BAD.replace(chr(10), chr(10) + '    ')}\n    ```",
+                (6, 3),
+            ),
+            (f"```mermaidx\n{_BAD}\n```", None),
+            (f"{_BAD}", None),
+        ],
+    )
+    def test_what_is_a_diagram(self, text, where):
+        found = list(wiki_check.undrawable({"a.md": text}).values())
+        assert found == ([f"a.md has {_WHY.format(*where)}"] if where else [])
+
+    def test_the_index_is_not_looked_at(self):
+        assert wiki_check.undrawable({"index.md": f"```mermaid\n{_BAD}\n```"}) == {}
+
+
+class TestUnclosedCodeBlock:
+    @pytest.mark.parametrize(
+        ("text", "closed"),
+        [
+            ("```\nx\n```", True),
+            ("```\nx", False),
+            ("~~~\nx\n~~~", True),
+            ("~~~\nx\n```", False),
+            ("```\nx\n~~~", False),
+            # 더 길어도 닫히고, 짧거나 뒤에 글이 있으면 안 닫힌다.
+            ("```\nx\n`````  \r\n", True),
+            ("````\n```\nx\n```\n", False),
+            ("````\n```\nx\n````", True),
+            ("```\nx\n``` js", False),
+            ("   ```\nx\n  ```", True),
+            ("```\nx\n    ```", True),
+            ("10. a\n\n    ```\n    x", False),
+            # 목록 표시와 같은 줄에서도 열린다 — 닫는 줄에는 표시가 없다.
+            ("- ```js\n  x\n  ```", True),
+            ("* ```\n  x\n  ```\n+ ~~~\n  x\n  ~~~", True),
+            ("1. ```\n   x\n   ```\n2) ```\n   x\n   ```", True),
+            ("- - ```\n    x\n    ```", True),
+            ("- ```\n  x", False),
+            ("```\n- ```\n```", True),
+            ("-```\nx", True),
+            # 인용문 안 — 표시를 단 줄에서 닫히고, 인용문이 끝나도 닫힌다.
+            ("> ```c\n> x\n> ```", True),
+            ("> ```\n> x\n", False),
+            ("> ```\n> x\n\ntext", True),
+            ("> ```\n> x\ntext", True),
+            ("> > ```\n> > x\n> y", True),
+            ("> ```\n> > ```\n", False),
+            ("> - ```\n>   x\n>   ```", True),
+            ("- > ```\n  > x\n  > ```", True),
+            ("```\n> ```", False),
+            ("10. a\n\n    ```\n    x\n    ```", True),
+            ("``` a`b\nx", True),
+            ("~~~ a`b\nx", False),
+            ("``\nx", True),
+        ],
+    )
+    def test_what_closes(self, text, closed):
+        found = wiki_check.unclosed({"a.md": text}).values()
+        line = "a.md has a code block that is not closed"
+        assert list(found) == ([] if closed else [line])
+
+    def test_one_line_for_a_page_and_its_links_are_code(self, write):
+        write({"a.md": "```\nx\n```\n\n```\n[it](gone.md)\n"})
+        assert _check() == (1, ["a.md has a code block that is not closed."])
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "~~~\n[it](gone.md)\n~~~",
+            "10. a\n\n    ```\n    [it](gone.md)\n    ```",
+            "> ```\n> [it](gone.md)\n> ```",
+        ],
+    )
+    def test_a_link_in_a_block_is_code(self, text):
+        assert wiki_check.broken_links({"a.md": text}) == {}
+
+    def test_a_link_after_the_quote_is_not_code(self):
+        found = wiki_check.broken_links({"a.md": "> ```\n> x\n[it](gone.md)"})
+        assert list(found) == [("a.md", "gone.md")]
+
+    def test_the_index_is_not_looked_at(self):
+        assert wiki_check.unclosed({"index.md": "```\nx"}) == {}
