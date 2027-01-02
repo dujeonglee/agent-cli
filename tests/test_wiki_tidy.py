@@ -500,6 +500,52 @@ class TestBrokenLinks:
         assert "such as [the lock order](lock-order.md). The words" in pages
 
 
+_BAD = "```mermaid\nflowchart TD\n  A -->\n```\n"
+_WHY = (
+    "a.md has a diagram that cannot be drawn: line {}, column 8: expected a node id, got "
+    "the end of the text"
+)
+
+
+class TestDiagrams:
+    """그릴 수 없는 그림 — 깨진 링크와 같이 이번에 새로 생긴 것만 막는다."""
+
+    @pytest.fixture(autouse=True)
+    def one_note(self, box):
+        wiki.notes(box)[0].unlink()
+
+    def test_a_new_one_is_asked_about(self, box, monkeypatch, tmp_path):
+        task = tmp_path / "task"
+        good = _BAD.replace("-->", "--> B")
+        _fake(
+            monkeypatch,
+            tmp_path,
+            f"if RESUME: w({str(task)!r}, TASK); w('a.md', {good!r})\n"
+            f"else: w('a.md', {_BAD!r})\ndone('ok')",
+        )
+        assert _tidy() == (0, "Tidied x: 1 note. Changed `a.md`.")
+        assert (box / "a.md").read_text() == good
+        assert task.read_text(encoding="utf-8") == wiki_tidy.RETRY.format(
+            problems=_WHY.format(3)
+        )
+
+    def test_still_there_and_nothing_is_saved(self, box, monkeypatch, tmp_path):
+        before = _files(box)
+        _fake(monkeypatch, tmp_path, f"w('a.md', {_BAD!r}); done('ok')")
+        code, line = _tidy()
+        assert code == 1 and line.startswith(f"Could not tidy x: {_WHY.format(3)}")
+        assert _files(box) == before
+
+    def test_an_old_one_does_not_stop_it(self, box, monkeypatch, tmp_path):
+        atomic_write_text(box / "a.md", _BAD)
+        _fake(
+            monkeypatch,
+            tmp_path,
+            f"assert not RESUME; w('a.md', {'more' + chr(10) + _BAD!r}); done('ok')",
+        )
+        assert _tidy() == (0, "Tidied x: 1 note. Changed `a.md`.")
+
+
 class TestNotDone:
     """못 한 정리 — 까닭을 말하고 아무것도 바꾸지 않는다."""
 

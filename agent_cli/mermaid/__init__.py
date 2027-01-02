@@ -26,13 +26,16 @@ class OtherKind(str):
     """보지 않는 종류의 이름."""
 
 
-def problem(text: str) -> str | OtherKind | None:
-    """그릴 수 있으면 ``None``, 없으면 그 이유 한 문장. 보지 않는 종류면 :class:`OtherKind`."""
+def problem(text: str, first_line: int = 1) -> str | OtherKind | None:
+    """그릴 수 있으면 ``None``, 없으면 그 이유 한 문장. 보지 않는 종류면 :class:`OtherKind`.
+
+    :param first_line: 그림의 첫 줄이 그것이 든 문서에서 몇째 줄인가 — 이유가 말하는 줄 번호에 쓴다.
+    """
     source = units(text)
     try:
         other, _ = _check(source, 0, 0)
     except Unreadable as e:
-        return joined(f"{place(source, e.at)}: {e.message}")
+        return joined(f"{place(source, e.at, first_line)}: {e.message}")
     return other
 
 

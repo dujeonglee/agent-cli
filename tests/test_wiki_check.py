@@ -129,3 +129,47 @@ class TestIndexLimit:
 def test_what_is_a_broken_link(text, broken):
     texts = {"a.md": text, "b.md": "b", "index.md": "[i](nowhere.md)"}
     assert list(wiki_check.broken_links(texts)) == [("a.md", t) for t in broken]
+
+
+_BAD = "flowchart TD\n  A --> B\n  end"
+_WHY = (
+    "a diagram that cannot be drawn: line {}, column {}: unexpected `end`: there is no "
+    "open subgraph to close"
+)
+
+
+class TestDiagrams:
+    def test_a_problem_names_the_line_of_the_page(self, write):
+        write(
+            {
+                "a.md": f"# A\n\n```mermaid\nflowchart TD\nA-->B\n```\n\n```mermaid\n{_BAD}\n```\n"
+            }
+        )
+        assert _check() == (1, [f"a.md has {_WHY.format(11, 3)}."])
+
+    def test_a_kind_that_is_not_checked_is_a_note(self, write):
+        pie = '```mermaid\npie\n "a": 1\n```\n'
+        write({"a.md": pie + pie})
+        assert _check() == (0, ["a.md has a pie diagram, which is not checked."])
+
+    @pytest.mark.parametrize(
+        ("text", "where"),
+        [
+            (
+                f"- x\n  ```mermaid\n  {_BAD.replace(chr(10), chr(10) + '  ')}\n  ```",
+                (5, 3),
+            ),
+            (f"```mermaid title\r\n{_BAD}\r\n```\r\n", (4, 3)),
+            (f"```mermaid\n{_BAD}", (4, 3)),
+            (f"````md\n```mermaid\n{_BAD}\n```\n````", None),
+            (f"```\n{_BAD}\n```", None),
+            (f"```mermaidx\n{_BAD}\n```", None),
+            (f"{_BAD}", None),
+        ],
+    )
+    def test_what_is_a_diagram(self, text, where):
+        found = list(wiki_check.undrawable({"a.md": text}).values())
+        assert found == ([f"a.md has {_WHY.format(*where)}"] if where else [])
+
+    def test_the_index_is_not_looked_at(self):
+        assert wiki_check.undrawable({"index.md": f"```mermaid\n{_BAD}\n```"}) == {}

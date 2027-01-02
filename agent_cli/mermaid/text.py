@@ -97,12 +97,12 @@ def char_end(text: str, at: int) -> int:
     return at + 2 if pair else at + 1
 
 
-def place(text: str, at: int) -> str:
+def place(text: str, at: int, first_line: int = 1) -> str:
     """사람에게 말할 자리. 글 끝이면 마지막 글자가 있는 줄의 끝이다."""
     if at >= len(text):
         at = len(text.rstrip(SPACES))
     before = re.split(r"\r\n|\n|\r", text[:at])
-    return f"line {len(before)}, column {len(before[-1]) + 1}"
+    return f"line {first_line + len(before) - 1}, column {len(before[-1]) + 1}"
 
 
 def either(names: list[str]) -> str:

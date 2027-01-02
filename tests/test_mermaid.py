@@ -94,5 +94,11 @@ def test_a_kind_that_is_not_checked_is_told_apart(text, kind):
     assert got == kind
 
 
+def test_the_line_can_count_from_the_document():
+    text = "flowchart TD\n  A --> B\n  end\n"
+    assert problem(text).startswith("line 3, column 3: ")
+    assert problem(text, 10).startswith("line 12, column 3: ")
+
+
 def test_characters_outside_the_basic_plane_survive_in_the_reason():
     assert "`😀`" in problem("flowchart TD\n  A-->😀\n")
