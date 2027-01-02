@@ -41,7 +41,7 @@ _BUNDLE_MAX = 80
 #: 메모 하나의 글자 수 상한.
 NOTE_MAX = 4000
 #: 시스템 프롬프트에 싣는 목차의 글자 수 상한 — 넘는 줄은 어디서 읽는지만 말한다.
-INDEX_MAX = 4000
+INDEX_MAX = 12000
 
 
 def check_name(name: str, longest: int = 40) -> str:

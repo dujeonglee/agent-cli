@@ -179,7 +179,7 @@ class TestSection:
         assert _section(folder, ["shell"]) is None
 
     def test_long_index_stops_at_a_whole_line(self, home):
-        lines = [f"- `p{i:03}.md` — " + "x" * 84 for i in range(50)]
+        lines = [f"- `p{i:03}.md` — " + "x" * 84 for i in range(150)]
         folder = _write_index("\n".join(lines))
         out = _section(folder, self.BOTH).splitlines()
         shown = [ln for ln in out if ln.startswith("- ")]
@@ -187,7 +187,7 @@ class TestSection:
         size = len("\n".join(shown)) + 1
         assert size <= wiki.INDEX_MAX < size + len(lines[0]) + 1
         assert out[-2] == (
-            f"{50 - len(shown)} more lines are in `{folder / 'index.md'}`."
+            f"{150 - len(shown)} more lines are in `{folder / 'index.md'}`."
         )
 
     def test_place(self, home, monkeypatch):
