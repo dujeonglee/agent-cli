@@ -28,7 +28,7 @@ from agent_cli.fsio import atomic_write_text
 from agent_cli.providers.capabilities import ModelCapabilities
 from agent_cli.subagent.agents_state import WAITING
 from agent_cli.tools.registry import TOOLS, get_tool_descriptions
-from agent_cli.wiki import INDEX, INDEX_MAX, index_lines
+from agent_cli.wiki import INDEX, index_lines, shown_lines
 
 
 def _rai_prefixed(dialect, tool_name: str, action_input: dict) -> str:
@@ -496,22 +496,17 @@ _WIKI_LEAVE_NOTE = (
 
 
 def wiki_section(folder: Path, active_tools: list[str]) -> str:
-    """이 세션의 wiki (노브 `wiki`) — 목차의 줄은 앞에서부터 상한(`INDEX_MAX`)에 들어가는 줄까지. 읽으라는 말은
+    """이 세션의 wiki (노브 `wiki`) — 목차의 줄은 상한에 들어가는 것까지(`shown_lines`). 읽으라는 말은
     `read_file` 이, 메모를 남기라는 말은 `wiki_note` 가 있는 루프에만 싣고, 할 말이 없으면 빈 글이다."""
     index = index_lines(folder)
     notes = "wiki_note" in active_tools
     lines = ["## Wiki"]
     if index and "read_file" in active_tools:
         lines.append(_WIKI_PAGES.format(folder=folder))
-        used = shown = 0
-        for line in index:
-            used += len(line) + 1
-            if used > INDEX_MAX:
-                break
-            lines.append(line)
-            shown += 1
-        if shown < len(index):
-            lines.append(_WIKI_MORE.format(n=len(index) - shown, index=folder / INDEX))
+        shown = shown_lines(index)
+        lines += shown
+        if more := len(index) - len(shown):
+            lines.append(_WIKI_MORE.format(n=more, index=folder / INDEX))
     elif notes:
         lines.append(_WIKI_NOTES if index else f"{_WIKI_NOTES} {_WIKI_NO_PAGES}")
     else:

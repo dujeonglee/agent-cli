@@ -138,6 +138,19 @@ def index_lines(folder: Path) -> list[str]:
     return [line.rstrip() for line in text.splitlines() if line.strip()]
 
 
+def index_size(lines: list[str]) -> int:
+    """목차의 줄들이 시스템 프롬프트에서 차지하는 글자 수 — 상한(`INDEX_MAX`)과 견주는 수."""
+    return sum(len(line) + 1 for line in lines)
+
+
+def shown_lines(lines: list[str]) -> list[str]:
+    """세션이 읽는 목차의 줄 — 앞에서부터 상한에 들어가는 줄까지."""
+    n = len(lines)
+    while index_size(lines[:n]) > INDEX_MAX:
+        n -= 1
+    return lines[:n]
+
+
 def last_tidy(folder: Path) -> str:
     """마지막 정리의 때(``2026-12-27 10:42``) — 기록의 마지막 머리줄에서, 없으면 빈 글."""
     try:

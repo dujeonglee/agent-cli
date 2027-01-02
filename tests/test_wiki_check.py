@@ -1,0 +1,128 @@
+"""`agent-cli wiki check` — 모델 없는 점검 (agent_cli/wiki_check.py)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from agent_cli import wiki, wiki_check
+from agent_cli.fsio import atomic_write_text
+from agent_cli.main import app
+from agent_cli.prompts.system_prompt import wiki_section
+
+
+@pytest.fixture
+def write(monkeypatch, tmp_path):
+    """wiki `x` 를 쓴다 — 목차를 주지 않으면 문서마다 한 줄인 목차."""
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+
+    def write(pages: dict[str, str], index: str | None = None) -> Path:
+        folder = wiki.folder_of("x")
+        for name, text in pages.items():
+            atomic_write_text(folder / name, text)
+        if index is None:
+            index = "".join(f"- `{p}` — {p}\n" for p in pages)
+        atomic_write_text(folder / "index.md", index)
+        return folder
+
+    return write
+
+
+def _check(*args: str) -> tuple[int, list[str]]:
+    r = CliRunner().invoke(app, ["wiki", "check", *(args or ("x",))])
+    assert r.exception is None or isinstance(r.exception, SystemExit), r.exception
+    return r.exit_code, r.output.splitlines()
+
+
+class TestCommand:
+    def test_nothing(self, write):
+        write({"a.md": "[b](b.md)", "b.md": "[a](a.md)"})
+        assert _check() == (0, ["Nothing to fix."])
+        assert _check("x", "--json") == (0, ['{"problems": [], "notes": []}'])
+
+    def test_all_in_order(self, write, monkeypatch):
+        monkeypatch.setattr(wiki, "INDEX_MAX", 30)
+        pages = {
+            "a.md": "[c](c.md) [gone](gone.md) [again](gone.md#part)",
+            "c.md": "c",
+            "hip.md": " \n",
+            "sub/d.md": "d",
+        }
+        write(pages, "- `a.md` — read a\n\n- `b.md` — read b\n- `hip.md` — h\n")
+        problems = [
+            (
+                "index.md is 51 characters. A session reads the first 30, so its last "
+                "2 lines are not seen."
+            ),
+            "sub/d.md is in a subfolder.",
+            "index.md has no line for c.md.",
+            "index.md names b.md, which is not a page.",
+            "index.md names hip.md, which is not a page.",
+            "a.md links to gone.md, which is not a page.",
+            "hip.md is empty.",
+        ]
+        notes = ["No other page links to a.md."]
+        assert _check() == (1, problems + notes)
+        code, [line] = _check("x", "--json")
+        assert code == 1
+        assert json.loads(line) == {"problems": problems, "notes": notes}
+
+    def test_notes_alone_are_not_a_failure(self, write):
+        write({"tdls.md": "[me](tdls.md)", "ba.md": "b"})
+        assert _check() == (0, ["No other page links to ba.md, tdls.md."])
+
+    def test_a_single_page_needs_no_link(self, write):
+        write({"a.md": "a"})
+        assert _check() == (0, ["Nothing to fix."])
+
+    @pytest.mark.parametrize("args", [(), ("--json",)])
+    def test_unknown_name(self, write, args):
+        assert _check("nope", *args) == (2, ["There is no wiki named 'nope'."])
+
+
+class TestIndexLimit:
+    def test_same_lines_as_the_session(self, write):
+        """점검이 말하는 안 보이는 줄 수가 `## Wiki` 절의 것과 같다."""
+        pages = {f"p{i:03}.md": "p" for i in range(200)}
+        index = "".join(f"- `{p}` — {'x' * 90}\n" for p in pages)
+        folder = write(pages, index)
+        problem = wiki_check.check(folder)[0][0]
+        hidden = 200 - wiki_section(folder, ["read_file"]).count("\n- ")
+        assert 1 < hidden < 200
+        assert problem == (
+            f"index.md is {len(index):,} characters. A session reads the first "
+            f"{wiki.INDEX_MAX:,}, so its last {hidden} lines are not seen."
+        )
+
+    def test_one_line(self, write, monkeypatch):
+        folder = write({"a.md": "[b](b.md)", "b.md": "[a](a.md)"})
+        size = len((folder / "index.md").read_text(encoding="utf-8"))
+        monkeypatch.setattr(wiki, "INDEX_MAX", size)
+        assert wiki_check.check(folder) == ([], [])
+        monkeypatch.setattr(wiki, "INDEX_MAX", size - 1)
+        [problem] = wiki_check.check(folder)[0]
+        assert problem.endswith("so its last line is not seen.")
+
+
+@pytest.mark.parametrize(
+    "text,broken",
+    [
+        ("[x](gone.md)", ["gone.md"]),
+        ("[`x[0]`](gone.md#part) and [y](b.md#part)", ["gone.md"]),
+        ('[x](gone.md "title")', ["gone.md"]),
+        ("[x](two.md) [y](one.md) [z](two.md)", ["two.md", "one.md"]),
+        ("[x](index.md) [y](log.md)", ["index.md", "log.md"]),
+        ("[x](a.md)", []),
+        ("[x](https://x.org/gone.md) [y](sub/gone.md) [z](gone.py) [w](#gone)", []),
+        ("gone.md `gone.md` (gone.md)", []),
+        ("```md\n[x](gone.md)\n```\n[y](after.md)", ["after.md"]),
+        ("- item\n  ```\n  [x](gone.md)\n  ```", []),
+        ("```[x](gone.md)```\n[y](after.md)", ["gone.md", "after.md"]),
+    ],
+)
+def test_what_is_a_broken_link(text, broken):
+    texts = {"a.md": text, "b.md": "b", "index.md": "[i](nowhere.md)"}
+    assert list(wiki_check.broken_links(texts)) == [("a.md", t) for t in broken]
