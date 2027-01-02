@@ -12,11 +12,13 @@ from agent_cli.mermaid.flowchart import Flowchart
 from agent_cli.mermaid.reader import MAX_EDGES, MAX_EMBED_DEPTH, MAX_SOURCE, Reader
 from agent_cli.mermaid.sequence import Sequence
 from agent_cli.mermaid.source import Source, kind_of, preprocess
+from agent_cli.mermaid.state import State
 from agent_cli.mermaid.text import SPACES, Unreadable, joined, place, units
 
 _READERS: dict[str, type[Reader]] = {
     "flowchart": Flowchart,
     "sequenceDiagram": Sequence,
+    "stateDiagram": State,
 }
 
 
@@ -58,8 +60,9 @@ def _check(text: str, depth: int, edges: int) -> tuple[OtherKind | None, int]:
         try:
             found, edges = _check(inner, depth + 1, edges)
         except Unreadable as e:
-            line = inner.count("\n", 0, e.at) + 1
-            raise Unreadable(e.message, block.at + e.at + width * line) from None
+            at = min(e.at, len(inner.rstrip(SPACES)))
+            line = inner.count("\n", 0, at) + 1
+            raise Unreadable(e.message, block.at + at + width * line) from None
         other = other or found
     return other, edges
 

@@ -17,7 +17,7 @@ def test_every_recorded_verdict_matches_the_real_mermaid():
     wrong = []
     for case in cases:
         got = problem(case["text"])
-        if not isinstance(got, OtherKind) and (got is None) != case["ok"]:
+        if isinstance(got, OtherKind) or (got is None) != case["ok"]:
             wrong.append((case["text"], case["ok"], got))
     assert wrong == []
 
@@ -44,7 +44,7 @@ def test_every_recorded_verdict_matches_the_real_mermaid():
         # 끼운 그림 안의 잘못도 바깥 글의 줄로 말한다.
         (
             "flowchart TD\n  mermaid m {\n    graph LR\n    a--\n  }\n",
-            "line 4, column ",
+            "line 4, column 6: ",
         ),
         (
             "sequenceDiagram\n  A->>B\n",
@@ -57,6 +57,18 @@ def test_every_recorded_verdict_matches_the_real_mermaid():
         (
             "sequenceDiagram\n  A->>B: x\n  B-->>-A: y\n",
             "line 3, column 4: `B` is not active here",
+        ),
+        (
+            "stateDiagram-v2\n  A -->\n",
+            "line 2, column 8: expected a state such as `A` or `[*]`, got a line break",
+        ),
+        (
+            "stateDiagram-v2\n  state two words {\n  }\n",
+            "line 2, column 9: a state name must be a single word, got `two words`",
+        ),
+        (
+            "stateDiagram-v2\n  state A {\n    B\n",
+            "line 2, column 11: the `{` of the composite state `A` is never closed",
         ),
         ("", "line 1, column 1: the diagram is empty"),
         ("   \n\n", "line 1, column 1: the diagram is empty"),

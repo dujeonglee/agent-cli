@@ -436,9 +436,13 @@ def _holes(source: Source) -> list[tuple[int, int]]:
 
     def comment(at: int) -> int:
         """빈칸 뒤에 ``%%`` 주석이 있으면 그 글의 자리, 아니면 -1."""
+        nonlocal seen
+        if at < seen:
+            return -1
         at = past(at)
         while at < len(text) and text[at] in SPACE:
             at = past(at + 1)
+        seen = at
         for _ in range(2):
             if char(text, at) != "%":
                 return -1
@@ -447,6 +451,8 @@ def _holes(source: Source) -> list[tuple[int, int]]:
 
     line_break, any_break = finder(_LINE_BREAK), finder(_ANY_BREAK)
     comments: list[tuple[int, int]] = []
+    #: 이 자리까지는 빈칸뿐이라 주석이 없다.
+    seen = -1
     at = body
     while at < len(text):
         if (found := comment(at)) >= 0:
