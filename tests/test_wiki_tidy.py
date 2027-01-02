@@ -439,6 +439,67 @@ class TestAskedWhenNothingChanged:
         assert second == f"[77] {wiki_tidy.UNCHANGED}"
 
 
+class TestBrokenLinks:
+    """이번 반영에서 새로 생긴 깨진 링크 — 원래부터 깨져 있던 것은 정리를 막지 않는다."""
+
+    @pytest.fixture(autouse=True)
+    def one_note(self, box):
+        wiki.notes(box)[0].unlink()
+
+    def test_a_new_one_is_asked_about(self, box, monkeypatch, tmp_path):
+        task = tmp_path / "task"
+        _fake(
+            monkeypatch,
+            tmp_path,
+            f"if RESUME: w({str(task)!r}, TASK); w('a.md', 'see [it](b.md)')\n"
+            "else: w('a.md', 'see [it](gone.md)')\ndone('ok')",
+        )
+        assert _tidy() == (0, "Tidied x: 1 note. Changed `a.md`.")
+        assert (box / "a.md").read_text() == "see [it](b.md)"
+        assert task.read_text(encoding="utf-8") == wiki_tidy.RETRY.format(
+            problems="a.md links to gone.md, which is not a page"
+        )
+
+    def test_still_there_and_nothing_is_saved(self, box, monkeypatch, tmp_path):
+        before = _files(box)
+        _fake(monkeypatch, tmp_path, "w('a.md', 'see [it](gone.md)'); done('ok')")
+        code, line = _tidy()
+        assert code == 1 and line.startswith(
+            "Could not tidy x: a.md links to gone.md, which is not a page. Stopped at"
+        )
+        assert _files(box) == before
+
+    def test_deleting_the_page_a_link_names(self, box, monkeypatch, tmp_path):
+        atomic_write_text(box / "a.md", "see [it](b.md)")
+        _fake(
+            monkeypatch,
+            tmp_path,
+            "w('b.md', ''); w('index.md', '- `a.md` — a\\n'); done('ok')",
+        )
+        assert "a.md links to b.md, which is not a page" in _tidy()[1]
+
+    def test_an_old_one_does_not_stop_it(self, box, monkeypatch, tmp_path):
+        atomic_write_text(box / "a.md", "see [it](gone.md)")
+        _fake(
+            monkeypatch,
+            tmp_path,
+            "assert not RESUME; w('a.md', 'more, see [it](gone.md)'); done('ok')",
+        )
+        assert _tidy() == (0, "Tidied x: 1 note. Changed `a.md`.")
+
+    def test_an_example_of_a_link_does_not_stop_it(self, box, monkeypatch, tmp_path):
+        _fake(
+            monkeypatch,
+            tmp_path,
+            "assert not RESUME; w('a.md', 'write `[it](gone.md)`'); done('ok')",
+        )
+        assert _tidy() == (0, "Tidied x: 1 note. Changed `a.md`.")
+
+    def test_the_query_asks_for_links(self):
+        pages = wiki_tidy.query().split("\nPages\n")[1].split("\nNote\n")[0]
+        assert "such as [the lock order](lock-order.md). The words" in pages
+
+
 class TestNotDone:
     """못 한 정리 — 까닭을 말하고 아무것도 바꾸지 않는다."""
 

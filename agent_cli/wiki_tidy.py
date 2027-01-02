@@ -33,6 +33,7 @@ from agent_cli.fsio import append_line, atomic_write_text
 from agent_cli.knobs import KNOB_BY_NAME
 from agent_cli.terminate import Terminated
 from agent_cli.tools.registry import TOOLS
+from agent_cli.wiki_check import broken_links, mismatches, page_texts
 
 CONFIG = "wiki.json"
 _WORK_NOTE = f"{wiki.INBOX}/note.md"
@@ -51,6 +52,7 @@ Start with `inbox/note.md` and `index.md`, then read each page the note belongs 
 
 Pages
 - A page covers one topic and reads as one text. Put what the note says where a reader would look for it, and rewrite the part it touches. Do not paste notes at the end of a page.
+- When a page speaks of something another page covers, link that page where the reader needs it, as a Markdown link to its file, such as [the lock order](lock-order.md). The words of the link say what the other page holds, not its file name. Link only pages that exist, and never the page itself.
 - When no page fits, make a new one in this folder: lowercase words joined by "-", ending in ".md". No subfolders.
 - Merge pages that cover the same topic. To delete a page, first move what is worth keeping, then write the page with empty content.
 - Keep commands, paths, names and numbers exactly as given. Write only what the note, a page or code you read says.
@@ -178,7 +180,7 @@ def _tidy(name: str, folder: Path, use: Model, say: Callable[[str], None]) -> in
     n, unchanged = len(notes), 0
     say(f"Tidying {name}: {_count(n)}.")
     no_git = "" if wiki_git.installed() else f" {wiki_git.NO_GIT}"
-    before = _pages(folder)
+    before = page_texts(folder)
     for i, note in enumerate(notes, 1):
         try:
             label, what = _work_in(note, folder, use, say)
@@ -191,7 +193,7 @@ def _tidy(name: str, folder: Path, use: Model, say: Callable[[str], None]) -> in
             return 1
         unchanged += what == _NO_CHANGE
         say(f"Note {i} of {n} ({label}): {what}")
-    what = _what_changed(before, _pages(folder))
+    what = _what_changed(before, page_texts(folder))
     some = f", {unchanged} of them changed no page" if 0 < unchanged < n else ""
     say(f"Tidied {name}: {_count(n)}{some}. {what}{no_git}")
     return 0
@@ -208,26 +210,26 @@ def _work_in(
         prefix="agent-cli-wiki-", ignore_cleanup_errors=True
     ) as tmp:
         work = Path(tmp).resolve() / "work"
-        before = _pages(folder)
+        before = page_texts(folder)
         for page, body in before.items():
             atomic_write_text(work / page, body)
         atomic_write_text(work / _WORK_NOTE, text)
         summary = _run(work, use, query(task=bool(task)))
-        problems = _mismatches(work)
+        problems = _problems(work, before)
         # 되묻기는 까닭마다 한 번이다. 어긋남을 고친 답은 정리를 말하지 않으므로 기록의 요약은 첫 답으로 둔다
         if problems:
             problems = "; ".join(problems)
             say(f"Asking the model once more: {problems}.")
             _run(work, use, RETRY.format(problems=problems), again=True)
-            if problems := _mismatches(work):
+            if problems := _problems(work, before):
                 raise Failed("; ".join(problems))
-        if _pages(work) == before:
+        if page_texts(work) == before:
             say("Asking the model once more: no page changed.")
             summary = _run(work, use, UNCHANGED, again=True)
-            if problems := _mismatches(work):
+            if problems := _problems(work, before):
                 raise Failed("; ".join(problems))
-        after = _pages(work)
-    now = _pages(folder)
+        after = page_texts(work)
+    now = page_texts(folder)
     for page in sorted({*before, *now}):
         if before.get(page) != now.get(page):
             raise Failed(f"{page} changed while the model was working")
@@ -255,6 +257,13 @@ def _work_in(
     except OSError as e:
         raise Failed(f"could not save all pages: {e}") from None
     return label, what
+
+
+def _problems(work: Path, before: dict[str, str]) -> list[str]:
+    """이 사본을 저장할 수 없는 까닭 전부 — 한 번만 다시 시키므로 하나씩이 아니라 다 말한다. 깨진 링크는 이번에 생긴 것만."""
+    was = broken_links(before)
+    now = broken_links(page_texts(work))
+    return mismatches(work) + [why for link, why in now.items() if link not in was]
 
 
 def _count(n: int) -> str:
@@ -312,18 +321,6 @@ def _read_config(path: Path) -> dict[str, str]:
             KNOB_BY_NAME["thinking"].parse(out["thinking"])
         except ValueError as e:
             raise BadConfig(f'"thinking": {e}') from None
-    return out
-
-
-def _pages(folder: Path) -> dict[str, str]:
-    """목차와 문서의 글 — 빈 문서는 지운 것이라 없고, 목차는 없어도 빈 글로 있다."""
-
-    def read(path: Path) -> str:
-        return path.read_bytes().decode("utf-8", errors="replace")
-
-    out = {p.name: text for p in wiki.pages(folder) if (text := read(p)).strip()}
-    index = folder / wiki.INDEX
-    out[wiki.INDEX] = read(index) if index.exists() else ""
     return out
 
 
@@ -425,28 +422,6 @@ def _stop(child: subprocess.Popen) -> None:
             return
         except (subprocess.TimeoutExpired, KeyboardInterrupt):
             continue
-
-
-def _mismatches(work: Path) -> list[str]:
-    """목차와 문서가 어긋난 것 전부 — 한 번만 다시 시키므로 하나씩이 아니라 다 말한다. 빈 파일은 지운 것이다."""
-    out = []
-    for path in sorted(work.rglob("*.md")):
-        parts = path.relative_to(work).parts
-        if (
-            len(parts) > 1
-            and parts[0] not in (wiki.INBOX, ".agent-cli")
-            and path.read_bytes().strip()
-        ):
-            out.append(f"{'/'.join(parts)} is in a subfolder")
-    pages = _pages(work)
-    named = re.findall(r"^- `([^`]+\.md)`", pages.pop(wiki.INDEX), re.MULTILINE)
-    out += [f"{wiki.INDEX} has no line for {p}" for p in pages if p not in named]
-    out += [
-        f"{wiki.INDEX} names {p}, which is not a page"
-        for p in dict.fromkeys(named)
-        if p not in pages
-    ]
-    return out
 
 
 def _append_log(folder: Path, head: str, what: str, summary: str) -> None:

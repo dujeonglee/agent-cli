@@ -41,7 +41,7 @@ _BUNDLE_MAX = 80
 #: 메모 하나의 글자 수 상한.
 NOTE_MAX = 4000
 #: 시스템 프롬프트에 싣는 목차의 글자 수 상한 — 넘는 줄은 어디서 읽는지만 말한다.
-INDEX_MAX = 4000
+INDEX_MAX = 12000
 
 
 def check_name(name: str, longest: int = 40) -> str:
@@ -136,6 +136,19 @@ def index_lines(folder: Path) -> list[str]:
     except OSError:
         return []
     return [line.rstrip() for line in text.splitlines() if line.strip()]
+
+
+def index_size(lines: list[str]) -> int:
+    """목차의 줄들이 시스템 프롬프트에서 차지하는 글자 수 — 상한(`INDEX_MAX`)과 견주는 수."""
+    return sum(len(line) + 1 for line in lines)
+
+
+def shown_lines(lines: list[str]) -> list[str]:
+    """세션이 읽는 목차의 줄 — 앞에서부터 상한에 들어가는 줄까지."""
+    n = len(lines)
+    while index_size(lines[:n]) > INDEX_MAX:
+        n -= 1
+    return lines[:n]
 
 
 def last_tidy(folder: Path) -> str:

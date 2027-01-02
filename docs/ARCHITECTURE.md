@@ -83,7 +83,8 @@ agent_cli/
 ├── media.py                 매체 입력 — 종류 표 `KINDS`, 참조 `MediaRef`·보관본(`.agent-cli/media/`)·올리기·공급자 경계 `expand` (docs/vision/DESIGN.md §14)
 ├── memory.py                세션 메모리 `memory.jsonl` — 압축·resume 를 넘기는 노트와 꼬리 색인 (docs/session-memory/DESIGN.md)
 ├── wiki.py                  LLM wiki 의 폴더 `~/.agent-cli/wikis/<이름>/` — 이름의 규칙, 문서·메모·목차의 사실, 메모 쓰기, 묶음(`AGENT_CLI_WIKI_BUNDLE` — 흐름의 건 하나의 메모)
-├── wiki_tidy.py             정리(`agent-cli wiki tidy`) — 잠금, 메모마다 사본에서 도는 런 하나(별도 프로세스), 검사(어긋났거나 문서가 안 바뀌었으면 까닭마다 한 번 되묻는다), 통과한 문서만 옮겨 커밋하고 그 메모를 지운다
+├── wiki_tidy.py             정리(`agent-cli wiki tidy`) — 잠금, 메모마다 사본에서 도는 런 하나(별도 프로세스), 검사(어긋났거나 링크가 새로 깨졌거나 문서가 안 바뀌었으면 까닭마다 한 번 되묻는다), 통과한 문서만 옮겨 커밋하고 그 메모를 지운다
+├── wiki_check.py            wiki 의 점검 — 목차·문서·링크가 서로 맞는지 모델 없이 본다. `agent-cli wiki check` 와 정리의 저장 검사가 같은 판정을 쓴다
 ├── wiki_git.py              wiki 의 이력 — 폴더가 문서와 목차의 git 저장소다. 문서를 쓰는 쪽이 쓴 뒤 커밋하는 길 하나(`commit`): 정리와 `agent-cli wiki commit`. 둘이 함께 쥐는 잠금도 여기
 ├── jobs.py                  백그라운드 작업 `JobRegistry` — `shell` `background` 의 자식 프로세스·로그·종료 통지 (docs/jobs/DESIGN.md)
 ├── snapshot.py              워크스페이스 git 그림자 저장소 스냅샷 `GitSnapshot` (docs/snapshot/DESIGN.md)
@@ -390,7 +391,7 @@ agent-cli.py                 하위 호환 래퍼 — `agent_cli.main.app` 실�
 | 5 | `context/` · `loop/` · `prompts/` · `providers/` · `recovery/` · `subagent/` (한 묶음) |
 | 5 | `wiki_tidy` |
 | 4 | `command_dispatch` · `dialects/` · `hooks/` · `knobs` · `mcp/` |
-| 3 | `wiki_git` |
+| 3 | `wiki_check` · `wiki_git` |
 | 3 | `confirm` · `render/` · `tools/` (한 묶음) |
 | 2 | `actor` · `config` · `instance_file` · `memory` · `schedule/` · `session/` · `snapshot` · `verbose` · `wake` · `wiki` |
 | 1 | `browser` · `code_index/` · `fsio` · `jobs` · `main_input` · `media` · `monitor/` · `snapshot_nested` · `terminate` · `web_sources` |

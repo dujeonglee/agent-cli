@@ -1940,6 +1940,23 @@ def wiki_tidy(
     )
 
 
+@wiki_app.command("check")
+def wiki_check(
+    name: str = typer.Argument(..., help="wiki name"),
+    as_json: bool = typer.Option(
+        False, "--json", help='One line: {"problems": [...], "notes": [...]}'
+    ),
+):
+    """Check that the index, the pages and the links between them fit. No model is used.
+
+    Prints what to fix, then what is only worth knowing, one per line. Nothing is changed.
+
+    Exit status: 0 nothing to fix, 1 something to fix, 2 no such wiki"""
+    from agent_cli.wiki_check import check_wiki
+
+    raise typer.Exit(check_wiki(name, as_json, typer.echo))
+
+
 @wiki_app.command("commit")
 def wiki_commit(
     name: str = typer.Argument(..., help="wiki name"),
