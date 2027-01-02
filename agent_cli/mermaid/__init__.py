@@ -10,10 +10,14 @@ from dataclasses import replace
 
 from agent_cli.mermaid.flowchart import Flowchart
 from agent_cli.mermaid.reader import MAX_EDGES, MAX_EMBED_DEPTH, MAX_SOURCE, Reader
+from agent_cli.mermaid.sequence import Sequence
 from agent_cli.mermaid.source import Source, kind_of, preprocess
 from agent_cli.mermaid.text import SPACES, Unreadable, joined, place, units
 
-_READERS: dict[str, type[Reader]] = {"flowchart": Flowchart}
+_READERS: dict[str, type[Reader]] = {
+    "flowchart": Flowchart,
+    "sequenceDiagram": Sequence,
+}
 
 
 class OtherKind(str):

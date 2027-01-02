@@ -46,6 +46,18 @@ def test_every_recorded_verdict_matches_the_real_mermaid():
             "flowchart TD\n  mermaid m {\n    graph LR\n    a--\n  }\n",
             "line 4, column ",
         ),
+        (
+            "sequenceDiagram\n  A->>B\n",
+            "line 2, column 8: expected a message text such as `: Hello`, got a line break",
+        ),
+        (
+            "sequenceDiagram\n  loop x\n  A->>B: y\n",
+            "line 2, column 3: this `loop` has no `end`: add `end` to close it",
+        ),
+        (
+            "sequenceDiagram\n  A->>B: x\n  B-->>-A: y\n",
+            "line 3, column 4: `B` is not active here",
+        ),
         ("", "line 1, column 1: the diagram is empty"),
         ("   \n\n", "line 1, column 1: the diagram is empty"),
         ("hello there", "line 1, column 1: `hello` is not a kind of diagram"),

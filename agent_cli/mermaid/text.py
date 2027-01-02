@@ -40,6 +40,14 @@ def pattern(source: str, flags: int = 0) -> re.Pattern[str]:
     return re.compile(source, flags | re.ASCII)
 
 
+_ENTITY = re.compile(r"#(\w+);", re.ASCII)
+
+
+def masked_entities(text: str) -> str:
+    """이름으로 쓴 글자(``#quot;``)의 ``#`` 와 ``;`` 를 문법에 없는 글자로 — 길이는 그대로다."""
+    return _ENTITY.sub("\ufb02\\1\xb6", text)
+
+
 def units(text: str) -> str:
     """글을 UTF-16 단위마다 한 글자로 편다."""
     return "".join(

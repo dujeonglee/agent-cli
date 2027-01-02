@@ -94,6 +94,8 @@ agent_cli/
 │   ├── reader.py            종류들이 함께 쓰는 것 — 상한, 토큰, 끼운 그림 `Block`, 토큰을 따라가는 바탕 `Reader`
 │   ├── flow_lexer.py        flowchart 의 토큰
 │   ├── flowchart.py         flowchart 의 문법 — 첫 오류에서 멈춘다
+│   ├── sequence_lexer.py    sequenceDiagram 의 토큰
+│   ├── sequence.py          sequenceDiagram 의 문법 — 만들고 없애는 참가자·활성·상자의 규칙도 본다
 │   └── LICENSE              mermaid 의 MIT 라이선스 전문
 ├── jobs.py                  백그라운드 작업 `JobRegistry` — `shell` `background` 의 자식 프로세스·로그·종료 통지 (docs/jobs/DESIGN.md)
 ├── snapshot.py              워크스페이스 git 그림자 저장소 스냅샷 `GitSnapshot` (docs/snapshot/DESIGN.md)
