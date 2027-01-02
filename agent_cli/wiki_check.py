@@ -18,8 +18,10 @@ NOT_CHECKED = "{page} has a {kind} diagram, which is not checked"
 UNCLOSED = "{page} has a code block that is not closed"
 
 #: 울타리 — 백틱이나 물결 셋 이상. 목록 안에도 있으므로 얼마나 들여 썼는지는 보지 않는다.
-#: 백틱 울타리의 나머지 글에는 백틱이 없다.
-_FENCE = re.compile(r"(\s*)(`{3,}(?=[^`]*$)|~{3,})(.*)$")
+#: 여는 것은 목록 표시(``- ``·``1. ``)와 같은 줄에도 온다. 백틱 울타리의 나머지 글에는 백틱이 없다.
+_FENCE = re.compile(
+    r"((?:\s*(?:[-*+]|\d{1,9}[.)])(?=\s))*\s*)(`{3,}(?=[^`]*$)|~{3,})(.*)$"
+)
 #: 줄 안의 코드 — 연 만큼의 백틱으로 닫힌다.
 _CODE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
 #: 마크다운 인라인 링크의 대상 — 뒤에 제목이 붙을 수 있다.
@@ -116,7 +118,11 @@ def _split(text: str) -> tuple[list[str], list[tuple[str, int, list[str]]], bool
     for number, line in enumerate(text.split("\n"), 1):
         found = _FENCE.match(line)
         if fence:
-            if found and found[2].startswith(fence) and not found[3].strip():
+            if (
+                found
+                and found[2].startswith(fence)
+                and not (found[1] + found[3]).strip()
+            ):
                 fence = ""
             else:
                 blank = len(line) - len(line.lstrip(" \t"))

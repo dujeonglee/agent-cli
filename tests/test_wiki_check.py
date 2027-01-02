@@ -164,6 +164,7 @@ class TestDiagrams:
             (f"````md\n```mermaid\n{_BAD}\n```\n````", None),
             (f"```\n{_BAD}\n```", None),
             (f"~~~mermaid\n{_BAD}\n~~~", (4, 3)),
+            (f"- ```mermaid\n  {_BAD.replace(chr(10), chr(10) + '  ')}\n  ```", (4, 3)),
             (
                 f"10. a\n\n    ```mermaid\n    {_BAD.replace(chr(10), chr(10) + '    ')}\n    ```",
                 (6, 3),
@@ -197,6 +198,14 @@ class TestUnclosedCodeBlock:
             ("   ```\nx\n  ```", True),
             ("```\nx\n    ```", True),
             ("10. a\n\n    ```\n    x", False),
+            # 목록 표시와 같은 줄에서도 열린다 — 닫는 줄에는 표시가 없다.
+            ("- ```js\n  x\n  ```", True),
+            ("* ```\n  x\n  ```\n+ ~~~\n  x\n  ~~~", True),
+            ("1. ```\n   x\n   ```\n2) ```\n   x\n   ```", True),
+            ("- - ```\n    x\n    ```", True),
+            ("- ```\n  x", False),
+            ("```\n- ```\n```", True),
+            ("-```\nx", True),
             ("10. a\n\n    ```\n    x\n    ```", True),
             ("``` a`b\nx", True),
             ("~~~ a`b\nx", False),

@@ -584,6 +584,16 @@ class TestUnclosedCodeBlock:
         )
         assert _tidy() == (0, "Tidied x: 1 note. Changed `a.md`.")
 
+    def test_one_that_opens_on_a_list_line_is_not_asked_about(
+        self, box, monkeypatch, tmp_path
+    ):
+        _fake(
+            monkeypatch,
+            tmp_path,
+            "assert not RESUME; w('a.md', '- ```js\\n  x\\n  ```'); done('ok')",
+        )
+        assert _tidy() == (0, "Tidied x: 1 note. Changed `a.md`.")
+
 
 class TestNotDone:
     """못 한 정리 — 까닭을 말하고 아무것도 바꾸지 않는다."""
