@@ -487,6 +487,14 @@ class TestBrokenLinks:
         )
         assert _tidy() == (0, "Tidied x: 1 note. Changed `a.md`.")
 
+    def test_an_example_of_a_link_does_not_stop_it(self, box, monkeypatch, tmp_path):
+        _fake(
+            monkeypatch,
+            tmp_path,
+            "assert not RESUME; w('a.md', 'write `[it](gone.md)`'); done('ok')",
+        )
+        assert _tidy() == (0, "Tidied x: 1 note. Changed `a.md`.")
+
     def test_the_query_asks_for_links(self):
         pages = wiki_tidy.query().split("\nPages\n")[1].split("\nNote\n")[0]
         assert "such as [the lock order](lock-order.md). The words" in pages

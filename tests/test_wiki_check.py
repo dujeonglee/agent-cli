@@ -120,7 +120,10 @@ class TestIndexLimit:
         ("gone.md `gone.md` (gone.md)", []),
         ("```md\n[x](gone.md)\n```\n[y](after.md)", ["after.md"]),
         ("- item\n  ```\n  [x](gone.md)\n  ```", []),
-        ("```[x](gone.md)```\n[y](after.md)", ["gone.md", "after.md"]),
+        ("```[x](gone.md)```\n[y](after.md)", ["after.md"]),
+        ("write `[x](gone.md)`, as in [y](b.md)", []),
+        ("`` a ` [x](gone.md) `` and `b` [y](after.md) `c`", ["after.md"]),
+        ("a stray ` and [x](gone.md)", ["gone.md"]),
     ],
 )
 def test_what_is_a_broken_link(text, broken):

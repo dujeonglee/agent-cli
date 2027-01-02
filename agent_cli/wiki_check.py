@@ -13,6 +13,8 @@ from pathlib import Path
 from agent_cli import wiki
 
 _FENCE = re.compile(r"\s*`{3,}[^`]*$")
+#: 줄 안의 코드 — 연 만큼의 백틱으로 닫힌다.
+_CODE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
 #: 마크다운 인라인 링크의 대상 — 뒤에 제목이 붙을 수 있다.
 _LINK = re.compile(r"\]\(([^\s()]+)(?:\s[^()]*)?\)")
 
@@ -71,13 +73,14 @@ def _links(texts: dict[str, str]) -> dict[str, list[str]]:
 
 
 def _targets(text: str) -> list[str]:
-    """다른 폴더나 웹 주소가 아닌 ``.md`` 대상 — 코드 울타리 안은 보지 않는다."""
+    """다른 폴더나 웹 주소가 아닌 ``.md`` 대상 — 코드(울타리와 줄 안의 것) 안은 보지 않는다."""
     out, fenced = [], False
     for line in text.splitlines():
         if _FENCE.match(line):
             fenced = not fenced
         elif not fenced:
-            out += [target.partition("#")[0] for target in _LINK.findall(line)]
+            found = _LINK.findall(_CODE.sub("", line))
+            out += [target.partition("#")[0] for target in found]
     return [t for t in out if t.endswith(".md") and "/" not in t]
 
 
